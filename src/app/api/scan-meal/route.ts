@@ -1,0 +1,192 @@
+import { NextResponse } from "next/server";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { GoogleGenAI, Type } from "@google/genai";
+import { createClient } from "@/lib/supabase/server";
+import {
+  verifyNutritionItem,
+  type DbFoodCandidate,
+  type RawAiDishInput,
+} from "@/lib/nutritionGuard";
+import { formatAiErrorMessage } from "@/lib/aiError";
+
+const MODEL_PRIORITY = [
+  "gemini-3.8-flash",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
+] as const;
+
+let cachedLocalFoods: DbFoodCandidate[] | null = null;
+
+async function getLocalFoodsFallback(): Promise<DbFoodCandidate[]> {
+  if (cachedLocalFoods) return cachedLocalFoods;
+  try {
+    const filePath = path.join(
+      process.cwd(),
+      "public",
+      "data",
+      "indian_foods.json"
+    );
+    const raw = await fs.readFile(filePath, "utf-8");
+    cachedLocalFoods = JSON.parse(raw) as DbFoodCandidate[];
+    return cachedLocalFoods;
+  } catch {
+    return [];
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "GEMINI_API_KEY is not configured on the server." },
+        { status: 500 }
+      );
+    }
+
+    const body = (await request.json()) as {
+      imageBase64?: string;
+      mimeType?: string;
+      mealSlot?: string;
+    };
+
+    if (!body.imageBase64) {
+      return NextResponse.json(
+        { error: "Missing imageBase64 payload." },
+        { status: 400 }
+      );
+    }
+
+    const base64Data = body.imageBase64.replace(/^data:[^;]+;base64,/, "");
+    const mimeType = body.mimeType || "image/jpeg";
+
+    const ai = new GoogleGenAI({ apiKey });
+    const prompt = `Analyze this meal photo (meal slot: ${
+      body.mealSlot || "meal"
+    }). Identify every visible Indian or general food dish and estimate realistic home-cooked portion sizes in grams and macros. Return JSON matching the schema.`;
+
+    let responseText = "";
+    let lastError: unknown = null;
+
+    for (const model of MODEL_PRIORITY) {
+      try {
+        const res = await ai.models.generateContent({
+          model,
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { inlineData: { data: base64Data, mimeType } },
+                { text: prompt },
+              ],
+            },
+          ],
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                dishes: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      name: { type: Type.STRING },
+                      serving_label: { type: Type.STRING },
+                      estimated_grams: { type: Type.NUMBER },
+                      kcal: { type: Type.NUMBER },
+                      protein_g: { type: Type.NUMBER },
+                      carbs_g: { type: Type.NUMBER },
+                      fat_g: { type: Type.NUMBER },
+                      confidence: { type: Type.NUMBER },
+                    },
+                    required: [
+                      "name",
+                      "serving_label",
+                      "estimated_grams",
+                      "kcal",
+                      "protein_g",
+                      "carbs_g",
+                      "fat_g",
+                    ],
+                  },
+                },
+              },
+              required: ["dishes"],
+            },
+          },
+        });
+        responseText = res.text ?? "";
+        if (responseText) break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    if (!responseText) {
+      return NextResponse.json(
+        {
+          error: formatAiErrorMessage(
+            lastError,
+            "Meal vision scan is temporarily busy. Please try again."
+          ),
+        },
+        { status: 502 }
+      );
+    }
+
+    const parsed = JSON.parse(responseText) as { dishes?: RawAiDishInput[] };
+    const dishes = Array.isArray(parsed.dishes) ? parsed.dishes : [];
+
+    // Fetch DB candidates from Supabase public.foods (fallback to local JSON seed)
+    let candidates: DbFoodCandidate[] = [];
+    const firstTerms = dishes
+      .map((d) => d.name.split(/\s+/)[0])
+      .filter((w) => w && w.length >= 3)
+      .slice(0, 5);
+
+    if (firstTerms.length > 0) {
+      const orFilter = firstTerms.map((t) => `name.ilike.%${t}%`).join(",");
+      const { data: dbRows } = await supabase
+        .from("foods")
+        .select(
+          "id, name, serving_label, serving_grams, kcal_100g, protein_100g, carbs_100g, fat_100g"
+        )
+        .or(orFilter)
+        .limit(80);
+      if (dbRows && dbRows.length > 0) {
+        candidates = dbRows as DbFoodCandidate[];
+      }
+    }
+
+    if (candidates.length === 0) {
+      candidates = await getLocalFoodsFallback();
+    }
+
+    const verifiedItems = dishes.map((dish) =>
+      verifyNutritionItem(dish, candidates)
+    );
+
+    return NextResponse.json({ items: verifiedItems });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error: formatAiErrorMessage(
+          err,
+          "Unable to analyze meal photo right now."
+        ),
+      },
+      { status: 500 }
+    );
+  }
+}

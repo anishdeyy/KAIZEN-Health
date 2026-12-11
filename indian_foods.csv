@@ -1,0 +1,999 @@
+name,local_names,serving_label,serving_grams,kcal_100g,protein_100g,carbs_100g,fat_100g,fiber_100g,diet_type,source
+Whole Wheat Roti (Phulka / Chapati),"roti, phulka, chapati, fulka, wheat roti, chapathi",1 medium roti,35.0,297.0,9.6,56.0,3.8,7.2,veg,Curated+INDB
+Ghee Roti / Butter Phulka,"ghee roti, butter chapati, tawa roti with ghee",1 medium roti,38.0,340.0,8.8,51.0,11.0,6.5,veg,Curated+INDB
+Tandoori Roti,"tandoori roti, restaurant wheat roti",1 medium roti,55.0,275.0,8.5,52.0,3.2,5.5,veg,Curated+INDB
+Plain Paratha,"paratha, tawa paratha, triangle paratha, parantha",1 medium paratha,65.0,326.0,7.2,46.0,12.5,4.8,veg,Curated+INDB
+Aloo Paratha,"aloo paratha, potato stuffed paratha, aalu parantha",1 medium paratha,120.0,245.0,5.6,36.5,8.5,3.8,veg,Curated+INDB
+Paneer Paratha,"paneer paratha, cottage cheese stuffed paratha",1 medium paratha,130.0,272.0,10.4,31.0,11.8,3.4,veg,Curated+INDB
+Gobhi Paratha,"gobi paratha, cauliflower stuffed paratha",1 medium paratha,120.0,232.0,5.8,34.0,8.0,4.0,veg,Curated+INDB
+Methi Thepla,"thepla, gujarati methi thepla, fenugreek flatbread",1 medium thepla,40.0,290.0,7.8,43.0,9.5,5.0,veg,Curated+INDB
+Jowar Bhakri,"bhakri, jowar bhakri, sorghum roti, jolada rotti",1 medium bhakri,65.0,255.0,7.5,52.0,1.8,6.8,veg,Curated+INDB
+Bajra Roti / Bhakri,"bajra roti, pearl millet bhakri, bajri rotla",1 medium roti,65.0,268.0,8.2,50.0,3.8,7.0,veg,Curated+INDB
+Missi Roti,"missi roti, besan wheat roti",1 medium roti,50.0,285.0,11.2,46.0,6.2,7.5,veg,Curated+INDB
+Makki Ki Roti,"makki ki roti, cornmeal flatbread, punjabi makke di roti",1 medium roti,70.0,260.0,5.8,50.0,4.2,5.2,veg,Curated+INDB
+Puri (Poori / Luchi),"puri, poori, luchi, fried wheat poori",1 small puri,25.0,315.0,7.5,44.0,12.0,3.2,veg,Curated+INDB
+Bhatura,"bhatura, bhature, chole bhature bread",1 small bhatura,50.0,325.0,7.4,46.0,12.2,2.0,veg,Curated+INDB
+Plain Naan,"naan, tandoori naan, maida naan",1 medium naan,85.0,290.0,8.2,52.0,5.2,2.2,veg,Curated+INDB
+Butter Naan,"butter naan, garlic butter naan",1 medium naan,95.0,330.0,7.8,48.0,11.5,2.0,veg,Curated+INDB
+Kulcha (Plain / Amritsari),"kulcha, amritsari kulcha, aloo kulcha",1 medium kulcha,90.0,295.0,7.6,49.0,7.5,2.8,veg,Curated+INDB
+Kanda Poha (Flattened Rice),"poha, kanda poha, batata poha, chivda, avalakki",1 katori,150.0,138.0,2.9,24.5,3.2,1.8,veg,Curated+INDB
+Vegetable Upma,"upma, suji upma, rava upma, uppittu",1 katori,150.0,132.0,3.6,21.0,3.8,2.1,veg,Curated+INDB
+Steamed Idli,"idli, rava idli, rice idli, south indian idli",1 medium idli,45.0,135.0,4.1,27.5,0.8,1.4,veg,Curated+INDB
+Plain Dosa,"dosa, sada dosa, crispy rice dosa",1 medium dosa,80.0,175.0,4.4,31.0,3.6,1.5,veg,Curated+INDB
+Masala Dosa,"masala dosa, potato masala dosa",1 medium dosa,180.0,168.0,3.9,26.5,5.1,2.1,veg,Curated+INDB
+Pesarattu (Moong Dal Dosa),"pesarattu, green moong dosa, moong dal chilla",1 medium dosa,95.0,165.0,8.6,23.0,4.2,4.0,veg,Curated+INDB
+Besan Chilla (Savory Chickpea Pancake),"besan chilla, besan cheela, gram flour pancake, pudla",1 medium chilla,80.0,185.0,9.2,22.0,6.5,4.5,veg,Curated+INDB
+Moong Dal Chilla,"moong dal chilla, yellow moong cheela",1 medium chilla,80.0,172.0,9.8,21.5,5.0,3.8,veg,Curated+INDB
+Onion Uttapam,"uttapam, onion tomato uttapam, oothappam",1 medium uttapam,140.0,158.0,4.2,27.0,3.5,1.9,veg,Curated+INDB
+Medu Vada (Urad Dal Vada),"medu vada, urad dal vada, sambar vada",1 medium vada,50.0,265.0,7.8,30.0,12.5,3.0,veg,Curated+INDB
+Daliya (Broken Wheat Porridge),"daliya, dalia khichdi, cracked wheat porridge",1 katori,180.0,96.0,3.1,18.0,1.2,2.8,veg,Curated+INDB
+Rolled Oats (Cooked with Water/Milk),"oats, masala oats, oatmeal porridge",1 bowl,200.0,92.0,3.8,15.0,1.8,2.4,veg,Curated+INDB
+Sabudana Khichdi,"sabudana khichdi, sago khichdi, tapioca pearls",1 katori,150.0,195.0,2.1,35.0,5.2,0.8,veg,Curated+INDB
+Aloo Poha,"aloo poha, potato poha",1 katori,150.0,146.0,2.6,25.5,3.6,1.7,veg,Curated+INDB
+Brown Bread Toast,"brown bread, whole wheat bread, atta bread slice",1 slice,30.0,248.0,8.8,46.0,3.0,5.2,veg,Curated+INDB
+White Bread Slice,"white bread, sandwich bread slice",1 slice,28.0,265.0,7.8,50.5,3.2,2.4,veg,Curated+INDB
+Dal Tadka (Toor / Arhar Dal),"dal tadka, yellow dal, toor dal, arhar dal, dal fry",1 katori,150.0,118.0,5.8,15.5,3.6,3.2,veg,Curated+INDB
+Moong Dal (Yellow Split Lentil),"moong dal, mung dal, yellow moong dal, light home dal",1 katori,150.0,102.0,6.2,14.5,2.1,2.8,veg,Curated+INDB
+Masoor Dal (Red Lentil),"masoor dal, kali masoor, red lentil curry",1 katori,150.0,106.0,6.4,15.0,2.2,3.0,veg,Curated+INDB
+Dal Makhani,"dal makhani, black urad dal, makhni dal",1 katori,150.0,158.0,5.6,14.2,8.6,3.4,veg,Curated+INDB
+Chana Dal,"chana dal, bengal gram dal, chana dal fry",1 katori,150.0,132.0,6.8,17.5,3.8,4.1,veg,Curated+INDB
+Rajma Masala (Kidney Bean Curry),"rajma, rajma chawal curry, red kidney beans",1 katori,150.0,136.0,6.2,18.8,3.9,4.6,veg,Curated+INDB
+Chole / Chana Masala (Chickpea Curry),"chole, chana masala, kabuli chana, pindi chole",1 katori,150.0,148.0,6.5,19.5,4.8,4.8,veg,Curated+INDB
+Kala Chana Curry (Black Chickpeas),"kala chana, black chana sabzi, sukha kala chana",1 katori,150.0,134.0,7.2,18.0,3.5,5.2,veg,Curated+INDB
+Sambar (South Indian Lentil Stew),"sambar, sambhar, drumstick sambar",1 katori,150.0,68.0,3.0,9.5,1.9,2.4,veg,Curated+INDB
+Rasam,"rasam, tomato rasam, pepper rasam",1 katori,150.0,34.0,1.0,5.5,0.8,0.9,veg,Curated+INDB
+Kadhi Pakora,"kadhi, punjabi kadhi pakora, besan dahi kadhi",1 katori,150.0,128.0,3.8,11.5,7.4,1.4,veg,Curated+INDB
+Steamed White Rice (Chawal),"steamed rice, plain chawal, bhat, boiled rice",1 katori,150.0,130.0,2.7,28.2,0.3,0.4,veg,Curated+INDB
+Jeera Rice,"jeera rice, cumin rice, zeera pulao",1 katori,150.0,162.0,3.0,27.5,4.4,0.7,veg,Curated+INDB
+Brown Rice (Cooked),"brown rice, boiled brown chawal",1 katori,150.0,123.0,2.7,25.6,1.0,1.8,veg,Curated+INDB
+Moong Dal Khichdi,"khichdi, dal khichdi, moong dal khichri",1 katori,180.0,116.0,4.2,18.8,2.6,1.8,veg,Curated+INDB
+Vegetable Pulao,"veg pulao, vegetable pulao, matar pulao",1 katori,160.0,152.0,3.4,24.5,4.5,1.9,veg,Curated+INDB
+Veg Biryani,"veg biryani, vegetable dum biryani",1 bowl,220.0,178.0,4.1,26.0,6.2,2.0,veg,Curated+INDB
+Curd Rice (Dahi Chawal),"curd rice, thayir sadam, dahi chawal",1 katori,160.0,118.0,3.4,19.0,3.0,0.5,veg,Curated+INDB
+Paneer (Raw / Fresh Cottage Cheese),"paneer, raw paneer, malai paneer, cottage cheese",100g,100.0,265.0,18.3,3.2,20.8,0.0,veg,Curated+INDB
+Low-Fat Paneer,"low fat paneer, toned milk paneer",100g,100.0,185.0,21.0,3.5,9.5,0.0,veg,Curated+INDB
+Paneer Bhurji,"paneer bhurji, scrambled paneer",1 katori,150.0,228.0,14.5,4.8,16.8,1.1,veg,Curated+INDB
+Palak Paneer,"palak paneer, spinach paneer curry",1 katori,150.0,168.0,9.2,6.2,11.8,2.1,veg,Curated+INDB
+Matar Paneer,"matar paneer, mutter paneer, peas paneer curry",1 katori,150.0,174.0,8.8,9.4,11.2,2.2,veg,Curated+INDB
+Kadai Paneer,"kadai paneer, karahi paneer",1 katori,150.0,196.0,9.4,7.6,14.2,1.8,veg,Curated+INDB
+Paneer Tikka (Grilled),"paneer tikka, tandoori paneer tikka",150g,150.0,215.0,14.8,5.5,14.8,1.0,veg,Curated+INDB
+Soya Chunks (Boiled / Nutrela),"soya chunks, nutrela, meal maker, boiled soyabean",1 katori,100.0,115.0,17.5,10.5,0.4,4.2,veg,Curated+INDB
+Soya Chunks Curry / Sabzi,"soya curry, soya chunks masala, nutrela sabzi",1 katori,150.0,134.0,13.8,9.8,4.2,3.5,veg,Curated+INDB
+Tofu (Firm Soy Paneer),"tofu, soy paneer, vegan paneer",100g,100.0,112.0,12.2,2.4,6.1,0.8,veg,Curated+INDB
+Sprouted Moong (Steamed / Salad),"sprouts, sprouted moong, moong salad, ankoorit moong",1 katori,100.0,86.0,7.4,13.5,0.5,4.1,veg,Curated+INDB
+Roasted Chana (Bhuna Chana),"roasted chana, bhuna chana, sattu chana",1 handful,35.0,369.0,20.5,58.0,5.2,12.0,veg,Curated+INDB
+Sattu Drink (Unsweetened / Salted),"sattu, chana sattu sharbat, roasted gram flour drink",1 glass,250.0,72.0,4.2,11.5,1.0,2.2,veg,Curated+INDB
+Aloo Gobhi (Dry),"aloo gobi, aloo gobhi sabzi, potato cauliflower",1 katori,150.0,108.0,2.5,14.2,4.6,2.8,veg,Curated+INDB
+Bhindi Masala (Okra / Ladyfinger),"bhindi, bhindi masala, ladyfinger sabzi",1 katori,150.0,104.0,2.4,10.8,5.6,3.4,veg,Curated+INDB
+Aloo Matar,"aloo matar, potato peas curry",1 katori,150.0,112.0,3.1,15.8,4.1,2.7,veg,Curated+INDB
+Baingan Bharta,"baingan bharta, roasted eggplant mash",1 katori,150.0,96.0,1.9,10.2,5.2,3.2,veg,Curated+INDB
+Mix Veg Sabzi,"mix veg, mixed vegetable curry",1 katori,150.0,115.0,2.8,12.5,5.9,3.1,veg,Curated+INDB
+Lauki / Ghiya Sabzi (Bottle Gourd),"lauki sabzi, ghiya, dudhi sabzi",1 katori,150.0,62.0,1.3,7.8,2.9,1.9,veg,Curated+INDB
+Chana Saag / Sarson Ka Saag,"sarson ka saag, palak saag, mustard greens",1 katori,150.0,98.0,3.4,8.2,5.8,3.6,veg,Curated+INDB
+Jeera Aloo,"jeera aloo, cumin potato dry",1 katori,150.0,134.0,2.2,20.5,4.8,2.1,veg,Curated+INDB
+Tinda / Tori Sabzi,"tori sabzi, ridge gourd, tinda sabzi",1 katori,150.0,58.0,1.2,7.2,2.6,1.8,veg,Curated+INDB
+Boiled Egg (Ubla Anda),"boiled egg, ubla anda, whole egg, hard boiled egg",1 large egg,50.0,155.0,12.6,1.1,10.6,0.0,egg,Curated+INDB
+Egg White (Boiled),"egg white, safed anda, egg albumen",1 egg white,33.0,52.0,10.9,0.7,0.2,0.0,egg,Curated+INDB
+Masala Omelette (2 Eggs),"omelette, masala omelet, anda omelette",1 omelette (2 eggs),120.0,188.0,11.4,2.5,14.5,0.4,egg,Curated+INDB
+Egg Bhurji (Anda Bhurji),"egg bhurji, anda bhurji, scrambled eggs indian",1 katori,130.0,176.0,11.2,3.2,13.0,0.6,egg,Curated+INDB
+Egg Curry (2 Eggs),"egg curry, anda curry, egg masala",1 bowl,220.0,145.0,8.4,5.8,9.8,0.9,egg,Curated+INDB
+Half Fry / Fried Egg,"fried egg, half fry anda, sunny side up",1 egg,48.0,196.0,12.5,1.0,15.3,0.0,egg,Curated+INDB
+Chicken Breast (Grilled / Boiled),"chicken breast, grilled chicken, boiled chicken",150g,150.0,165.0,31.0,0.0,3.6,0.0,non_veg,Curated+INDB
+Tandoori Chicken (Bone-in),"tandoori chicken, roasted chicken leg, chicken tikka",150g,150.0,178.0,24.5,2.4,7.5,0.3,non_veg,Curated+INDB
+Chicken Curry (Home Style),"chicken curry, murgh curry, chicken masala",1 katori,180.0,162.0,16.5,4.8,8.4,0.9,non_veg,Curated+INDB
+Butter Chicken (Murgh Makhani),"butter chicken, murgh makhani",1 katori,180.0,212.0,14.2,6.8,14.2,0.8,non_veg,Curated+INDB
+Chicken Biryani,"chicken biryani, hyderabadi chicken biryani",1 bowl,250.0,182.0,10.5,21.0,6.2,1.1,non_veg,Curated+INDB
+Chicken Keema,"chicken keema, minced chicken curry",1 katori,150.0,174.0,18.4,3.5,9.6,0.6,non_veg,Curated+INDB
+Fish Curry (Rohu / Pomfret),"fish curry, machli curry, bengali fish curry",1 katori,180.0,138.0,15.2,4.2,6.6,0.6,non_veg,Curated+INDB
+Grilled Fish Fillet,"grilled fish, baked fish, salmon, surmai",150g,150.0,145.0,22.0,0.5,5.8,0.0,non_veg,Curated+INDB
+Mutton Curry (Home Style),"mutton curry, goat curry, lamb curry",1 katori,180.0,205.0,16.8,4.0,13.5,0.7,non_veg,Curated+INDB
+Curd / Dahi (Plain Whole Milk),"curd, dahi, yogurt, plain curd",1 katori,150.0,68.0,3.6,4.8,3.8,0.0,veg,Curated+INDB
+Low-Fat Curd / Dahi,"low fat curd, toned dahi, skim yogurt",1 katori,150.0,52.0,4.1,5.1,1.6,0.0,veg,Curated+INDB
+Greek Yogurt / Hung Curd,"greek yogurt, hung curd, chakka dahi",1 katori,120.0,88.0,9.2,4.0,3.5,0.0,veg,Curated+INDB
+Chaas / Buttermilk (Salted),"chaas, buttermilk, mattha, spiced lassi",1 glass,250.0,28.0,1.5,2.4,1.3,0.0,veg,Curated+INDB
+Toned Milk (Boiled),"milk, toned milk, doodh, cow milk",1 glass,250.0,60.0,3.1,4.9,3.0,0.0,veg,Curated+INDB
+Full Cream Milk,"full cream milk, buffalo milk, malai doodh",1 glass,250.0,88.0,3.4,4.8,6.0,0.0,veg,Curated+INDB
+Whey Protein (1 Scoop in Water),"whey protein, protein shake, isolate scoop",1 scoop (30g),30.0,395.0,78.0,8.0,5.0,1.0,veg,Curated+INDB
+Masala Chai (With Milk & Sugar),"chai, masala chai, tea, garam chai",1 tea cup,150.0,48.0,1.4,6.8,1.6,0.0,veg,Curated+INDB
+Black Coffee / Filter Coffee (Unsweetened),"black coffee, americano, espresso",1 cup,200.0,2.0,0.2,0.3,0.0,0.0,veg,Curated+INDB
+Coconut Water (Nariyal Pani),"coconut water, nariyal pani",1 glass,250.0,19.0,0.7,3.7,0.2,0.4,veg,Curated+INDB
+Bhel Puri,"bhel puri, bhelpuri, puffed rice chaat",1 plate,150.0,174.0,4.2,27.5,5.2,2.4,veg,Curated+INDB
+Pani Puri / Golgappa (6 pcs),"pani puri, golgappa, puchka",1 plate (6 pcs),140.0,155.0,3.2,24.5,4.8,1.8,veg,Curated+INDB
+Aloo Samosa,"samosa, punjabi samosa, aloo samosa",1 medium samosa,75.0,268.0,4.8,32.0,13.5,2.4,veg,Curated+INDB
+Dhokla (Khaman Dhokla),"dhokla, khaman dhokla, gujarati dhokla",2 pieces,80.0,158.0,5.6,24.5,4.1,2.1,veg,Curated+INDB
+Aloo Tikki Chaat,"aloo tikki, tikki chaat",1 plate,150.0,185.0,3.6,26.0,7.2,2.2,veg,Curated+INDB
+Banana (Kela),"banana, kela, ripe banana",1 medium banana,110.0,89.0,1.1,22.8,0.3,2.6,veg,Curated+INDB
+Apple (Seb),"apple, seb",1 medium apple,150.0,52.0,0.3,13.8,0.2,2.4,veg,Curated+INDB
+Papaya (Papita),"papaya, papita, ripe papaya",1 bowl,150.0,43.0,0.5,10.8,0.3,1.7,veg,Curated+INDB
+Almonds (Badam),"almonds, badam, soaked almonds",10 almonds (12g),12.0,579.0,21.2,21.6,49.9,12.5,veg,Curated+INDB
+Peanuts (Roasted Moongfali),"peanuts, moongfali, singdana, roasted groundnuts",1 handful (30g),30.0,567.0,25.8,16.1,49.2,8.5,veg,Curated+INDB
+Desi Ghee,"ghee, desi ghee, cow ghee, clarified butter",1 tsp (5g),5.0,898.0,0.0,0.0,99.8,0.0,veg,Curated+INDB
+Hot tea (Garam Chai),Hot tea (Garam Chai),1 tea cup,210.6,16.14,0.39,2.58,0.53,0.0,veg,INDB
+Instant coffee,Instant coffee,1 tea cup,449.9,23.16,0.64,3.65,0.75,0.0,veg,INDB
+Espreso coffee,Espreso coffee,1 tea cup,158.5,51.54,1.75,6.62,2.14,0.0,veg,INDB
+Iced tea,Iced tea,1 tall glass,320.1,10.34,0.03,2.7,0.01,0.0,veg,INDB
+Raw mango drink (Aam panna),Raw mango drink (Aam panna),1 tall glass,268.5,35.92,0.16,9.05,0.03,0.61,veg,INDB
+Fruit Punch (with fresh juices),Fruit Punch (with fresh juices),1 tall glass,544.3,36.12,0.14,9.38,0.03,0.06,veg,INDB
+Fruit Punch (with squashes),Fruit Punch (with squashes),1 tall glass,502.8,23.13,0.07,5.99,0.02,0.17,veg,INDB
+Lemonade,Lemonade,1 glass,349.2,20.8,0.03,5.48,0.01,0.02,veg,INDB
+Lem-o-gin,Lem-o-gin,1 glass,356.7,21.52,0.08,5.55,0.03,0.13,veg,INDB
+Cumin infused water (Jeere/Zeere ka pani),Cumin infused water (Jeere/Zeere ka pani),1 glass,338.9,9.09,0.17,1.86,0.11,0.46,veg,INDB
+Coco pine cooler,Coco pine cooler,1 tall glass,432.2,32.75,0.56,5.72,1.0,0.26,veg,INDB
+Summer cooler,Summer cooler,1 tall glass,494.6,22.43,0.37,5.43,0.04,0.2,veg,INDB
+Hot cocoa,Hot cocoa,1 cup,191.0,90.1,3.36,9.23,4.56,0.0,veg,INDB
+Cold coffee with ice cream,Cold coffee with ice cream,1 tall glass,301.5,67.85,1.57,11.24,2.11,0.01,veg,INDB
+Banana milkshake (Kele milkshake),Banana milkshake (Kele milkshake),1 tall glass,345.5,65.31,1.84,9.15,2.37,0.26,veg,INDB
+Mango milkshake (Aam milkshake),Mango milkshake (Aam milkshake),1 tall glass,355.5,56.9,1.73,7.23,2.35,0.26,veg,INDB
+Pineapple milkshake (Ananas milkshake),Pineapple milkshake (Ananas milkshake),1 tall glass,364.5,55.72,1.66,7.62,2.23,0.0,veg,INDB
+Orange milkshake (Narangi milkshake),Orange milkshake (Narangi milkshake),1 tall glass,319.5,57.42,1.86,7.11,2.52,0.0,veg,INDB
+Egg nog,Egg nog,1 tall glass,303.5,97.14,4.78,8.15,5.11,0.02,egg,INDB
+Sweet Lassi (Meethi lassi),Sweet Lassi (Meethi lassi),1 tall glass,442.5,35.66,1.29,6.51,0.68,0.0,veg,INDB
+Lassi (salted),Lassi (salted),1 tall glass,423.4,18.84,1.35,1.86,0.72,0.02,veg,INDB
+Cheese and chilli sandwich,Cheese and chilli sandwich,1 triangle,55.8,218.11,6.8,27.4,9.78,2.08,veg,INDB
+Egg sandwich (Ande ka sandwich),Egg sandwich (Ande ka sandwich),1 triangle,50.7,285.96,8.69,29.16,15.8,1.88,egg,INDB
+Cucumber sandwich (Kheere ka sandwich),Cucumber sandwich (Kheere ka sandwich),1 triangle,60.7,188.6,4.8,25.77,8.0,2.45,veg,INDB
+Cheese and pineapple sandwich (Cheese aur ananas ka sandwich),Cheese and pineapple sandwich (Cheese aur ananas ka sandwich),1 triangle,55.8,257.71,8.2,29.1,12.8,2.33,veg,INDB
+Cheese and tomato sandwich (Cheese aur tamatar ke sandwich),Cheese and tomato sandwich (Cheese aur tamatar ke sandwich),1 triangle,58.2,243.32,7.92,26.92,12.27,1.97,veg,INDB
+Chicken sandwich,Chicken sandwich,1 triangle,58.3,253.27,13.12,25.38,11.75,1.64,non_veg,INDB
+Peanut and tomato sandwich (Moongfali aur tamatar ka sandwich),Peanut and tomato sandwich (Moongfali aur tamatar ka sandwich),1 triangle,60.7,291.43,9.53,28.54,16.14,4.03,veg,INDB
+Rainbow sandwich,Rainbow sandwich,1 triangle,47.8,272.75,7.75,34.26,12.54,2.1,veg,INDB
+Club sandwich,Club sandwich,1 triangle,87.9,235.32,7.31,18.51,15.12,1.81,veg,INDB
+Vegetarian club sandwich,Vegetarian club sandwich,1 triangle,82.9,198.33,5.45,19.68,11.33,2.06,veg,INDB
+Pin wheel sandwich,Pin wheel sandwich,1 triangle,27.9,311.52,8.77,14.0,24.93,0.93,veg,INDB
+Carrot apple sandwich (Gajar aur seb ka sandwich),Carrot apple sandwich (Gajar aur seb ka sandwich),1 triangle,97.3,214.11,5.3,29.04,9.12,3.66,veg,INDB
+Salami sandwich,Salami sandwich,1 triangle,74.3,255.59,8.7,21.54,15.51,1.97,non_veg,INDB
+Vegetable and mayonnaise sandwich,Vegetable and mayonnaise sandwich,1 triangle,68.3,244.26,4.47,23.2,15.4,2.35,veg,INDB
+Egg and tomato sandwich (Ande aur tamatar ka sandwich),Egg and tomato sandwich (Ande aur tamatar ka sandwich),1 triangle,59.5,222.11,7.66,25.9,10.51,1.77,egg,INDB
+Sweet open sandwich,Sweet open sandwich,1 triangle,59.0,244.25,4.99,39.24,8.15,2.36,veg,INDB
+Mushroom and cheese sandwich (toasted),Mushroom and cheese sandwich (toasted),1 triangle,75.7,227.42,7.79,21.01,13.01,2.28,veg,INDB
+Cheese and tomato sandwich (toasted) (Cheese aur tamatar ke sandwich (toasted)),Cheese and tomato sandwich (toasted) (Cheese aur tamatar ke sandwich (toasted)),1 triangle,75.7,224.58,6.82,21.42,12.95,1.78,veg,INDB
+Pea potato sandwich (toasted) (Matar aloo ka sandwich),Pea potato sandwich (toasted) (Matar aloo ka sandwich),1 toasted triangle,88.9,164.9,4.6,25.17,5.43,2.89,veg,INDB
+Paneer pea sandwich (toasted) (Paneer matar ka sandwich),Paneer pea sandwich (toasted) (Paneer matar ka sandwich),1 toasted triangle,88.9,249.56,12.4,24.05,11.98,2.12,veg,INDB
+Chicken sandwich (toasted),Chicken sandwich (toasted),1 toasted triangle,85.5,167.37,12.08,18.82,5.32,1.64,non_veg,INDB
+Pea keema sandwich (toasted) (Matar aur keema ka sandwich),Pea keema sandwich (toasted) (Matar aur keema ka sandwich),1 toasted triangle,84.6,171.78,11.06,20.26,5.61,2.45,non_veg,INDB
+Classic club sandwich,Classic club sandwich,1 triangle,223.5,200.83,6.74,18.49,11.56,1.62,veg,INDB
+Cracked wheat porridge (Meetha daliya),Cracked wheat porridge (Meetha daliya),1 bowl,403.0,81.57,2.64,8.87,4.08,0.62,veg,INDB
+Semolina porridge (Suji/Rava daliya),Semolina porridge (Suji/Rava daliya),1 bowl,278.0,100.89,3.75,12.39,4.08,0.7,veg,INDB
+Oatmeal Porridge,Oatmeal Porridge,1 bowl,398.0,72.85,2.6,8.77,3.22,0.39,veg,INDB
+Cornflakes with milk,Cornflakes with milk,1 bowl,278.0,117.33,3.59,14.95,5.12,0.78,veg,INDB
+Rice flakes (Chiwda/Aval),Rice flakes (Chiwda/Aval),1 bowl,278.0,112.44,3.62,15.57,3.99,0.37,veg,INDB
+Wheat flakes,Wheat flakes,1 bowl,278.0,112.44,3.62,15.57,3.99,0.37,veg,INDB
+Murmura (Puffed rice),Murmura (Puffed rice),1 bowl,278.0,113.32,3.62,15.67,4.04,0.28,veg,INDB
+Puffed wheat (Murmure/Moori),Puffed wheat (Murmure/Moori),1 bowl,278.0,113.32,3.62,15.67,4.04,0.28,veg,INDB
+Fried Egg,Fried Egg,1 egg,57.7,223.67,11.59,0.31,19.62,0.29,egg,INDB
+Poached egg,Poached egg,1 egg,56.0,123.87,11.98,0.37,8.19,0.3,egg,INDB
+Scrambled egg (Ande ki bhurji),Scrambled egg (Ande ki bhurji),1 egg,70.0,155.97,10.29,1.35,12.21,0.24,egg,INDB
+Baked egg,Baked egg,1 egg,101.0,218.85,11.88,15.42,12.65,1.03,egg,INDB
+Plain omelette/omlet,Plain omelette/omlet,1 omelette,143.0,272.41,9.66,0.64,25.74,0.12,egg,INDB
+Stuffed egg omelette/omlet,Stuffed egg omelette/omlet,1 omelette,262.0,203.51,8.6,2.3,17.77,0.75,egg,INDB
+Pancake,Pancake,1 pancake,42.3,203.36,5.68,20.49,10.82,0.65,veg,INDB
+Keema pancake,Keema pancake,1 pancake,110.4,176.27,9.01,9.56,11.25,0.84,non_veg,INDB
+Vegetable pancake,Vegetable pancake,1 pancake,117.1,125.18,3.87,12.24,6.57,2.48,veg,INDB
+Jam and fruit pancake,Jam and fruit pancake,1 pancake,65.8,162.02,3.79,20.73,7.01,1.21,veg,INDB
+Khoa and coconut pancake,Khoa and coconut pancake,1 pancake,71.2,271.98,6.98,27.32,15.29,1.65,veg,INDB
+Brown stock,Brown stock,1 cup,486.2,21.32,1.95,0.25,1.38,0.09,veg,INDB
+Vegetable stock,Vegetable stock,1 cup,415.5,17.6,0.3,0.96,1.38,0.38,veg,INDB
+Chicken stock,Chicken stock,1 cup,376.0,29.88,3.69,0.37,1.51,0.1,non_veg,INDB
+Clear tomato soup (Tamatar ka soup),Clear tomato soup (Tamatar ka soup),1 soup bowl,397.7,80.07,4.79,3.45,12.22,1.96,veg,INDB
+Lentil soup,Lentil soup,1 soup bowl,389.2,31.17,9.65,3.94,11.68,2.57,veg,INDB
+Chicken consomme (Clear chicken soup),Chicken consomme (Clear chicken soup),1 soup bowl,225.9,47.94,11.47,1.19,12.02,1.57,non_veg,INDB
+Cream of tomato soup,Cream of tomato soup,1 soup bowl,462.4,97.81,4.61,3.93,13.12,1.38,veg,INDB
+Cream of green peas soup,Cream of green peas soup,1 soup bowl,408.5,127.84,7.13,6.75,14.78,2.95,veg,INDB
+Cream of spinach soup,Cream of spinach soup,1 soup bowl,462.6,100.54,5.21,3.45,13.31,1.74,veg,INDB
+Cream of mixed vegetable soup,Cream of mixed vegetable soup,1 soup bowl,362.4,59.65,6.84,4.93,9.05,2.14,veg,INDB
+Cream of mushroom soup,Cream of mushroom soup,1 soup bowl,375.0,117.28,6.64,3.74,15.5,1.34,veg,INDB
+Chicken sweet corn soup,Chicken sweet corn soup,1 soup bowl,241.8,28.32,14.48,1.63,12.59,0.47,non_veg,INDB
+Minestrone soup,Minestrone soup,1 soup bowl,230.1,42.66,9.3,3.71,11.09,1.92,veg,INDB
+Egg drop soup,Egg drop soup,1 soup bowl,317.7,26.64,12.93,1.1,13.52,0.81,egg,INDB
+French onion soup,French onion soup,1 soup bowl,351.9,55.61,11.41,4.28,14.39,1.01,veg,INDB
+Hot and sour soup,Hot and sour soup,1 soup bowl,393.0,31.51,3.12,1.78,1.31,0.6,veg,INDB
+Talaumein soup,Talaumein soup,1 soup bowl,369.0,35.63,10.12,4.17,12.78,1.94,veg,INDB
+Cold cucumber soup (Thanda kheere ka soup),Cold cucumber soup (Thanda kheere ka soup),1 soup bowl,187.7,48.03,2.99,4.58,1.99,0.88,veg,INDB
+Cold summer garden soup,Cold summer garden soup,1 soup bowl,307.0,49.19,8.57,2.65,14.08,1.86,veg,INDB
+Chapati/Roti,Chapati/Roti,1 chapati,36.0,202.31,5.88,35.65,3.56,6.31,veg,INDB
+Plain parantha/paratha,Plain parantha/paratha,1 parantha,55.8,298.3,5.06,30.69,16.86,5.43,veg,INDB
+Potato parantha/paratha (Aloo ka parantha/paratha),Potato parantha/paratha (Aloo ka parantha/paratha),1 parantha,93.4,205.04,3.7,23.92,10.22,4.18,veg,INDB
+Radish parantha/paratha (Mooli ka parantha/paratha),Radish parantha/paratha (Mooli ka parantha/paratha),1 parantha,100.0,183.52,3.3,20.54,9.53,4.32,veg,INDB
+Cauliflower parantha/paratha (Phoolgobhi ka parantha/paratha),Cauliflower parantha/paratha (Phoolgobhi ka parantha/paratha),1 parantha,101.9,178.07,3.73,18.84,9.47,4.68,veg,INDB
+Dal parantha/paratha,Dal parantha/paratha,1 parantha,76.7,268.24,6.78,30.03,13.05,6.46,veg,INDB
+Sprouted moong parantha/paratha,Sprouted moong parantha/paratha,1 parantha,76.7,228.59,4.29,24.31,12.43,4.49,veg,INDB
+Pea parantha/paratha (Matar ka parantha/paratha),Pea parantha/paratha (Matar ka parantha/paratha),1 parantha,108.4,190.73,5.59,21.51,8.8,5.61,veg,INDB
+Keema parantha/paratha,Keema parantha/paratha,1 parantha,100.0,238.09,9.41,18.36,13.91,3.44,non_veg,INDB
+Paneer parantha/paratha,Paneer parantha/paratha,1 parantha,85.0,262.97,7.98,24.33,14.62,4.0,veg,INDB
+Besan and spinach parantha/paratha (Besan aur palak ka parantha/paratha),Besan and spinach parantha/paratha (Besan aur palak ka parantha/paratha),1 parantha,82.3,216.49,5.54,21.39,12.09,4.39,veg,INDB
+Tandoori parantha/paratha,Tandoori parantha/paratha,1 parantha,55.7,295.37,5.08,30.74,16.51,5.44,veg,INDB
+Boiled rice (Uble chawal),Boiled rice (Uble chawal),1 plate,300.0,117.19,2.6,25.72,0.18,1.25,veg,INDB
+Plain pulao,Plain pulao,1 plate,307.9,140.21,2.34,21.82,4.62,1.69,veg,INDB
+Mixed vegetable pulao,Mixed vegetable pulao,1 plate,438.4,113.05,2.72,17.49,3.33,2.67,veg,INDB
+Mushroom pulao,Mushroom pulao,1 plate,358.4,124.29,2.52,19.02,4.03,1.88,veg,INDB
+Sprouted moong pulao,Sprouted moong pulao,1 plate,407.9,112.97,2.19,17.49,3.61,1.78,veg,INDB
+Peanut pulao,Peanut pulao,1 plate,357.9,193.28,5.32,21.18,9.51,2.9,veg,INDB
+Navratan pulao,Navratan pulao,1 plate,183.1,261.71,6.2,36.98,9.45,3.82,veg,INDB
+Green chickpeas pulao (Choliya pulao/Hare chane ka pulao),Green chickpeas pulao (Choliya pulao/Hare chane ka pulao),1 plate,357.9,173.43,4.88,27.57,4.82,3.15,veg,INDB
+Mutton biryani/biriyani,Mutton biryani/biriyani,1 plate,207.8,190.76,7.38,22.5,7.72,2.42,non_veg,INDB
+Vegetable biryani/biriyani,Vegetable biryani/biriyani,1 plate,301.6,174.61,3.16,18.56,9.51,3.31,veg,INDB
+"Lemon rice (Pulihora, Elumichai sadam, Chitranna)","Lemon rice (Pulihora, Elumichai sadam, Chitranna)",1 plate,319.2,176.3,4.26,21.62,7.88,2.52,veg,INDB
+Sweet rice (Meethe chawal),Sweet rice (Meethe chawal),1 plate,347.8,215.41,2.1,42.59,4.57,1.13,veg,INDB
+Curd rice (Dahi bhaat/Dahi chawal/ Perugu annam/Daddojanam/Thayir saadam),Curd rice (Dahi bhaat/Dahi chawal/ Perugu annam/Daddojanam/Thayir saadam),1 plate,216.2,195.74,5.75,32.93,4.32,2.13,veg,INDB
+Tamarind rice (Chintapandu pulihora/Puliyodharai/Puli sadam/Huli anna),Tamarind rice (Chintapandu pulihora/Puliyodharai/Puli sadam/Huli anna),1 plate,127.8,373.04,7.45,65.08,8.53,5.12,veg,INDB
+Spanish rice,Spanish rice,1 plate,217.5,164.24,4.19,31.1,2.23,2.78,veg,INDB
+Chinese fried rice,Chinese fried rice,1 plate,351.3,120.58,4.05,13.4,5.43,2.31,veg,INDB
+Macroni cheese pie,Macroni cheese pie,1 casserole dish,239.5,170.63,5.85,21.1,7.48,0.4,veg,INDB
+Vegetable chowmein,Vegetable chowmein,1 plate,299.6,129.71,3.07,15.44,6.36,1.86,veg,INDB
+Chicken chowmein,Chicken chowmein,1 plate,344.3,151.33,6.33,13.3,8.23,1.64,non_veg,INDB
+Cheese noodle ring,Cheese noodle ring,1 plate,397.5,133.67,6.22,13.96,6.12,1.27,veg,INDB
+Penne platter,Penne platter,1 plate,261.5,177.4,5.04,20.87,8.71,1.09,veg,INDB
+Pasta hot pot,Pasta hot pot,1 plate,831.4,125.17,5.84,11.6,6.47,0.8,veg,INDB
+Chicken lasagne,Chicken lasagne,1 plate,514.5,187.49,10.45,13.9,10.36,0.11,non_veg,INDB
+Fettuccine with spinach sauce,Fettuccine with spinach sauce,1 plate,355.1,129.21,3.1,12.19,7.83,0.77,veg,INDB
+Naan,Naan,1 naan,53.2,286.45,8.05,51.75,4.99,1.91,veg,INDB
+Idli,Idli,1 idli,25.1,137.54,4.64,28.18,0.33,2.31,veg,INDB
+Semolina dosa (Suji/Rava dosa),Semolina dosa (Suji/Rava dosa),1 dosa,73.4,227.05,7.3,32.84,7.12,4.04,veg,INDB
+Paneer kaathi roll,Paneer kaathi roll,1 kaathi roll,148.3,285.94,6.92,20.1,19.55,2.4,veg,INDB
+Washed moong dal (Dhuli moong ki dal),Washed moong dal (Dhuli moong ki dal),1 bowl,277.0,50.0,2.68,5.91,1.68,1.17,veg,INDB
+Washed urad dal (Dhuli urad ki dal),Washed urad dal (Dhuli urad ki dal),1 bowl,296.0,61.32,2.51,5.84,2.98,1.53,veg,INDB
+Split bengal gram with bottle gourd (Channa dal with ghiya/lauki),Split bengal gram with bottle gourd (Channa dal with ghiya/lauki),1 bowl,278.8,73.25,2.79,7.1,3.6,2.72,veg,INDB
+Dry washed urad,Dry washed urad,1 bowl,143.2,124.71,6.85,15.66,3.5,4.06,veg,INDB
+Mixed dal,Mixed dal,1 bowl,297.8,61.93,2.51,5.79,3.1,1.62,veg,INDB
+Whole moong (Moong ki dal),Whole moong (Moong ki dal),1 bowl,342.3,53.7,2.25,5.22,2.56,2.02,veg,INDB
+Whole masoor (Masoor ki dal),Whole masoor (Masoor ki dal),1 bowl,342.4,54.05,2.28,5.37,2.52,1.98,veg,INDB
+Whole moth (Moth ki dal),Whole moth (Moth ki dal),1 bowl,342.3,55.0,2.01,5.74,2.62,1.85,veg,INDB
+Whole urad (Urad ki dal),Whole urad (Urad ki dal),1 bowl,339.3,53.8,2.21,5.05,2.62,2.32,veg,INDB
+Moti mahal dal (Urad rajmah mix dal),Moti mahal dal (Urad rajmah mix dal),1 bowl,286.7,103.13,3.93,8.74,5.66,3.38,veg,INDB
+Black channa curry/Bengal gram curry (Kale chane ki curry),Black channa curry/Bengal gram curry (Kale chane ki curry),1 bowl,119.9,140.68,5.67,14.11,6.61,7.99,veg,INDB
+Chickpeas curry (Safed channa curry),Chickpeas curry (Safed channa curry),1 bowl,119.9,163.43,6.1,19.98,6.84,4.73,veg,INDB
+Lobia curry,Lobia curry,1 bowl,119.9,148.99,6.06,17.88,5.62,4.57,veg,INDB
+Soyabean curry,Soyabean curry,1 bowl,119.9,163.28,10.43,6.76,10.19,7.34,veg,INDB
+Kidney bean curry (Rajmah curry),Kidney bean curry (Rajmah curry),1 bowl,119.9,143.73,5.95,16.38,5.77,5.83,veg,INDB
+Sambar,Sambar,1 bowl,257.2,96.92,3.35,10.57,4.38,3.52,veg,INDB
+Besan kadhi with pakodies,Besan kadhi with pakodies,1 bowl,586.8,403.35,1.64,3.56,42.59,0.81,veg,INDB
+Khatta channa,Khatta channa,1 bowl,157.1,202.57,6.3,21.14,10.56,5.26,veg,INDB
+Sprouted moong dal chat,Sprouted moong dal chat,1 plate,256.5,32.47,1.35,6.01,0.32,1.35,veg,INDB
+Potato cauliflower (Aloo gobhi),Potato cauliflower (Aloo gobhi),1 bowl,175.7,106.18,1.9,5.99,8.13,3.02,veg,INDB
+Potato capsicum (Shimla mirch aloo),Potato capsicum (Shimla mirch aloo),1 bowl,150.7,125.53,1.41,8.72,9.33,2.02,veg,INDB
+Cabbage and peas (Pattagobhi aur matar),Cabbage and peas (Pattagobhi aur matar),1 bowl,166.3,63.88,3.24,6.24,2.64,3.99,veg,INDB
+Carrot and fenugreek leaves (Gajar methi),Carrot and fenugreek leaves (Gajar methi),1 bowl,190.7,61.92,2.1,4.17,3.81,4.43,veg,INDB
+Potato fenugreek (Aloo methi),Potato fenugreek (Aloo methi),1 bowl,204.2,135.15,2.25,8.47,10.04,2.93,veg,INDB
+Brinjal bhartha (Baingan ka bhartha),Brinjal bhartha (Baingan ka bhartha),1 bowl,325.8,65.12,1.38,4.4,4.48,3.27,veg,INDB
+Dry potato (Sookhe aloo),Dry potato (Sookhe aloo),1 bowl,105.7,103.15,1.62,14.38,4.18,1.88,veg,INDB
+Beans with coconut (Nariyal aur sem/phali; Beans thoran),Beans with coconut (Nariyal aur sem/phali; Beans thoran),1 bowl,149.5,131.63,2.62,4.39,11.39,5.59,veg,INDB
+Cauliflower with coconut (Nariyal ke saath phoolgobhi),Cauliflower with coconut (Nariyal ke saath phoolgobhi),1 bowl,149.5,132.11,2.64,3.99,11.56,5.27,veg,INDB
+Carrot and cabbage with coconut (Nariyal ke saath pattagobhi aur gajar),Carrot and cabbage with coconut (Nariyal ke saath pattagobhi aur gajar),1 bowl,199.5,106.61,1.82,4.99,8.62,4.52,veg,INDB
+Raw turnip with coconut,Raw turnip with coconut,1 bowl,149.5,132.15,1.8,5.78,11.47,2.79,veg,INDB
+Raw papaya with coconut (Papaya thoran),Raw papaya with coconut (Papaya thoran),1 bowl,149.5,132.75,1.54,5.58,11.42,4.31,veg,INDB
+Stuffed okra (Bharwa bhindi),Stuffed okra (Bharwa bhindi),1 bowl,110.5,94.34,2.08,3.85,7.66,4.15,veg,INDB
+Stuffed round gourd (Bharwa tinde),Stuffed round gourd (Bharwa tinde),1 bowl,248.2,72.8,1.1,4.02,5.75,2.1,veg,INDB
+Stuffed capsicum (Bharwa shimla mirch),Stuffed capsicum (Bharwa shimla mirch),1 capsicum,125.5,90.94,1.34,8.26,5.7,2.01,veg,INDB
+Stuffed brinjal (Bharwa baingan),Stuffed brinjal (Bharwa baingan),1 brinjal,55.4,93.0,1.53,3.96,7.73,4.09,veg,INDB
+Stuffed tomatoes (Bharwa tamatar),Stuffed tomatoes (Bharwa tamatar),1 tomato,135.5,93.35,3.28,6.19,6.06,2.2,veg,INDB
+Pea potato curry (Aloo matar),Pea potato curry (Aloo matar),1 bowl,277.3,100.92,3.48,9.74,5.13,3.61,veg,INDB
+Pea paneer curry (Matar paneer),Pea paneer curry (Matar paneer),1 bowl,277.3,134.83,6.61,9.29,7.75,3.3,veg,INDB
+Pea mushroom curry (Matar mushroom),Pea mushroom curry (Matar mushroom),1 bowl,277.3,93.3,3.87,7.41,5.16,3.86,veg,INDB
+Pea curry (Matar ki sabzi),Pea curry (Matar ki sabzi),1 bowl,277.3,102.99,4.51,9.2,5.11,4.44,veg,INDB
+Pea vadi curry,Pea vadi curry,1 bowl,287.3,101.95,4.64,8.9,5.08,4.28,veg,INDB
+Paneer curry,Paneer curry,1 bowl,202.3,176.52,7.8,8.4,12.38,1.4,veg,INDB
+Lotus stem curry (Kamal kakdi curry),Lotus stem curry (Kamal kakdi curry),1 bowl,202.3,110.34,1.53,9.24,7.25,3.14,veg,INDB
+Gravy for kofta,Gravy for kofta,1 bowl,139.2,125.59,1.75,6.31,10.35,1.96,veg,INDB
+Baked vegetables,Baked vegetables,1 bowl,302.5,88.99,3.67,8.44,4.44,2.34,veg,INDB
+Cauliflower musallam (Phoolgobhi musallam),Cauliflower musallam (Phoolgobhi musallam),1 bowl,216.0,58.83,1.89,4.48,3.55,3.06,veg,INDB
+Baked vegetables with spinach,Baked vegetables with spinach,1 bowl,423.5,77.79,3.22,6.93,4.03,2.33,veg,INDB
+Baked potato with skin,Baked potato with skin,1 bowl,78.4,135.77,3.43,11.11,8.5,1.2,veg,INDB
+Shepherd's pie (vegetarian),Shepherd's pie (vegetarian),1 bowl,270.7,135.63,5.04,12.03,7.3,2.23,veg,INDB
+Baked brinjal in tomato sauce,Baked brinjal in tomato sauce,1 bowl,430.9,38.63,1.58,4.13,1.62,2.34,veg,INDB
+Spinach paneer (Palak paneer),Spinach paneer (Palak paneer),1 bowl,295.5,77.68,4.03,4.43,4.76,1.91,veg,INDB
+Sarson ka saag,Sarson ka saag,1 bowl,141.5,87.84,3.0,5.33,5.86,3.69,veg,INDB
+Avial,Avial,1 bowl,335.0,124.56,2.46,8.47,8.94,5.44,veg,INDB
+Al yakhani,Al yakhani,1 bowl,232.0,147.54,2.86,4.65,13.14,1.27,veg,INDB
+Shahi paneer,Shahi paneer,1 bowl,259.3,156.5,5.06,6.64,12.34,1.4,veg,INDB
+Paneer in butter sauce,Paneer in butter sauce,1 bowl,156.8,145.61,6.99,9.7,8.81,1.5,veg,INDB
+Methi malai paneer,Methi malai paneer,1 bowl,193.4,194.98,7.34,8.15,14.76,1.47,veg,INDB
+Kadhai Paneer,Kadhai Paneer,1 bowl,318.1,107.99,4.33,7.34,6.81,2.07,veg,INDB
+Roghan josh,Roghan josh,1 bowl,236.0,139.59,9.56,4.93,9.02,2.08,veg,INDB
+Spinach mutton (Palak mutton),Spinach mutton (Palak mutton),1 bowl,486.0,80.32,5.74,3.45,4.71,2.23,non_veg,INDB
+Pea keema curry (Matar keema ki sabzi),Pea keema curry (Matar keema ki sabzi),1 bowl,343.8,133.0,8.43,6.24,8.14,2.96,non_veg,INDB
+Keema kofta curry,Keema kofta curry,1 kofta,41.3,154.45,9.77,5.64,10.39,1.51,non_veg,INDB
+Kashmiri mutton koftas (Gushtaba),Kashmiri mutton koftas (Gushtaba),1 gushtaba,304.0,97.42,6.33,3.04,6.77,0.62,non_veg,INDB
+Mutton yakhni,Mutton yakhni,1 bowl,232.1,104.13,8.27,0.84,7.7,0.67,non_veg,INDB
+Chicken yakhni,Chicken yakhni,1 bowl,252.2,99.0,10.66,0.78,6.1,0.62,non_veg,INDB
+Mutton do piaza,Mutton do piaza,1 bowl,329.0,183.3,9.39,4.14,14.41,1.93,non_veg,INDB
+Shepherd's pie (with minced meat),Shepherd's pie (with minced meat),1 dish,187.6,142.78,7.45,8.06,8.88,1.05,non_veg,INDB
+Chicken curry,Chicken curry,1 bowl,247.9,129.22,11.79,3.38,7.57,1.41,non_veg,INDB
+Tandoori chicken,Tandoori chicken,1 chicken,1440.8,145.2,16.26,2.34,7.93,0.5,non_veg,INDB
+Butter chicken,Butter chicken,1 large piece,275.2,137.0,10.92,3.74,8.7,1.32,non_veg,INDB
+Chilli chicken,Chilli chicken,1 bowl,386.8,198.83,9.57,2.86,16.56,0.99,non_veg,INDB
+Fried chicken with tomato sauce (Fried chicken tamatar ki chutney kay saath),Fried chicken with tomato sauce (Fried chicken tamatar ki chutney kay saath),1 piece,123.8,125.03,11.48,2.51,7.61,1.13,non_veg,INDB
+Fish curry (Machli curry),Fish curry (Machli curry),1 bowl,254.0,111.13,8.76,3.77,6.69,1.89,non_veg,INDB
+Baked fish with cheese sauce,Baked fish with cheese sauce,1 bowl,353.8,113.96,8.64,4.06,7.02,0.08,non_veg,INDB
+Fish tikka,Fish tikka,1 piece,35.5,117.33,16.0,3.91,4.15,1.18,non_veg,INDB
+Tandoori fish,Tandoori fish,1 piece,233.6,95.98,11.19,2.37,4.64,0.58,non_veg,INDB
+"Paneer, apple and pineapple salad","Paneer, apple and pineapple salad",1 bowl,257.8,95.08,3.88,8.35,5.07,1.65,veg,INDB
+Russian salad,Russian salad,1 bowl,316.5,114.83,4.26,6.5,7.84,2.57,veg,INDB
+Pasta salad,Pasta salad,1 bowl,215.8,190.36,4.15,12.7,13.92,0.96,veg,INDB
+Deviled egg,Deviled egg,1 egg,159.7,98.56,4.97,2.23,7.72,1.15,egg,INDB
+Hawain salad,Hawain salad,1 bowl,389.6,175.23,4.27,14.35,11.37,3.93,veg,INDB
+Mixed pulse and vegetable salad,Mixed pulse and vegetable salad,1 bowl,169.9,83.12,4.74,13.96,0.84,2.96,veg,INDB
+Sprouted moong salad,Sprouted moong salad,1 bowl,203.7,37.81,2.29,5.48,0.74,0.95,veg,INDB
+Tossed salad,Tossed salad,1 bowl,341.0,62.96,1.02,4.95,4.22,2.15,veg,INDB
+Mixed vegetable salad with curd sauce,Mixed vegetable salad with curd sauce,1 bowl,215.4,60.28,4.23,7.03,1.5,3.79,veg,INDB
+Potato salad (Aloo ka salaad),Potato salad (Aloo ka salaad),1 bowl,236.0,89.91,1.4,11.19,4.4,1.32,veg,INDB
+Waldroff salad,Waldroff salad,1 bowl,246.5,141.75,1.47,11.02,10.05,1.87,veg,INDB
+Coleslaw,Coleslaw,1 bowl,152.5,76.71,1.24,5.59,5.32,2.34,veg,INDB
+Fruit salad (Phalon ka salaad),Fruit salad (Phalon ka salaad),1 bowl,304.0,78.14,0.91,15.96,1.22,1.58,veg,INDB
+Tomato onion raita (Tamatar aur pyaaz ka raita),Tomato onion raita (Tamatar aur pyaaz ka raita),1 bowl,177.7,59.0,3.74,7.08,1.84,0.97,veg,INDB
+Peanut raita (Mungfali ka raita),Peanut raita (Mungfali ka raita),1 bowl,122.7,150.39,8.59,9.3,8.98,1.89,veg,INDB
+Sprouted moong raita,Sprouted moong raita,1 bowl,152.7,60.89,4.62,6.13,2.19,0.16,veg,INDB
+Bottle gourd raita (Ghiya/Lauki ka raita),Bottle gourd raita (Ghiya/Lauki ka raita),1 bowl,152.7,56.31,3.98,5.76,2.07,0.85,veg,INDB
+Cucumber raita (Kheere ka raita),Cucumber raita (Kheere ka raita),1 bowl,152.7,59.13,4.04,6.35,2.08,0.86,veg,INDB
+Carrot and spinach raita (Gajar aur palak ka raita),Carrot and spinach raita (Gajar aur palak ka raita),1 bowl,177.7,56.83,4.0,5.83,1.99,1.39,veg,INDB
+Mint raita (Pudinay ka raita),Mint raita (Pudinay ka raita),1 bowl,104.7,77.59,5.64,7.65,2.96,0.34,veg,INDB
+Potato raita (Aloo ka raita),Potato raita (Aloo ka raita),1 bowl,157.7,75.38,4.22,10.24,2.04,0.75,veg,INDB
+Sweet raita (Meetha raita),Sweet raita (Meetha raita),1 bowl,192.0,99.24,3.24,17.93,1.78,1.02,veg,INDB
+Saunth/Sonth chutney with tamarind/imli,Saunth/Sonth chutney with tamarind/imli,1 teaspoon,17.7,141.53,1.01,33.55,0.15,0.93,veg,INDB
+Rice kheer (Chawal ki kheer),Rice kheer (Chawal ki kheer),1 bowl,401.1,75.03,2.3,10.05,2.97,0.17,veg,INDB
+Makhana kheer,Makhana kheer,1 bowl,278.1,107.85,3.31,12.88,5.0,0.11,veg,INDB
+Vermicelli kheer (Semiya/Seviyan ki kheer),Vermicelli kheer (Semiya/Seviyan ki kheer),1 bowl,232.4,120.07,3.35,15.87,5.0,0.5,veg,INDB
+Semolina kheer (Suji/Rava kheer),Semolina kheer (Suji/Rava kheer),1 bowl,230.4,113.21,3.43,15.88,4.2,0.51,veg,INDB
+Paneer kheer,Paneer kheer,1 bowl,289.4,105.31,4.53,10.03,5.37,0.07,veg,INDB
+Cabbage kheer (Pattagobhi ki kheer),Cabbage kheer (Pattagobhi ki kheer),1 bowl,254.4,83.51,2.87,9.73,3.8,0.51,veg,INDB
+Carrot kheer (Gajar ki kheer),Carrot kheer (Gajar ki kheer),1 bowl,254.4,85.35,2.81,10.09,3.85,0.73,veg,INDB
+Cauliflower kheer (Phoolgobhi ki kheer),Cauliflower kheer (Phoolgobhi ki kheer),1 bowl,304.4,81.95,3.04,8.78,3.95,0.55,veg,INDB
+Moong dal kheer,Moong dal kheer,1 bowl,405.4,77.16,2.95,9.89,2.97,0.4,veg,INDB
+Phirni,Phirni,1 bowl,290.2,116.12,3.49,16.11,4.34,0.36,veg,INDB
+Semolina halwa (Suji ka halwa),Semolina halwa (Suji ka halwa),1 bowl,159.6,225.65,2.16,24.67,13.38,1.86,veg,INDB
+Shahi suji halwa,Shahi suji halwa,1 bowl,98.3,382.34,3.48,44.44,21.73,2.96,veg,INDB
+Carrot halwa (Gajar ka halwa),Carrot halwa (Gajar ka halwa),1 bowl,167.8,172.64,3.11,18.53,9.73,2.65,veg,INDB
+Egg halwa (Ande ka halwa),Egg halwa (Ande ka halwa),1 bowl,96.5,299.74,7.85,39.59,13.41,0.49,egg,INDB
+Potato halwa (Aloo ka halwa),Potato halwa (Aloo ka halwa),1 bowl,158.0,151.66,1.53,29.18,3.48,1.64,veg,INDB
+Pumpkin halwa (Kaddu ka halwa),Pumpkin halwa (Kaddu ka halwa),1 bowl,155.0,190.27,1.33,27.6,8.81,2.97,veg,INDB
+Moong dal halwa,Moong dal halwa,1 bowl,95.4,349.8,8.35,40.23,17.68,2.65,veg,INDB
+Caramel custard (steamed),Caramel custard (steamed),1 bowl,232.0,121.58,4.97,15.02,4.87,0.0,veg,INDB
+Baked custard,Baked custard,1 bowl,213.0,106.53,5.41,9.45,5.3,0.0,veg,INDB
+Soft Custard (stirred),Soft Custard (stirred),1 bowl,249.5,109.18,5.01,11.19,5.07,0.0,veg,INDB
+Chocolate ice cream,Chocolate ice cream,1 ice-cream cup,371.0,177.7,4.47,15.41,11.25,0.0,veg,INDB
+Mango ice cream,Mango ice cream,1 ice-cream cup,456.0,125.69,3.4,11.14,7.62,0.52,veg,INDB
+Fruit Ice cream (Phalon ka Ice cream),Fruit Ice cream (Phalon ka Ice cream),1 ice-cream cup,321.3,171.46,4.37,16.05,10.38,0.33,veg,INDB
+Caramel ice cream,Caramel ice cream,1 ice-cream cup,271.5,173.52,4.31,14.81,11.15,0.08,veg,INDB
+Lemon souffle,Lemon souffle,1 souffle cup,237.0,168.51,6.95,13.43,10.02,0.0,veg,INDB
+Orange souffle,Orange souffle,1 souffle cup,244.0,168.28,6.8,14.2,9.73,0.22,veg,INDB
+Vanilla souffle,Vanilla souffle,1 souffle cup,217.5,187.85,7.71,14.78,11.19,0.0,veg,INDB
+Chocolate souffle,Chocolate souffle,1 souffle cup,220.0,189.32,7.88,14.74,11.36,0.0,veg,INDB
+Pineapple souffle,Pineapple souffle,1 souffle cup,202.0,196.14,8.06,15.52,11.72,0.0,veg,INDB
+Apple mousse,Apple mousse,1 bowl,365.0,106.92,4.21,12.77,4.27,1.6,veg,INDB
+Rich chocolate mousse,Rich chocolate mousse,1 cup,210.5,188.26,7.96,10.84,12.19,0.0,veg,INDB
+Mango mousse,Mango mousse,1 cup,279.0,124.98,3.21,9.14,8.47,0.88,veg,INDB
+Orange and pineapple cream,Orange and pineapple cream,1 bowl,89.1,101.18,1.44,11.96,5.43,1.03,veg,INDB
+Charlotte rousse,Charlotte rousse,1 bowl,253.0,188.29,3.95,34.08,4.78,1.01,veg,INDB
+Triffle pudding,Triffle pudding,1 bowl,292.2,116.97,2.93,18.24,3.93,0.12,veg,INDB
+Snow flakes pudding,Snow flakes pudding,1 bowl,318.0,95.21,4.67,8.07,4.97,0.03,veg,INDB
+Kulfi,Kulfi,1 kulfi,270.1,98.43,3.21,11.3,4.7,0.12,veg,INDB
+Steamed orange pudding,Steamed orange pudding,1 large slice,107.5,278.03,2.34,41.53,12.04,0.58,veg,INDB
+Meringue and rice pudding,Meringue and rice pudding,1 bowl,224.0,112.93,4.84,14.6,4.05,0.17,veg,INDB
+Cheese pudding,Cheese pudding,1 large slice,120.6,285.01,11.29,19.27,18.37,0.05,veg,INDB
+Chocolate pudding,Chocolate pudding,1 large slice,165.7,211.96,3.55,29.59,9.48,0.53,veg,INDB
+Bread and butter pudding,Bread and butter pudding,1 plate,123.2,167.94,5.59,19.63,7.88,0.98,veg,INDB
+Queen of pudding,Queen of pudding,1 large slice,325.7,132.92,5.51,16.35,5.38,0.27,veg,INDB
+Pineapple upside down pudding,Pineapple upside down pudding,1 large slice,133.6,257.73,3.15,35.73,11.91,0.8,veg,INDB
+Date and nut pie,Date and nut pie,1 bowl,226.0,322.42,3.93,46.86,13.31,4.13,veg,INDB
+Stewed apple with custard,Stewed apple with custard,1 piece,283.5,92.87,1.27,18.36,1.82,1.01,veg,INDB
+Apple snowballs,Apple snowballs,1 piece,259.5,101.51,0.86,24.58,0.31,1.25,veg,INDB
+Hot orange souffle,Hot orange souffle,1 bowl,122.0,179.97,6.87,18.77,8.95,0.29,veg,INDB
+Hot chocolate souffle,Hot chocolate souffle,1 bowl,142.0,226.09,6.7,26.21,11.1,0.12,veg,INDB
+Hot vanilla souffle,Hot vanilla souffle,1 bowl,127.5,192.93,6.87,21.77,9.07,0.13,veg,INDB
+Plain burfi (Burfi),Plain burfi (Burfi),1 burfi,43.6,408.32,9.82,30.88,27.96,0.17,veg,INDB
+Coconut burfi (Nariyal ki burfi),Coconut burfi (Nariyal ki burfi),1 burfi,56.7,467.64,8.81,32.15,34.63,3.5,veg,INDB
+Bottle gourd burfi (Ghiya/Lauki burfi),Bottle gourd burfi (Ghiya/Lauki burfi),1 burfi,72.1,275.96,5.86,24.51,17.68,0.73,veg,INDB
+Chocolate burfi,Chocolate burfi,1 burfi,32.5,339.33,13.0,33.15,17.86,0.0,veg,INDB
+Cashewnut burfi (Kaju burfi/Kaju katli),Cashewnut burfi (Kaju burfi/Kaju katli),1 burfi,28.7,421.74,5.48,37.92,28.46,1.12,veg,INDB
+Gram flour burfi (Besan burfi),Gram flour burfi (Besan burfi),1 burfi,38.3,421.79,11.19,46.59,22.41,3.41,veg,INDB
+Semolina ladoo with khoya (Suji/Rava aur khoye ke ladoo ),Semolina ladoo with khoya (Suji/Rava aur khoye ke ladoo ),1 ladoo,29.4,428.71,6.71,52.86,21.86,4.68,veg,INDB
+Semolina ladoo with coconut (Suji/Rava aur nariyal ke ladoo ),Semolina ladoo with coconut (Suji/Rava aur nariyal ke ladoo ),1 ladoo,36.4,464.43,5.68,50.9,27.03,6.69,veg,INDB
+Gram flour ladoo (Besan ladoo),Gram flour ladoo (Besan ladoo),1 ladoo,35.2,476.91,8.93,62.61,22.76,4.43,veg,INDB
+Sesame ladoo (Til ke ladoo),Sesame ladoo (Til ke ladoo),1 ladoo,27.5,396.96,10.7,43.5,19.64,7.72,veg,INDB
+Chenna murki,Chenna murki,1 bowl,90.1,252.69,10.46,36.01,8.2,0.0,veg,INDB
+Milk cake,Milk cake,1 slice,287.2,127.41,3.01,9.13,8.93,0.06,veg,INDB
+Shahi tukre,Shahi tukre,1 tukra,101.9,189.81,2.76,41.46,2.54,0.51,veg,INDB
+Cheese pizza,Cheese pizza,1 piece,131.1,249.5,5.79,30.62,12.43,1.95,veg,INDB
+Paneer shaslik/tikka,Paneer shaslik/tikka,1 plate,438.7,93.85,5.11,7.98,4.49,1.23,veg,INDB
+Peanut brittle (Moongfali ki chikki),Peanut brittle (Moongfali ki chikki),1 piece,24.6,320.46,6.94,47.46,11.13,2.63,veg,INDB
+Dry mango chutney (Sookhe aam ki chutney),Dry mango chutney (Sookhe aam ki chutney),1 tablespoon,27.7,298.13,2.43,69.17,0.7,3.74,veg,INDB
+Peanut chutney (Mungfali ki chutney),Peanut chutney (Mungfali ki chutney),1 tablespoon,21.0,258.37,11.8,9.87,19.06,5.73,veg,INDB
+Coconut chutney (Nariyal ki chutney),Coconut chutney (Nariyal ki chutney),1 tablespoon,25.3,265.92,3.59,8.29,25.0,6.73,veg,INDB
+Mint and coriander chutney (Pudinay aur dhaniye ki chutney),Mint and coriander chutney (Pudinay aur dhaniye ki chutney),1 tablespoon,26.3,102.6,2.81,21.18,0.51,4.33,veg,INDB
+Custard tart,Custard tart,1 tart,71.7,225.6,3.72,28.66,10.73,0.91,veg,INDB
+Lemon tart,Lemon tart,1 tart,54.4,303.35,6.12,30.68,17.45,0.81,veg,INDB
+Jam tart,Jam tart,1 tart,36.2,360.72,4.42,46.18,17.35,1.14,veg,INDB
+Orange cream tart,Orange cream tart,1 tart,72.2,197.16,2.58,27.43,8.72,0.64,veg,INDB
+Pineapple tart,Pineapple tart,1 tart,77.2,195.4,2.29,28.62,8.21,0.87,veg,INDB
+Cheese and mushroom tart,Cheese and mushroom tart,1 tart,67.2,246.1,5.51,21.43,15.28,1.18,veg,INDB
+Cottage cheese pie,Cottage cheese pie,1 pie,340.3,238.98,7.45,20.66,13.83,2.21,veg,INDB
+Minced meat pie,Minced meat pie,1 pie,353.8,221.55,7.38,18.11,13.04,2.33,non_veg,INDB
+Apple cinnamon pie,Apple cinnamon pie,1 slice,177.1,258.73,3.35,33.68,12.21,1.77,veg,INDB
+Lemon meringue pie,Lemon meringue pie,1 slice,156.9,224.43,3.88,35.11,8.16,0.44,veg,INDB
+Chocolate meringue pie,Chocolate meringue pie,1 slice,184.2,214.76,4.98,28.8,9.17,0.37,veg,INDB
+Cream puffs,Cream puffs,1 puff,72.4,221.33,4.7,16.0,15.48,0.38,veg,INDB
+Chocolate eclairs,Chocolate eclairs,1 éclair,169.2,239.42,4.24,26.22,13.5,0.33,veg,INDB
+Minced meat patties,Minced meat patties,1 patty,129.8,265.72,6.88,15.25,19.57,0.77,non_veg,INDB
+Cheese patties,Cheese patties,1 patty,104.0,324.01,7.38,22.23,22.67,1.24,veg,INDB
+Hot cheese souffle,Hot cheese souffle,1 bowl,296.7,177.1,9.18,5.41,13.23,0.12,veg,INDB
+Hot potato souffle,Hot potato souffle,1 bowl,366.7,125.64,5.51,8.56,7.64,0.66,veg,INDB
+Hot fish souffle,Hot fish souffle,1 bowl,366.8,142.92,11.23,3.69,9.24,0.1,non_veg,INDB
+Hot spinach souffle,Hot spinach souffle,1 bowl,396.7,104.25,5.43,4.19,7.24,0.99,veg,INDB
+Plain cream cake,Plain cream cake,1 piece,53.2,353.94,6.18,47.18,16.17,0.71,veg,INDB
+Apple cake (Seb ka cake),Apple cake (Seb ka cake),1 piece,68.0,290.08,4.94,39.48,12.87,1.22,veg,INDB
+Marble cake,Marble cake,1 piece,53.6,354.11,6.3,46.88,16.27,0.71,veg,INDB
+Chocolate cake,Chocolate cake,1 piece,58.9,335.61,6.01,45.14,15.18,0.64,veg,INDB
+Orange cake,Orange cake,1 piece,52.1,357.61,6.1,48.28,16.21,0.83,veg,INDB
+Fruit Loaf,Fruit Loaf,1 slice,55.9,324.19,5.36,46.49,13.31,0.87,veg,INDB
+Banana cake (Kele ka cake),Banana cake (Kele ka cake),1 slice,66.3,389.51,5.77,40.0,23.31,1.14,veg,INDB
+Chocolate chiffon cake,Chocolate chiffon cake,1 slice,72.8,311.71,5.76,37.87,15.8,0.7,veg,INDB
+Christmas cake,Christmas cake,1 slice,104.2,372.95,5.49,48.29,16.88,1.49,veg,INDB
+Strawberry and vanilla cake with butter icing,Strawberry and vanilla cake with butter icing,1 slice,116.5,370.54,3.89,44.25,20.39,0.79,veg,INDB
+Eggless cake,Eggless cake,1 slice,61.0,318.08,8.12,46.14,11.75,0.68,veg,INDB
+Swiss roll,Swiss roll,1 swiss roll,63.3,251.87,7.3,48.34,3.77,0.55,veg,INDB
+Pineapple pastry,Pineapple pastry,1 pastry,91.2,208.21,6.06,29.04,7.87,0.72,veg,INDB
+Black forest pastry,Black forest pastry,1 pastry,93.2,233.55,6.09,34.48,8.46,0.54,veg,INDB
+Coconut finger,Coconut finger,1 finger,71.5,274.86,7.09,42.56,8.86,1.87,veg,INDB
+Pineapple cake,Pineapple cake,1 slice,513.0,195.57,5.01,23.51,9.34,0.76,veg,INDB
+Chocolate walnut cookies (Chocolate aur akhrot ke cookies),Chocolate walnut cookies (Chocolate aur akhrot ke cookies),1 cookie,25.9,424.8,6.56,47.1,23.62,1.54,veg,INDB
+Chocolate chip cookies,Chocolate chip cookies,1 cookie,21.9,425.29,5.79,57.98,19.38,1.05,veg,INDB
+Sweet plain biscuit,Sweet plain biscuit,1 biscuit,14.3,380.76,5.86,50.29,17.67,1.07,veg,INDB
+Chocolate biscuit,Chocolate biscuit,1 biscuit,15.1,379.76,5.88,51.56,17.09,1.01,veg,INDB
+Coconut biscuit (Nariyal ke biscuit),Coconut biscuit (Nariyal ke biscuit),1 biscuit,18.8,434.98,5.78,42.9,27.16,3.64,veg,INDB
+Sweet and salty biscuit (Meethay aur namkeen biscuit),Sweet and salty biscuit (Meethay aur namkeen biscuit),1 biscuit,10.7,407.96,6.15,45.09,22.39,1.68,veg,INDB
+Peanut biscuit,Peanut biscuit,1 biscuit,17.8,401.05,8.45,46.72,20.41,2.48,veg,INDB
+Pin wheel biscuit,Pin wheel biscuit,1 biscuit,19.9,404.6,5.4,54.56,18.66,1.16,veg,INDB
+Saffron biscuit (Kesar biscuit),Saffron biscuit (Kesar biscuit),1 biscuit,11.0,458.61,6.05,59.7,22.01,1.9,veg,INDB
+Masala biscuit,Masala biscuit,1 biscuit,16.2,393.64,6.06,45.18,20.75,2.14,veg,INDB
+Ice box cookies,Ice box cookies,1 cookie,13.9,374.24,5.7,56.09,14.44,1.28,veg,INDB
+Ginger bread man,Ginger bread man,1 biscuit,29.7,365.0,6.61,60.26,11.01,1.6,veg,INDB
+Danish cookies,Danish cookies,1 biscuit,12.6,475.33,5.33,58.0,24.92,1.37,veg,INDB
+Short bread cookies,Short bread cookies,1 biscuit,17.6,443.09,6.03,64.82,17.98,1.57,veg,INDB
+Coffee biscuit,Coffee biscuit,1 biscuit,17.2,416.57,6.9,46.55,23.0,1.59,veg,INDB
+Melting moments,Melting moments,1 biscuit,16.6,437.91,5.71,55.84,21.78,1.88,veg,INDB
+Ginger biscuit (Adarak ke biscuit),Ginger biscuit (Adarak ke biscuit),1 biscuit,13.5,417.91,5.98,58.44,18.31,1.49,veg,INDB
+Split bengal gram sweet rice (Channa dal sweet rice),Split bengal gram sweet rice (Channa dal sweet rice),1 plate,220.0,190.21,4.15,41.07,0.64,2.23,veg,INDB
+Wheat flour and moong dal burfi (Atta aur moong dal ki burfi),Wheat flour and moong dal burfi (Atta aur moong dal ki burfi),1 piece,26.3,441.08,9.84,60.0,18.41,6.02,veg,INDB
+Spinach burfi (Palak burfi),Spinach burfi (Palak burfi),1 piece,87.1,121.17,2.71,12.76,6.81,1.17,veg,INDB
+Sweet split chickpea roti (Sweet channa dal roti/Puranpoli),Sweet split chickpea roti (Sweet channa dal roti/Puranpoli),1 roti,53.4,366.59,9.51,62.66,7.93,8.16,veg,INDB
+Sprouted moong daliya,Sprouted moong daliya,1 plate,316.0,111.56,2.81,14.77,4.71,3.12,veg,INDB
+Sprouted moong poha,Sprouted moong poha,1 plate,191.3,192.6,5.59,26.6,6.89,3.13,veg,INDB
+Pearl millet ladoo (Bajra ladoo),Pearl millet ladoo (Bajra ladoo),1 ladoo,47.5,319.66,9.61,50.98,8.06,6.0,veg,INDB
+Paushtik ladoo,Paushtik ladoo,1 ladoo,35.0,485.87,7.65,60.34,24.98,4.57,veg,INDB
+Paushtik roti,Paushtik roti,1 roti,42.9,149.26,7.17,26.59,1.51,5.74,veg,INDB
+Dhokla,Dhokla,1 piece,40.0,216.49,13.45,30.68,5.28,4.95,veg,INDB
+Kashmiri tea (Kehwa),Kashmiri tea (Kehwa),1 tea cup,256.7,24.9,0.17,5.23,0.51,0.16,veg,INDB
+Steeped hot coffee,Steeped hot coffee,1 tea cup,202.0,15.91,0.39,3.01,0.33,0.0,veg,INDB
+Hot chocolate,Hot chocolate,1 tea cup,190.5,90.01,3.43,9.02,4.61,0.0,veg,INDB
+Cold coffee (with cream),Cold coffee (with cream),1 tall glass,250.5,82.76,1.93,11.98,3.29,0.0,veg,INDB
+Banana milkshake with ice cream (Kele ka milkshake ice cream ke saath),Banana milkshake with ice cream (Kele ka milkshake ice cream ke saath),1 tall glass,340.0,76.45,2.01,11.15,2.77,0.27,veg,INDB
+Flavoured milkshake,Flavoured milkshake,1 tall glass,285.0,66.78,2.06,8.65,2.83,0.0,veg,INDB
+Jal jeera,Jal jeera,1 juice glass,140.0,30.24,0.44,6.7,0.26,0.95,veg,INDB
+Gingo,Gingo,1 tall glass,291.0,48.02,0.14,12.42,0.06,0.17,veg,INDB
+Mintade,Mintade,1 glass,570.0,40.32,0.03,10.59,0.02,0.03,veg,INDB
+Canjee,Canjee,1 glass,170.4,6.61,0.24,0.44,0.42,0.36,veg,INDB
+Cauliflower canjee (Phoolgobhi ki canjee),Cauliflower canjee (Phoolgobhi ki canjee),1 glass,178.5,6.9,0.39,0.35,0.42,0.49,veg,INDB
+Potato canjee (Aloo canjee),Potato canjee (Aloo canjee),1 glass,195.3,16.26,0.44,2.69,0.39,0.43,veg,INDB
+Vermicelli porridge (Semiya/Seviyan porridge),Vermicelli porridge (Semiya/Seviyan porridge),1 bowl,396.5,78.4,2.5,10.56,2.98,0.48,veg,INDB
+Semolina upma (Suji/Rava upma),Semolina upma (Suji/Rava upma),1 bowl,106.3,147.89,3.3,16.31,7.49,3.24,veg,INDB
+Vermicelli upma (Semiya/Seviyan upma),Vermicelli upma (Semiya/Seviyan upma),1 bowl,106.3,149.11,3.11,16.88,7.45,3.21,veg,INDB
+Rice upma,Rice upma,1 bowl,106.3,151.27,2.63,17.96,7.46,2.12,veg,INDB
+Bread upma,Bread upma,1 bowl,106.3,129.51,2.8,12.6,7.75,1.96,veg,INDB
+Poha,Poha,1 bowl,54.6,294.53,6.09,35.05,14.14,3.72,veg,INDB
+Vegetable poha,Vegetable poha,1 bowl,97.8,180.52,4.89,21.52,8.07,3.76,veg,INDB
+Moong dal stuffed cheela/chilla (Moong dal ka cheela/chilla),Moong dal stuffed cheela/chilla (Moong dal ka cheela/chilla),1 cheela,227.3,154.89,6.97,19.42,5.11,4.25,veg,INDB
+Paneer stuffed cheela/chilla,Paneer stuffed cheela/chilla,1 cheela,212.3,205.19,11.44,19.16,8.89,4.03,veg,INDB
+Indian style egg bhujia (Anda bhujia (Indian style)),Indian style egg bhujia (Anda bhujia (Indian style)),1 small bowl,126.0,102.83,6.1,3.76,7.02,1.53,egg,INDB
+French omelette/omlet,French omelette/omlet,1 egg,68.0,211.04,10.03,0.41,18.86,0.38,egg,INDB
+Puffy omelette/omlet,Puffy omelette/omlet,1 egg,76.0,188.15,8.82,0.08,16.84,0.0,egg,INDB
+Orange omelette/omlet,Orange omelette/omlet,1 egg,76.0,194.66,8.93,1.68,16.84,0.0,egg,INDB
+Cheese and mushroom omelette/omlet,Cheese and mushroom omelette/omlet,1 egg,128.0,205.63,9.69,1.68,17.82,0.93,egg,INDB
+Spanish omelette/omlet,Spanish omelette/omlet,1 egg,152.0,157.45,8.25,5.1,11.44,2.54,egg,INDB
+Mixed stock,Mixed stock,1 cup,910.1,25.19,2.06,0.33,1.71,0.15,veg,INDB
+Meat stock,Meat stock,1 cup,870.1,24.48,2.1,0.0,1.78,0.0,non_veg,INDB
+White stock,White stock,1 cup,764.7,6.99,0.07,0.4,0.56,0.17,veg,INDB
+Meat consomme (with mutton),Meat consomme (with mutton),1 bowl,620.0,29.76,14.86,0.51,13.68,0.71,non_veg,INDB
+Consomme au julienne,Consomme au julienne,1 bowl,770.0,27.76,12.49,1.49,10.66,1.38,veg,INDB
+Consomme au vermicelli,Consomme au vermicelli,1 bowl,627.0,29.94,15.23,1.3,12.98,0.81,veg,INDB
+Green pea soup (Matar ka soup),Green pea soup (Matar ka soup),1 bowl,556.0,39.81,11.06,3.63,12.9,2.49,veg,INDB
+Spinach soup (Palak ka soup),Spinach soup (Palak ka soup),1 bowl,502.8,32.59,10.54,3.03,14.26,1.98,veg,INDB
+Mixed vegetable soup,Mixed vegetable soup,1 bowl,440.7,35.71,8.22,2.95,11.66,1.64,veg,INDB
+Cheese soup,Cheese soup,1 bowl,444.9,41.13,12.39,1.87,17.07,1.8,veg,INDB
+Mulligatawny soup,Mulligatawny soup,1 bowl,348.9,54.42,11.26,8.24,13.28,2.6,veg,INDB
+Cream of carrot soup,Cream of carrot soup,1 bowl,465.6,59.77,8.27,5.69,12.35,1.98,veg,INDB
+Cream of broccoli soup,Cream of broccoli soup,1 bowl,460.7,56.14,8.97,3.72,12.75,1.89,veg,INDB
+Cream of potato soup,Cream of potato soup,1 bowl,475.7,60.2,8.1,6.14,12.05,1.51,veg,INDB
+Almond soup (Badam ka soup),Almond soup (Badam ka soup),1 bowl,477.0,78.65,10.13,3.68,13.8,0.91,veg,INDB
+Cold cucumber cream soup,Cold cucumber cream soup,1 bowl,382.4,11.88,0.34,1.76,0.34,0.73,veg,INDB
+Cold tomato soup,Cold tomato soup,1 bowl,274.6,16.9,0.11,0.59,1.56,0.16,veg,INDB
+Chicken stew,Chicken stew,1 bowl,296.8,127.55,7.19,4.44,8.91,1.82,non_veg,INDB
+Veg paneer stew,Veg paneer stew,1 bowl,236.9,145.55,6.98,10.22,8.41,3.08,veg,INDB
+Onion-green chilli parantha/paratha (Pyaaz aur hari mirch ka parantha/paratha),Onion-green chilli parantha/paratha (Pyaaz aur hari mirch ka parantha/paratha),1 parantha,76.5,191.27,4.37,26.37,7.27,5.16,veg,INDB
+Methi parantha/paratha,Methi parantha/paratha,1 parantha,91.2,148.36,4.27,22.19,4.34,5.09,veg,INDB
+Pizza,Pizza,1 slice,297.3,146.77,6.85,9.94,8.72,1.71,veg,INDB
+Bacon and mushroom pancake,Bacon and mushroom pancake,1 pancake,121.5,157.67,6.82,8.47,10.6,1.59,non_veg,INDB
+Cheese and tomato pancake,Cheese and tomato pancake,1 pancake,110.2,147.39,5.15,10.66,9.28,1.06,veg,INDB
+Minced meat pancake (with chicken),Minced meat pancake (with chicken),1 pancake,134.4,116.04,12.01,8.18,10.48,0.7,non_veg,INDB
+Eggplant/Brinjal rice (Vangi bhat),Eggplant/Brinjal rice (Vangi bhat),1 plate,291.2,184.8,5.28,31.74,3.67,4.44,veg,INDB
+Kashmiri 'tahar',Kashmiri 'tahar',1 plate,325.7,98.21,1.95,19.11,1.37,0.98,veg,INDB
+Cumin pulao (Jeera/Zeera pulao),Cumin pulao (Jeera/Zeera pulao),1 plate,270.5,135.24,2.47,23.61,3.2,1.4,veg,INDB
+Peas pulao (Matar pulao),Peas pulao (Matar pulao),1 plate,471.9,108.87,3.89,18.42,1.9,3.21,veg,INDB
+Split bengal gram dal and vegetable pulao (Channa dal and vegetable pulao),Split bengal gram dal and vegetable pulao (Channa dal and vegetable pulao),1 plate,441.9,116.53,3.6,19.72,2.3,3.16,veg,INDB
+Black channa pulao/ Bengal gram pulao (Kale chane ka pulao),Black channa pulao/ Bengal gram pulao (Kale chane ka pulao),1 plate,396.9,125.51,3.44,21.55,2.58,2.69,veg,INDB
+Mutton pulao,Mutton pulao,1 plate,662.6,130.77,6.52,11.26,10.78,1.65,non_veg,INDB
+Chicken pulao,Chicken pulao,1 plate,668.1,108.24,6.07,11.17,8.48,1.64,non_veg,INDB
+Mexican rice,Mexican rice,1 plate,517.7,120.57,4.62,14.21,4.88,1.64,veg,INDB
+Plain khitchdi (Plain khichri/khichdi),Plain khitchdi (Plain khichri/khichdi),1 small bowl,574.0,57.03,1.72,10.04,1.01,0.85,veg,INDB
+Instant idli (with semolina),Instant idli (with semolina),1 idli,35.3,247.29,9.16,43.4,3.61,7.13,veg,INDB
+Masala dosa mixed vegetable fillings,Masala dosa mixed vegetable fillings,1 dosa,277.3,144.53,4.84,23.02,3.26,4.31,veg,INDB
+Masala dosa paneer fillings,Masala dosa paneer fillings,1 dosa,197.3,243.12,10.31,29.76,8.84,3.11,veg,INDB
+Uttapam,Uttapam,1 uttapam,68.0,255.95,6.18,36.28,9.03,4.4,veg,INDB
+Appam,Appam,1 appam,152.9,267.7,3.12,13.28,22.63,6.19,veg,INDB
+Beans and macaroni,Beans and macaroni,1 plate,254.3,136.08,4.58,14.24,7.01,2.05,veg,INDB
+Spaghetti bolognese,Spaghetti bolognese,1 shallow dish,374.3,97.43,9.35,10.04,9.51,1.08,veg,INDB
+Meat and macaroni casserole,Meat and macaroni casserole,1 small casserole dish,400.5,161.55,9.15,16.12,10.17,1.19,non_veg,INDB
+Spaghetti with meat balls and tomato sauce,Spaghetti with meat balls and tomato sauce,1 shallow dish,555.8,158.13,5.61,10.46,10.64,1.11,non_veg,INDB
+Spaghetti with paneer balls and tomato sauce,Spaghetti with paneer balls and tomato sauce,1 shallow dish,495.8,158.54,3.95,12.72,10.44,1.25,veg,INDB
+Lasagne with meat sauce,Lasagne with meat sauce,1 dish,1774.4,63.38,2.9,5.38,3.43,0.47,non_veg,INDB
+Lasagne with vegetables,Lasagne with vegetables,1 dish,1757.1,49.23,1.71,5.9,2.16,0.66,veg,INDB
+Home made egg noodles,Home made egg noodles,1 curry bowl,225.0,240.84,6.55,42.92,4.37,1.6,egg,INDB
+Sour lentils (Khatti dal),Sour lentils (Khatti dal),1 curry bowl,362.7,34.79,2.22,6.04,0.12,1.22,veg,INDB
+Urad special dehusked,Urad special dehusked,1 curry bowl,266.2,69.43,3.14,8.86,2.17,2.5,veg,INDB
+Arhar with spinach (Arhar dal aur palak),Arhar with spinach (Arhar dal aur palak),1 curry bowl,403.3,52.84,2.05,4.77,2.76,1.3,veg,INDB
+Moong dal with vadi,Moong dal with vadi,1 curry bowl,362.5,24.08,0.4,1.0,2.05,0.39,veg,INDB
+Rasam with tamarind (Puli rasam/ Chintapandu rasam/ Charu/Saaru),Rasam with tamarind (Puli rasam/ Chintapandu rasam/ Charu/Saaru),1 curry bowl,389.9,26.74,1.13,3.37,0.88,1.6,veg,INDB
+Rasam with lemon (Nimmakaya rasam/Nimmakaya charu/Elumichai rasam/Nimbe hannina saaru),Rasam with lemon (Nimmakaya rasam/Nimmakaya charu/Elumichai rasam/Nimbe hannina saaru),1 curry bowl,394.4,24.41,1.11,2.85,0.87,1.54,veg,INDB
+Green gram whole with baghar (Sabut moong dal with tadka),Green gram whole with baghar (Sabut moong dal with tadka),1 bowl,225.7,63.43,3.23,6.8,2.48,3.02,veg,INDB
+Urad sabut special,Urad sabut special,1 bowl,441.8,79.39,2.33,5.03,5.46,2.15,veg,INDB
+Kabuli channa curry,Kabuli channa curry,1 bowl,355.7,68.57,2.92,7.63,3.06,1.12,veg,INDB
+Besan gatte curry,Besan gatte curry,1 bowl,255.7,189.38,7.75,16.26,10.72,3.25,veg,INDB
+Dry masala chops,Dry masala chops,1 chops,147.6,135.07,9.08,3.3,9.54,0.86,veg,INDB
+Mutton korma,Mutton korma,1 bowl,366.5,115.64,7.09,2.53,8.54,0.78,non_veg,INDB
+Shahi keema kofta curry,Shahi keema kofta curry,1 bowl,617.1,418.13,4.14,1.73,43.83,0.91,non_veg,INDB
+Minced meat ball curry,Minced meat ball curry,1 bowl,373.1,109.79,6.82,2.86,7.85,1.49,non_veg,INDB
+Boti kebab,Boti kebab,1 kebab,54.7,132.86,9.22,3.06,9.27,0.76,veg,INDB
+Mutton seekh kebab,Mutton seekh kebab,1 kebab,45.0,133.94,11.25,3.11,8.43,1.88,non_veg,INDB
+Indian lamb and egg curry (Nargisi kofta),Indian lamb and egg curry (Nargisi kofta),1 kofta,390.9,335.75,3.84,2.07,34.7,0.6,non_veg,INDB
+Soya chunks korma (Nutrinugget korma),Soya chunks korma (Nutrinugget korma),1 bowl,248.7,131.43,3.86,7.67,9.5,2.57,veg,INDB
+Mushroom matar,Mushroom matar,1 bowl,262.9,70.77,2.79,5.33,4.11,3.13,veg,INDB
+Soya chunks and peas (Nutrinugget matar),Soya chunks and peas (Nutrinugget matar),1 bowl,222.9,82.62,3.03,5.82,5.11,2.86,veg,INDB
+Vegetable yakhni,Vegetable yakhni,1 bowl,573.7,406.06,1.18,1.94,43.8,0.61,veg,INDB
+Spinach mushroom (Palak mushroom),Spinach mushroom (Palak mushroom),1 bowl,295.1,47.63,1.94,2.95,2.96,2.27,veg,INDB
+Vegetarian nargisi kofta curry,Vegetarian nargisi kofta curry,1 kofta,399.0,332.15,2.29,6.58,32.94,0.86,veg,INDB
+Roast chicken,Roast chicken,1 joint,133.4,199.9,20.49,0.1,13.06,0.03,non_veg,INDB
+Shahi chicken masala,Shahi chicken masala,1 bowl,349.1,163.7,9.82,4.07,12.02,0.96,non_veg,INDB
+Tomato chicken,Tomato chicken,1 bowl,176.3,111.68,10.57,2.13,6.71,1.42,non_veg,INDB
+Creamy chicken,Creamy chicken,1 bowl,217.4,152.87,13.52,3.13,9.57,0.69,non_veg,INDB
+Broccoli chicken ala king,Broccoli chicken ala king,1 bowl,236.1,119.56,7.97,5.34,7.57,1.92,non_veg,INDB
+Ginger chicken,Ginger chicken,1 bowl,383.9,129.17,8.24,5.6,8.24,1.21,non_veg,INDB
+Chicken korma,Chicken korma,1 bowl,347.0,147.96,9.83,5.43,9.67,1.82,non_veg,INDB
+Bengal fish curry (Bengali machli curry),Bengal fish curry (Bengali machli curry),1 bowl,310.5,109.43,7.26,4.42,7.03,1.93,non_veg,INDB
+Fish in coconut milk (Nariyal ke doodh ke saath machli),Fish in coconut milk (Nariyal ke doodh ke saath machli),1 dish,325.5,86.21,8.66,2.73,4.43,1.52,non_veg,INDB
+Prawn curry (with coconut) (Jhinga curry),Prawn curry (with coconut) (Jhinga curry),1 bowl,286.1,109.55,8.54,3.1,6.93,1.56,non_veg,INDB
+Baked stuffed fish,Baked stuffed fish,1 fish,608.5,121.96,16.14,2.12,5.43,0.38,non_veg,INDB
+Fish pie,Fish pie,1 pie,305.6,120.9,9.25,7.74,5.77,0.76,non_veg,INDB
+Crispy baked fish,Crispy baked fish,1 casserole dish,283.0,138.4,10.95,9.59,6.41,1.21,non_veg,INDB
+Fish souffle,Fish souffle,1 dish,295.3,139.71,10.51,5.14,8.55,0.19,non_veg,INDB
+Potato curry (Aloo ki sabzi),Potato curry (Aloo ki sabzi),1 bowl,201.6,89.56,1.52,10.42,4.47,2.42,veg,INDB
+Egg curry (Anda curry),Egg curry (Anda curry),1 bowl,151.6,117.52,5.38,4.03,8.81,2.09,egg,INDB
+Vegetable curry with coconut,Vegetable curry with coconut,1 bowl,371.6,83.07,2.77,7.19,4.66,3.35,veg,INDB
+Curd with potatoes (Dahi aloo),Curd with potatoes (Dahi aloo),1 bowl,379.3,59.9,1.56,7.15,2.72,1.19,veg,INDB
+Yam kofta curry (Zimikand/Suran kofta curry),Yam kofta curry (Zimikand/Suran kofta curry),1 bowl,750.3,322.88,0.71,3.75,33.84,1.04,veg,INDB
+Jackfruit kofta curry (Kathal ka kofta curry),Jackfruit kofta curry (Kathal ka kofta curry),1 bowl,750.3,321.08,0.8,3.17,33.83,0.96,veg,INDB
+Spinach and potato (Palak aloo),Spinach and potato (Palak aloo),1 bowl,335.1,57.17,1.63,5.91,2.82,2.04,veg,INDB
+Mooli bhujia,Mooli bhujia,1 bowl,198.4,91.2,1.69,4.74,7.25,2.36,veg,INDB
+Bathua bhujia,Bathua bhujia,1 bowl,198.4,90.9,2.26,3.63,7.29,3.8,veg,INDB
+Cabbage rolls (dry) ((Pattagobhi rolls) (dry)),Cabbage rolls (dry) ((Pattagobhi rolls) (dry)),1 roll,83.1,142.48,8.21,6.09,9.36,1.84,veg,INDB
+Cabbage rolls (curry) ((Pattagobhi rolls)(curry)),Cabbage rolls (curry) ((Pattagobhi rolls)(curry)),1 roll,145.6,124.63,5.76,7.03,8.17,2.35,veg,INDB
+Dry arbi (Sookhi arbi),Dry arbi (Sookhi arbi),1 bowl,200.6,134.95,2.12,11.11,8.97,2.47,veg,INDB
+Masala arbi,Masala arbi,1 bowl,116.2,185.38,3.01,16.16,11.9,3.1,veg,INDB
+Peas brinjal bhartha (Matar baingan bhartha),Peas brinjal bhartha (Matar baingan bhartha),1 small bowl,261.7,84.55,2.05,5.02,6.05,3.63,veg,INDB
+Okra/Lady's fingers fry (Bhindi sabzi/sabji/subji),Okra/Lady's fingers fry (Bhindi sabzi/sabji/subji),1 bowl,166.3,110.81,1.83,4.5,9.27,3.57,veg,INDB
+Beans foogath,Beans foogath,1 small bowl,181.2,105.06,2.03,3.26,9.22,4.15,veg,INDB
+Stuffed bittergourd (wet) (Bharwa karele),Stuffed bittergourd (wet) (Bharwa karele),1 bowl,156.5,162.36,1.36,4.68,15.24,2.86,veg,INDB
+"Cauliflower, pea and potato bhujia (Phoolgobhi, matar aur aloo bhujia)","Cauliflower, pea and potato bhujia (Phoolgobhi, matar aur aloo bhujia)",1 bowl,191.2,95.67,2.75,8.23,5.54,3.26,veg,INDB
+Vegetable jalfrezi,Vegetable jalfrezi,1 bowl,100.6,68.48,1.4,5.43,4.38,2.97,veg,INDB
+Vegetables stir fry,Vegetables stir fry,1 small bowl,388.5,30.78,1.04,3.19,1.47,1.37,veg,INDB
+Broccoli delight,Broccoli delight,1 bowl,199.5,40.7,2.49,2.34,2.48,2.83,veg,INDB
+Dhansak (vegetarian),Dhansak (vegetarian),1 bowl,241.0,82.8,3.32,7.28,4.18,4.17,veg,INDB
+Cauliflower basket,Cauliflower basket,1 portion,241.5,90.95,5.21,3.97,5.88,2.4,veg,INDB
+Stuffed bottle gourd (Stuffed ghiya/lauki),Stuffed bottle gourd (Stuffed ghiya/lauki),1 portion,355.0,93.19,5.84,4.36,5.8,1.18,veg,INDB
+Ducheese potato,Ducheese potato,1 potato,43.0,140.54,3.6,10.94,9.01,1.29,veg,INDB
+Roast potatoes,Roast potatoes,1 potato,77.3,87.32,1.53,14.52,2.35,1.71,veg,INDB
+Stuffed baked potatoes,Stuffed baked potatoes,1 potato,104.0,100.2,3.82,11.03,4.39,1.31,veg,INDB
+Potato nests,Potato nests,1 nest,191.5,111.62,5.71,11.05,4.77,2.49,veg,INDB
+Parsley potato,Parsley potato,1 bowl,108.5,119.51,1.49,13.81,6.28,1.59,veg,INDB
+Creamed spinach and mushroom,Creamed spinach and mushroom,1 bowl,595.0,419.62,2.28,3.17,44.14,1.02,veg,INDB
+Fricassee of Mushroom,Fricassee of Mushroom,1 dish,280.8,106.66,3.65,8.13,6.63,1.23,veg,INDB
+Cauliflower au gratin,Cauliflower au gratin,1 bowl,336.3,145.9,4.45,9.13,10.2,1.44,veg,INDB
+Vegetable and cheese pie,Vegetable and cheese pie,1 dish,484.8,126.88,4.03,8.76,8.28,1.91,veg,INDB
+Spinach souffle,Spinach souffle,1 small bowl,200.3,150.18,7.36,6.27,10.52,1.44,veg,INDB
+Beetroot and egg salad (Chukandar aur ande ka salad),Beetroot and egg salad (Chukandar aur ande ka salad),1 small bowl,222.5,84.92,3.36,3.4,6.45,0.55,egg,INDB
+Sour cream potato salad,Sour cream potato salad,1 small bowl,226.8,121.9,2.89,9.05,8.13,1.21,veg,INDB
+Tossed green salad,Tossed green salad,1 small bowl,218.0,49.88,1.33,3.82,3.24,1.33,veg,INDB
+Spring basket salad,Spring basket salad,1 basket,210.0,160.46,3.36,11.61,11.3,3.09,veg,INDB
+Cucumber and yogurt salad (Kheere aur dahi ka salad),Cucumber and yogurt salad (Kheere aur dahi ka salad),1 small plate,115.1,36.13,2.09,4.72,0.93,1.66,veg,INDB
+Chicken and tomato towers,Chicken and tomato towers,1 stuffed tomato,264.1,100.55,6.9,2.36,6.99,1.14,non_veg,INDB
+Jellied sunshine fruit salad,Jellied sunshine fruit salad,1 small mould,248.5,48.86,5.85,4.21,0.85,1.8,veg,INDB
+Tomato aspic,Tomato aspic,1 small mould,212.8,50.37,6.87,5.02,0.26,1.58,veg,INDB
+Frozen frosty fruit salad (Phalon ka salaad),Frozen frosty fruit salad (Phalon ka salaad),1 slice,233.0,103.51,1.68,15.61,4.17,0.26,veg,INDB
+Mayonnaise without eggs,Mayonnaise without eggs,1 cup,387.3,329.05,2.13,3.98,33.84,0.04,egg,INDB
+Curd dressing,Curd dressing,1 cup,209.2,78.8,5.59,8.03,2.9,0.22,veg,INDB
+Carrot raita (Gajar ka raita),Carrot raita (Gajar ka raita),1 bowl,157.7,64.78,4.14,7.19,2.19,1.69,veg,INDB
+Pumpkin raita (Kaddu ka raita),Pumpkin raita (Kaddu ka raita),1 bowl,170.0,55.6,3.74,6.02,1.88,1.04,veg,INDB
+Mint and peanut raita (Pudinay aur moongfali ka raita),Mint and peanut raita (Pudinay aur moongfali ka raita),1 bowl,133.2,112.05,7.05,7.31,6.19,1.79,veg,INDB
+Spinach raita (Palak ka raita),Spinach raita (Palak ka raita),1 bowl,203.2,52.75,3.95,5.06,1.86,1.39,veg,INDB
+Bathua raita,Bathua raita,1 bowl,203.2,54.4,4.13,5.31,1.76,2.19,veg,INDB
+Pineapple raita (Ananas ka raita),Pineapple raita (Ananas ka raita),1 bowl,158.8,67.74,3.9,8.62,2.02,1.39,veg,INDB
+Banana raita (Kele ka raita),Banana raita (Kele ka raita),1 bowl,158.8,89.03,4.13,13.51,2.07,1.0,veg,INDB
+Mango raita (Aam ka raita),Mango raita (Aam ka raita),1 bowl,158.8,67.37,3.9,8.23,2.14,0.89,veg,INDB
+Guava raita (Amarood ka raita),Guava raita (Amarood ka raita),1 bowl,158.8,64.36,4.19,7.27,2.07,3.0,veg,INDB
+Grapes raita (Angoor ka raita),Grapes raita (Angoor ka raita),1 bowl,158.8,72.59,3.98,9.66,2.07,0.71,veg,INDB
+Bottle gourd kheer (Ghiya/Lauki kheer),Bottle gourd kheer (Ghiya/Lauki kheer),1 bowl,267.7,84.07,2.7,10.0,3.86,0.55,veg,INDB
+Pumpkin kheer (Kaddu ki kheer),Pumpkin kheer (Kaddu ki kheer),1 bowl,267.7,86.35,2.76,10.44,3.86,0.63,veg,INDB
+Apple kheer (Seb ki kheer),Apple kheer (Seb ki kheer),1 bowl,332.7,81.3,2.14,11.34,3.18,0.51,veg,INDB
+Caramel custard (baked),Caramel custard (baked),1 small bowl,225.5,122.7,5.11,14.95,5.01,0.0,veg,INDB
+Vanilla ice cream without egg,Vanilla ice cream without egg,1 ice cream cup,157.4,228.67,2.69,14.21,18.15,0.0,egg,INDB
+Vanilla ice cream with egg,Vanilla ice cream with egg,1 ice cream cup,181.1,214.85,4.16,11.71,17.02,0.0,egg,INDB
+Strawberry ice cream,Strawberry ice cream,1 ice cream cup,181.9,215.61,4.15,12.26,16.96,0.0,veg,INDB
+Chocochip ice cream,Chocochip ice cream,1 ice cream cup,199.4,241.45,4.23,16.75,17.93,0.0,veg,INDB
+Choconut ice cream,Choconut ice cream,1 sundae glass,240.5,273.96,5.04,23.13,18.49,0.51,veg,INDB
+Pear chocholate sunday,Pear chocholate sunday,1 sundae glass,243.7,183.49,2.08,15.02,13.11,0.07,veg,INDB
+Chocolate sauce,Chocolate sauce,1 tablespoon,16.7,263.2,1.91,43.21,10.39,0.0,veg,INDB
+Coffee ice cream,Coffee ice cream,1 ice cream cup,165.9,150.62,3.15,14.09,9.43,0.0,veg,INDB
+Coffee pear alaska,Coffee pear alaska,1 dish,250.4,203.99,2.88,19.36,13.22,0.15,veg,INDB
+Crunchy butterscotch,Crunchy butterscotch,1 cup,187.4,277.32,3.11,19.92,20.99,0.47,veg,INDB
+Peach melba ice cream,Peach melba ice cream,1 sundae glass,229.1,200.85,2.06,16.31,14.51,0.06,veg,INDB
+Vanilla ice cream with apples in hot cherry sauce,Vanilla ice cream with apples in hot cherry sauce,1 dish,250.9,196.32,1.73,22.75,11.45,0.26,veg,INDB
+Grape and orange whip,Grape and orange whip,1 orange case,121.0,57.39,1.41,6.72,2.62,0.97,veg,INDB
+Honey banana cream,Honey banana cream,1 tall stemmed glass,331.0,125.49,2.78,13.64,6.68,0.7,veg,INDB
+Raspberry bavarian cream,Raspberry bavarian cream,1 small mould,237.0,150.1,3.34,17.82,7.88,2.19,veg,INDB
+Fruit delight,Fruit delight,1 small mould,342.0,107.09,2.09,9.11,7.09,0.09,veg,INDB
+Creamy chocolate mousse,Creamy chocolate mousse,1 dish,202.8,230.52,6.85,9.53,18.16,0.0,veg,INDB
+Cold lemon souffle,Cold lemon souffle,1 souffle dish,242.5,169.87,5.89,15.62,9.78,0.0,veg,INDB
+Cold orange souffle,Cold orange souffle,1 souffle dish,241.2,173.19,5.94,16.27,9.82,0.11,veg,INDB
+Cold pineapple souffle,Cold pineapple souffle,1 souffle dish,228.0,181.22,6.23,16.85,10.39,0.0,veg,INDB
+Cold vanilla souffle,Cold vanilla souffle,1 souffle dish,236.0,179.54,6.22,16.29,10.32,0.0,veg,INDB
+Cold chocolate souffle,Cold chocolate souffle,1 souffle dish,243.0,187.53,6.37,17.22,10.86,0.0,veg,INDB
+Stewed fruit (with pear),Stewed fruit (with pear),1 bowl,120.5,74.32,0.25,18.22,0.32,2.84,veg,INDB
+Apricot fool,Apricot fool,1 tall stemmed glass,228.5,240.79,1.54,33.64,11.35,1.0,veg,INDB
+Pavlova,Pavlova,1 meringue,361.6,200.6,1.84,21.84,12.29,0.06,veg,INDB
+Apple crumb pudding,Apple crumb pudding,1 small plate,98.3,220.85,1.54,35.17,8.87,1.33,veg,INDB
+Steamed cake with chocolate sauce,Steamed cake with chocolate sauce,1 small mould,238.0,301.91,4.49,29.06,19.01,0.29,veg,INDB
+Hot lemon souffle,Hot lemon souffle,1 bowl,121.5,155.25,5.29,16.31,7.93,0.14,veg,INDB
+Gulab jamun with milk powder,Gulab jamun with milk powder,1 piece,301.9,471.15,0.85,28.24,40.15,0.05,veg,INDB
+Chum chum,Chum chum,1 piece,311.8,130.05,1.52,28.27,1.92,0.02,veg,INDB
+Dil bahar,Dil bahar,1 piece,311.8,130.05,1.52,28.27,1.92,0.02,veg,INDB
+Rasbhari,Rasbhari,1 piece,311.8,130.05,1.52,28.27,1.92,0.02,veg,INDB
+Rajbogh,Rajbogh,1 piece,314.5,133.7,1.71,28.16,2.28,0.11,veg,INDB
+Rasgulla,Rasgulla,1 piece,341.7,118.64,1.38,25.79,1.75,0.01,veg,INDB
+Rasmalai,Rasmalai,1 piece,317.4,135.55,1.61,29.17,2.11,0.07,veg,INDB
+Khoa coconut burfi,Khoa coconut burfi,1 piece,50.3,411.45,9.98,36.55,26.01,4.07,veg,INDB
+Danedar burfi,Danedar burfi,1 piece,139.7,102.68,3.24,12.33,4.72,0.09,veg,INDB
+Semolina burfi (Suji/Rava burfi),Semolina burfi (Suji/Rava burfi),1 piece,46.8,348.67,3.47,47.1,16.86,2.8,veg,INDB
+Pumpkin coconut burfi (Kaddu aur nariyal ki burfi),Pumpkin coconut burfi (Kaddu aur nariyal ki burfi),1 piece,60.1,186.18,1.75,17.02,12.66,4.29,veg,INDB
+Khoa ladoo,Khoa ladoo,1 piece,45.0,396.02,12.21,34.43,24.09,3.08,veg,INDB
+Wheat and gram flour ladoo (Atta besan ladoo),Wheat and gram flour ladoo (Atta besan ladoo),1 piece,30.3,501.7,9.38,50.5,29.86,6.01,veg,INDB
+Semolina ladoo with nuts (Suji/Rava ladoo with nuts),Semolina ladoo with nuts (Suji/Rava ladoo with nuts),1 piece,31.4,441.84,5.44,48.02,25.45,4.27,veg,INDB
+Sesame chickpeas brittle (Til aur channe ki chikki),Sesame chickpeas brittle (Til aur channe ki chikki),1 piece,35.0,282.74,8.5,50.49,4.66,5.54,veg,INDB
+Murmura chikki,Murmura chikki,1 piece,26.2,253.82,2.12,59.59,0.32,0.37,veg,INDB
+Vegetable samosa,Vegetable samosa,1 samosa,100.9,443.11,2.21,13.22,42.22,1.52,veg,INDB
+Khaman (dhokla),Khaman (dhokla),1 dhokla,118.6,54.73,1.92,5.36,2.8,1.49,veg,INDB
+Instant dhokla,Instant dhokla,1 dhokla,42.5,207.11,7.66,24.11,9.37,3.57,veg,INDB
+Tomato ginger chutney (Tamatar adarak ki chutney),Tomato ginger chutney (Tamatar adarak ki chutney),1 tablespoon,16.4,44.66,1.05,9.11,0.32,2.14,veg,INDB
+Mint tomato chutney (Pudinay aur tamatar ki chutney),Mint tomato chutney (Pudinay aur tamatar ki chutney),1 tablespoon,18.9,43.65,1.53,8.22,0.36,2.63,veg,INDB
+Coriander chutney (Hare dhaniye ki chutney),Coriander chutney (Hare dhaniye ki chutney),1 tablespoon,18.9,42.86,1.38,8.16,0.37,2.47,veg,INDB
+Gooseberry chutney (Amla chutney),Gooseberry chutney (Amla chutney),1 tablespoon,16.0,43.02,1.44,8.83,0.62,4.58,veg,INDB
+Walnut chutney (Akhrot ki chutney),Walnut chutney (Akhrot ki chutney),1 tablespoon,12.4,370.43,9.44,8.91,33.46,3.04,veg,INDB
+Saunth/Sonth chutney with ginger,Saunth/Sonth chutney with ginger,1 tablespoon,32.9,84.22,0.28,20.62,0.11,0.31,veg,INDB
+Gun powder chutney,Gun powder chutney,1 tablespoon,13.9,312.34,21.55,47.65,2.67,13.95,veg,INDB
+Dessicated coconut chutney (Sookhe kase nariyal ki chutney),Dessicated coconut chutney (Sookhe kase nariyal ki chutney),1 tablespoon,10.8,346.36,12.88,36.72,15.88,13.16,veg,INDB
+Curd mint dip,Curd mint dip,1 tablespoon,33.0,76.13,4.82,9.11,2.44,0.77,veg,INDB
+Curd vegetable dip,Curd vegetable dip,1 tablespoon,27.8,56.21,3.88,6.04,1.94,0.63,veg,INDB
+Mayonnaise vegetable dip,Mayonnaise vegetable dip,1 tablespoon,42.8,241.27,3.01,4.8,23.44,0.41,veg,INDB
+Tomato and cucumber sandwich (Tamatar aur kheere ka sandwich),Tomato and cucumber sandwich (Tamatar aur kheere ka sandwich),1 sandwich,78.7,150.68,4.03,20.51,6.31,2.1,veg,INDB
+Tomato sandwich (grilled),Tomato sandwich (grilled),1 sandwich,76.8,189.92,6.26,21.29,9.39,1.91,veg,INDB
+French sandwich (toasted),French sandwich (toasted),1 sandwich,111.6,186.75,6.82,14.82,11.51,1.37,veg,INDB
+Peanut butter cucumber sandwich,Peanut butter cucumber sandwich,1 sandwich,55.2,243.33,9.04,29.76,10.56,3.35,veg,INDB
+Mint and peanut sandwich,Mint and peanut sandwich,1 sandwich,49.1,273.59,7.18,31.83,13.88,3.67,veg,INDB
+Spicy chutney sandwich,Spicy chutney sandwich,1 sandwich,57.7,249.58,8.74,34.03,9.58,3.73,veg,INDB
+Chicken walnut sandwich (Chicken aur akhrot ke sandwich),Chicken walnut sandwich (Chicken aur akhrot ke sandwich),1 sandwich,66.6,285.78,12.58,22.62,16.77,1.53,non_veg,INDB
+Rolled sandwich,Rolled sandwich,1 sandwich,22.0,293.07,6.45,34.69,15.29,2.07,veg,INDB
+Ribbon sandwich,Ribbon sandwich,1 ribbon,42.8,239.26,6.26,24.76,13.37,2.92,veg,INDB
+Checker board sandwich,Checker board sandwich,1 square,36.8,348.37,7.37,25.94,24.65,2.22,veg,INDB
+Submarine sandwich,Submarine sandwich,1 hot dog bun,194.4,216.92,6.09,13.6,15.32,1.24,veg,INDB
+Cheese open sandwich,Cheese open sandwich,1 sandwich,55.0,274.07,9.84,28.42,14.24,1.74,veg,INDB
+Sunset and sunrise open sandwich,Sunset and sunrise open sandwich,1 sandwich,82.8,241.31,8.58,18.89,15.14,1.39,veg,INDB
+Danish luncheon sandwich,Danish luncheon sandwich,1 sandwich,86.4,193.82,9.03,17.77,10.1,1.52,veg,INDB
+Chicken and corn open sandwich,Chicken and corn open sandwich,1 sandwich,108.4,188.16,8.63,19.21,8.83,1.67,non_veg,INDB
+Chocolate sponge cake,Chocolate sponge cake,1 piece,70.3,239.86,9.13,39.54,5.51,0.52,veg,INDB
+Chocolate swiss roll,Chocolate swiss roll,1 swiss roll,47.4,306.08,6.01,26.97,19.76,0.29,veg,INDB
+Lemon curd filling,Lemon curd filling,1 tablespoon,25.0,225.62,3.43,26.41,12.58,0.0,veg,INDB
+Jam filling,Jam filling,1 tablespoon,16.2,184.62,0.0,46.15,0.0,0.0,veg,INDB
+Chocolate pastry,Chocolate pastry,1 pastry,87.1,243.37,7.05,32.24,10.12,0.32,veg,INDB
+Assorted pastry,Assorted pastry,1 pastry,80.3,230.74,6.78,31.99,8.91,0.43,veg,INDB
+Orange gateau,Orange gateau,1 piece,79.8,178.05,4.78,27.01,6.02,0.68,veg,INDB
+Black forest gateau,Black forest gateau,1 piece,65.5,217.82,5.94,30.57,8.58,0.28,veg,INDB
+Lemon cake,Lemon cake,1 piece,61.0,373.85,5.29,43.1,20.63,0.62,veg,INDB
+Dundee cake,Dundee cake,1 piece,60.3,396.62,7.78,41.4,22.7,1.81,veg,INDB
+Victorian sandwich cake,Victorian sandwich cake,1 piece,64.1,373.09,5.18,44.74,19.83,0.59,veg,INDB
+Chocolate eggless cake,Chocolate eggless cake,1 piece,114.5,312.01,6.66,43.45,13.19,0.32,veg,INDB
+Orange eggless cake,Orange eggless cake,1 piece,99.2,355.62,7.16,52.65,13.82,0.56,veg,INDB
+Chocolate glace icing,Chocolate glace icing,1 tablespoon,23.9,436.29,3.22,62.43,20.8,0.0,veg,INDB
+Butter icing,Butter icing,1 tablespoon,16.2,500.72,0.19,71.64,25.37,0.0,veg,INDB
+Chocolate butter icing,Chocolate butter icing,1 tablespoon,19.4,469.59,3.21,61.72,24.77,0.0,veg,INDB
+Almond biscuit (Badam ke biscuit),Almond biscuit (Badam ke biscuit),1 biscuit,18.6,407.74,6.25,52.14,19.7,1.5,veg,INDB
+Orange biscuit,Orange biscuit,1 biscuit,60.5,354.78,3.63,62.11,11.01,0.75,veg,INDB
+Gingerman biscuit,Gingerman biscuit,1 gingerman,35.5,357.43,6.26,55.24,12.73,2.0,veg,INDB
+Coffee drops,Coffee drops,1 small,11.8,443.07,7.57,43.06,27.16,1.88,veg,INDB
+Christmas biscuit,Christmas biscuit,1 biscuit,20.7,406.07,5.67,60.97,15.88,2.17,veg,INDB
+Christmas wreath biscuit,Christmas wreath biscuit,1 biscuit,22.0,386.05,5.43,58.07,15.01,2.28,veg,INDB
+Christmas bell biscuit,Christmas bell biscuit,1 biscuit,20.8,404.85,5.66,60.79,15.84,2.33,veg,INDB
+Christmas star biscuit,Christmas star biscuit,1 biscuit,37.1,392.03,3.54,74.54,10.04,1.47,veg,INDB
+Christmas tree biscuit,Christmas tree biscuit,1 biscuit,22.0,385.63,5.43,58.41,15.0,2.65,veg,INDB
+Chocolate cream shells,Chocolate cream shells,1 shell,23.0,427.17,5.1,59.26,19.34,0.9,veg,INDB
+Jelly biscuit,Jelly biscuit,1 biscuit,17.9,404.61,4.23,55.24,19.33,2.02,veg,INDB
+Cherry and walnut cookies,Cherry and walnut cookies,1 cookies,17.6,422.6,5.63,59.35,18.75,1.3,veg,INDB
+Cheese straws,Cheese straws,1 straw,9.6,382.0,9.83,30.61,24.28,1.29,veg,INDB
+Butterfly biscuit,Butterfly biscuit,1 biscuit,12.1,341.45,9.98,25.33,22.11,1.02,veg,INDB
+Flan pastry,Flan pastry,1 pastry,52.2,445.8,6.72,47.84,25.04,1.58,veg,INDB
+Fruit flan,Fruit flan,1 flan,465.3,261.35,3.3,34.71,12.48,0.71,veg,INDB
+Orange cream flan,Orange cream flan,1 flan,404.2,280.28,4.73,36.16,13.59,0.63,veg,INDB
+Fruit puree tart,Fruit puree tart,1 tart,55.6,286.5,3.35,30.42,16.83,1.31,veg,INDB
+Apple banana pie,Apple banana pie,1 pie,388.7,243.99,3.13,32.12,11.39,1.89,veg,INDB
+Lemon chiffon pie,Lemon chiffon pie,1 pie,536.0,259.31,4.88,27.63,14.52,0.66,veg,INDB
+Orange chiffon pie,Orange chiffon pie,1 pie,698.5,207.57,3.89,23.14,11.16,0.7,veg,INDB
+Cream buns,Cream buns,1 bun,83.3,215.74,4.45,14.16,15.81,0.31,veg,INDB
+Savoury puffs,Savoury puffs,1 puff,138.4,190.79,9.51,10.8,15.24,0.33,veg,INDB
+Choux swans,Choux swans,1 swan,171.2,216.34,4.35,14.92,15.6,0.35,veg,INDB
+Cream horns,Cream horns,1 horn,115.1,408.23,3.42,23.12,33.55,0.6,veg,INDB
+Savoury cheese horns,Savoury cheese horns,1 horn,73.9,295.15,5.66,21.38,20.71,0.73,veg,INDB
+Paneer patties,Paneer patties,1 patty,100.7,338.58,7.6,22.79,23.96,1.18,veg,INDB
+Vegetable patties,Vegetable patties,1 patty,115.7,261.92,4.01,20.98,17.74,2.62,veg,INDB
+Pearl millet infant food (Bajra shishu aahaar),Pearl millet infant food (Bajra shishu aahaar),1 serving,50.0,362.44,11.98,62.1,6.62,7.84,veg,INDB
+Sajina,Sajina,1 serving,50.0,345.26,10.81,66.87,3.03,7.62,veg,INDB
+Cereal mix,Cereal mix,1 serving,125.0,120.81,3.32,21.84,2.02,2.03,veg,INDB
+Pulse mix,Pulse mix,1 serving,133.3,83.29,3.16,16.0,0.54,2.25,veg,INDB
+Shishu ahar,Shishu ahar,1 serving,133.3,93.37,2.61,17.42,1.43,1.02,veg,INDB
+Cereal pulse mix with amylase rice flour,Cereal pulse mix with amylase rice flour,1 serving,85.0,151.57,4.27,27.8,2.74,3.47,veg,INDB
+Banana groundnut paste/puree,Banana groundnut paste/puree,1 serving,100.0,213.19,4.27,36.15,5.45,1.7,veg,INDB
+Rice dal porridge (Chawal dal ki khichdi/khichri),Rice dal porridge (Chawal dal ki khichdi/khichri),1 serving,33.3,383.33,10.8,65.04,8.33,4.51,veg,INDB
+Lentils and semolina porridge (Dal suji porridge/daliya),Lentils and semolina porridge (Dal suji porridge/daliya),1 serving,200.0,117.29,3.26,23.19,1.06,1.44,veg,INDB
+Spinach khichri (Palak khichri/khichdi),Spinach khichri (Palak khichri/khichdi),1 serving,150.2,102.18,3.43,17.35,1.91,1.56,veg,INDB
+Vegetable mix,Vegetable mix,1 serving,100.0,174.21,4.7,36.02,0.94,1.93,veg,INDB
+Lentils and wheat porridge (Dal wheat porridge/daliya ),Lentils and wheat porridge (Dal wheat porridge/daliya ),1 serving,170.2,52.54,2.71,8.36,0.94,1.28,veg,INDB
+Maize porridge,Maize porridge,1 serving,170.0,89.57,2.14,15.64,1.89,1.68,veg,INDB
+Spinach peanut burfi (Palak aur mungfali ki burfi),Spinach peanut burfi (Palak aur mungfali ki burfi),1 serving,240.0,105.37,3.36,13.59,4.39,2.07,veg,INDB
+Split bengal gram burfi/fudge (Channa dal burfi),Split bengal gram burfi/fudge (Channa dal burfi),1 piece,61.2,287.36,4.65,54.63,7.09,2.06,veg,INDB
+Chickpea flour cookies (Sweet besan rounds/cookies),Chickpea flour cookies (Sweet besan rounds/cookies),1 piece,25.0,207.01,4.29,39.64,3.42,2.56,veg,INDB
+Sesame biscuit (Til ke biscuit),Sesame biscuit (Til ke biscuit),1 biscuit,14.5,424.03,8.27,53.65,19.34,6.83,veg,INDB
+Soya chikki,Soya chikki,1 piece,75.2,423.7,7.18,62.89,15.51,3.55,veg,INDB
+Besan bathua chilla/cheela,Besan bathua chilla/cheela,1 cheela,30.1,373.82,11.48,40.65,18.57,7.79,veg,INDB
+Wheat flour and nuts ladoos (Atta nuts ladoos),Wheat flour and nuts ladoos (Atta nuts ladoos),1 ladoo,36.3,391.9,9.46,44.31,19.19,7.3,veg,INDB
+Gram flour and semolina dhokla (Besan suji dhokla),Gram flour and semolina dhokla (Besan suji dhokla),1 piece,98.8,198.91,8.52,25.92,7.1,4.59,veg,INDB
+Atta dal burfi,Atta dal burfi,1 piece,38.7,298.8,6.66,40.64,12.47,4.08,veg,INDB
+Soya roti,Soya roti,1 roti,50.3,283.96,9.18,40.03,9.23,8.71,veg,INDB
+Poshtik khichdi/khichri,Poshtik khichdi/khichri,1 plate,360.3,93.37,3.04,15.64,1.88,2.0,veg,INDB
+Namkeen daliya,Namkeen daliya,1 plate,117.3,295.11,8.29,49.32,7.99,8.57,veg,INDB
+Sprouts upma,Sprouts upma,1 plate,95.3,316.25,9.5,44.96,10.44,7.16,veg,INDB
+Semolina idli (Suji/Rava idli),Semolina idli (Suji/Rava idli),1 idli,29.6,206.39,9.34,33.67,3.47,5.85,veg,INDB
+Poshtik chilla/cheela,Poshtik chilla/cheela,1 cheela,72.3,159.53,4.85,27.47,3.04,4.91,veg,INDB
+Stuffed bittergourd (dry) (Bharwa karela),Stuffed bittergourd (dry) (Bharwa karela),1 bowl,106.1,217.65,1.29,2.49,22.38,3.0,veg,INDB
+Cauliflower potato canjee,Cauliflower potato canjee,1 glass,211.9,16.79,0.57,2.63,0.39,0.69,veg,INDB
+Creamed spinach,Creamed spinach,1 small bowl,385.6,96.91,5.18,4.44,6.39,1.33,veg,INDB
+Mango milkshake with ice cream (Aam milkshake ice cream ke saath),Mango milkshake with ice cream (Aam milkshake ice cream ke saath),1 tall glass,340.0,68.35,1.93,9.18,2.8,0.23,veg,INDB
+Pineapple milkshake with ice cream (Ananas milkshake ice cream ke saath),Pineapple milkshake with ice cream (Ananas milkshake ice cream ke saath),1 tall glass,340.0,68.49,1.93,9.33,2.75,0.42,veg,INDB
+Orange milkshake with ice cream (Narangi milkshake ice cream ke saath),Orange milkshake with ice cream (Narangi milkshake ice cream ke saath),1 tall glass,340.0,67.82,1.95,9.15,2.75,0.16,veg,INDB
+Woodapple juice (Bel ka sharbat),Woodapple juice (Bel ka sharbat),1 glass,351.3,34.18,0.63,6.51,0.7,1.03,veg,INDB
+Sattu drink,Sattu drink,1 glass,534.1,23.38,0.56,5.16,0.14,0.4,veg,INDB
+Apple and honey sorbet (Seb aur shehad ka sharbat),Apple and honey sorbet (Seb aur shehad ka sharbat),1 cup,162.4,121.3,0.15,30.74,0.29,1.13,veg,INDB
+Thandai,Thandai,1 glass,253.5,101.18,3.59,9.13,5.89,0.8,veg,INDB
+Cucumber sharbat (Kheere ka sharbat),Cucumber sharbat (Kheere ka sharbat),1 glass,411.1,27.28,0.26,6.64,0.06,0.78,veg,INDB
+Apple oats chia seed smoothie,Apple oats chia seed smoothie,1 glass,628.5,85.64,3.49,13.07,2.48,1.44,veg,INDB
+Nannari sharbat,Nannari sharbat,1 cup,1115.0,88.79,0.01,23.62,0.01,0.0,veg,INDB
+Semolina milk drink (Thari kanji),Semolina milk drink (Thari kanji),1 cup,263.5,44.16,0.98,6.93,1.36,0.72,veg,INDB
+Saffron milk (Kesariya doodh),Saffron milk (Kesariya doodh),1 glass,262.7,102.18,3.17,12.64,4.57,0.14,veg,INDB
+Black rice kheer (Chak-hao kheer),Black rice kheer (Chak-hao kheer),1 bowl,207.7,147.94,4.37,22.93,4.91,0.76,veg,INDB
+Coconut kheer (Nariyal ki kheer),Coconut kheer (Nariyal ki kheer),1 bowl,650.4,162.61,3.4,14.42,10.55,1.53,veg,INDB
+Apple sago payasam (Seb aur sabudana ki kheer),Apple sago payasam (Seb aur sabudana ki kheer),1 bowl,331.1,136.5,3.13,14.4,7.66,0.38,veg,INDB
+Kesari bath,Kesari bath,1 bowl,176.7,244.57,2.4,31.38,12.59,1.65,veg,INDB
+Putharekulu,Putharekulu,1 roll,53.5,318.3,3.66,59.61,7.55,1.75,veg,INDB
+Mango malpua,Mango malpua,1 piece,392.9,334.64,1.65,12.84,30.67,2.08,veg,INDB
+Mango vanilla custard,Mango vanilla custard,1 glass,203.3,147.63,3.43,18.41,7.04,0.99,veg,INDB
+Kiwi granola pudding,Kiwi granola pudding,1 bowl,524.0,280.99,5.6,32.33,15.36,3.71,veg,INDB
+Oats burfi,Oats burfi,1 piece,60.2,425.19,8.89,62.47,17.27,4.96,veg,INDB
+Lotus seed halwa (Kamal gattay ka halwa),Lotus seed halwa (Kamal gattay ka halwa),1 piece,362.5,370.55,7.79,39.56,20.69,0.42,veg,INDB
+Amaranth ladoo (Rajgira ladoo),Amaranth ladoo (Rajgira ladoo),1 ladoo,43.9,454.15,10.12,51.33,22.7,5.11,veg,INDB
+Chhena poda,Chhena poda,1 slice,74.2,344.57,13.68,33.64,17.94,1.4,veg,INDB
+Sweet couscous dessert,Sweet couscous dessert,1 bowl,230.2,196.2,3.81,29.69,7.69,2.18,veg,INDB
+Sweetened yogurt (Shrikhand),Sweetened yogurt (Shrikhand),1 bowl,304.6,107.18,5.27,16.02,2.89,0.08,veg,INDB
+Thickened sweetened milk (Rabri),Thickened sweetened milk (Rabri),1 bowl,220.3,102.79,3.52,10.55,5.35,0.19,veg,INDB
+Gram flour halwa (Besan halwa),Gram flour halwa (Besan halwa),1 piece,148.5,276.79,5.88,25.78,17.3,1.82,veg,INDB
+Prawn sandwich,Prawn sandwich,1 sandwich,228.0,169.65,10.36,11.89,9.27,1.55,non_veg,INDB
+Watercress sandwich,Watercress sandwich,1 triangle,54.1,229.42,5.17,28.03,11.47,2.26,veg,INDB
+Fish sandwich,Fish sandwich,1 sandwich,260.6,150.2,4.72,10.09,10.37,1.23,non_veg,INDB
+Kidney bean sandwich with cottage cheese,Kidney bean sandwich with cottage cheese,1 triangle,239.7,176.64,9.85,18.86,6.84,3.66,veg,INDB
+Finger millet biscuit (Ragi biscuit),Finger millet biscuit (Ragi biscuit),1 biscuit,75.3,458.56,4.03,52.69,25.79,5.97,veg,INDB
+Buttermilk biscuit,Buttermilk biscuit,1 biscuit,128.5,322.54,5.76,34.93,17.5,1.18,veg,INDB
+Lemon cookies,Lemon cookies,1 cookie,156.5,394.48,5.63,42.19,23.02,0.78,veg,INDB
+Sweet potato biscuit (Shakarkand ke biscuit),Sweet potato biscuit (Shakarkand ke biscuit),1 biscuit,150.9,296.4,5.14,38.13,13.31,2.27,veg,INDB
+Raspberry shortbread cookies,Raspberry shortbread cookies,1 cookie,37.1,441.12,3.0,61.25,21.25,0.75,veg,INDB
+Pumpkin cookies,Pumpkin cookies,1 cookie,85.5,218.4,2.51,44.69,3.93,1.06,veg,INDB
+Greenpea cookies,Greenpea cookies,1 cookie,75.8,159.42,6.53,23.07,4.24,5.32,veg,INDB
+Sunflower cookies,Sunflower cookies,1 cookie,183.3,520.62,9.49,40.06,36.28,3.95,veg,INDB
+Cardamom cookies (Elaichi cookies),Cardamom cookies (Elaichi cookies),1 cookie,218.6,400.49,5.1,53.99,19.12,2.79,veg,INDB
+Hazelnut cookies,Hazelnut cookies,1 cookie,85.7,493.32,6.25,39.44,34.97,2.45,veg,INDB
+Milk cookies,Milk cookies,1 cookie,124.8,459.43,10.49,48.43,24.96,0.99,veg,INDB
+Cranberry cookies,Cranberry cookies,1 cookie,185.8,272.48,3.92,36.39,12.66,1.13,veg,INDB
+Olive biscuit,Olive biscuit,1 biscuit,47.3,438.29,3.2,55.01,23.75,0.82,veg,INDB
+Tutti fruitti biscuit,Tutti fruitti biscuit,1 biscuit,108.7,420.78,5.21,53.12,17.9,5.43,veg,INDB
+Peach blueberry preserves,Peach blueberry preserves,1 half-pints,386.5,177.38,0.53,45.76,0.2,1.14,veg,INDB
+Pear preserves (Naashpati ka murabba),Pear preserves (Naashpati ka murabba),1 half-pints,596.1,101.24,0.25,25.67,0.19,3.06,veg,INDB
+Starfruit preserves,Starfruit preserves,1 jar,162.5,128.93,0.24,33.62,0.12,0.78,veg,INDB
+Gooseberry pickle (Amla ka achaar),Gooseberry pickle (Amla ka achaar),1 jar,23.3,278.58,1.55,7.61,27.61,3.7,veg,INDB
+Lotus stem pickle (Kamal kakdi ka achar),Lotus stem pickle (Kamal kakdi ka achar),1 jar,393.4,102.69,1.44,20.07,1.6,8.58,veg,INDB
+Date pickle (Khajoor ka achaar),Date pickle (Khajoor ka achaar),1 small bowl,138.2,182.29,1.68,34.66,4.21,5.2,veg,INDB
+Garlic pickle (Lahasun ka achar),Garlic pickle (Lahasun ka achar),1 jar,51.1,413.62,3.72,9.75,39.88,5.13,veg,INDB
+Fermented bamboo shoot pickle (Mesu pickle),Fermented bamboo shoot pickle (Mesu pickle),1 jar,136.3,59.83,1.58,1.73,5.59,2.24,veg,INDB
+Sweet peach pickle (Aadoo ka achaar),Sweet peach pickle (Aadoo ka achaar),1 jar,241.5,144.64,0.46,37.01,0.2,1.32,veg,INDB
+Pickled mustard greens,Pickled mustard greens,1 jar,1174.8,13.12,1.51,1.05,0.22,1.7,veg,INDB
+Small onion pickle,Small onion pickle,1 bowl,112.2,16.86,1.65,2.76,0.64,1.09,veg,INDB
+Green tomato pickle (Haray tamatar ka achaar),Green tomato pickle (Haray tamatar ka achaar),1 jar,63.6,193.26,1.23,2.87,19.67,1.74,veg,INDB
+Pickled cabbage,Pickled cabbage,1 jar,259.4,13.69,0.39,2.56,0.14,0.61,veg,INDB
+Potato pickle (Aloo ka achaar),Potato pickle (Aloo ka achaar),1 bowl,46.9,369.14,2.07,7.87,36.46,2.21,veg,INDB
+Mango murabba candy,Mango murabba candy,1 candy,76.0,293.35,0.27,77.32,0.05,0.95,veg,INDB
+Afghani chicken,Afghani chicken,1 plate,189.8,151.51,15.66,1.95,9.07,0.31,non_veg,INDB
+Hariyali Fish Tikka,Hariyali Fish Tikka,1 kebab,178.5,150.24,14.01,2.21,9.41,0.99,non_veg,INDB
+Chicken manchurian,Chicken manchurian,1 plate,444.7,142.34,9.53,6.06,11.96,0.41,non_veg,INDB
+Handi chicken,Handi chicken,1 plate,231.9,166.02,12.32,1.49,12.46,0.67,non_veg,INDB
+Lemon chicken,Lemon chicken,1 plate,286.6,169.79,20.2,0.55,9.66,0.16,non_veg,INDB
+Lemon butter fish,Lemon butter fish,1 piece,200.0,160.25,16.38,0.75,10.26,0.36,non_veg,INDB
+Baked eggs in tomato sauce,Baked eggs in tomato sauce,1 plate,497.5,80.05,4.92,3.78,5.22,0.01,egg,INDB
+Egg in a pepper,Egg in a pepper,1 egg,582.0,128.78,12.64,0.17,8.68,0.17,egg,INDB
+Spinach mushroom scrambled egg (Palak mushroom bhurji),Spinach mushroom scrambled egg (Palak mushroom bhurji),1 plate,116.4,158.85,13.28,0.59,11.51,0.39,egg,INDB
+Corn omelette/omlet,Corn omelette/omlet,1 omelette,194.2,166.93,11.37,1.57,12.89,0.02,egg,INDB
+Cajun chicken,Cajun chicken,1 chicken breast,167.5,184.94,12.69,1.94,13.99,0.89,non_veg,INDB
+Paaner do pyaza,Paaner do pyaza,1 bowl,231.9,127.7,4.22,3.41,10.87,0.84,veg,INDB
+Cabbage manchurian (Pattagobhi manchurian),Cabbage manchurian (Pattagobhi manchurian),1 bowl,740.4,224.26,0.64,4.85,22.48,0.37,veg,INDB
+Gobi 65,Gobi 65,1 plate,857.5,278.29,0.56,3.59,29.11,0.57,veg,INDB
+Paneer lababdar,Paneer lababdar,1 bowl,382.3,105.48,3.98,3.37,8.46,1.16,veg,INDB
+Roasted cauliflower steak,Roasted cauliflower steak,1 cauliflower steak,107.4,78.68,2.05,2.02,6.7,3.53,veg,INDB
+Sauteed radishes with green beans,Sauteed radishes with green beans,1 plate,96.6,94.32,2.41,6.04,6.61,3.52,veg,INDB
+Garlic chutney/Poondu chutney (Lahasun ki chutney),Garlic chutney/Poondu chutney (Lahasun ki chutney),1 small bowl,79.4,255.51,3.34,20.44,17.55,5.15,veg,INDB
+Schezwan chutney,Schezwan chutney,1 box,757.0,205.19,3.33,10.79,17.72,5.72,veg,INDB
+Onion chutney (Pyaaz ki chutney/Vengaya chutney),Onion chutney (Pyaaz ki chutney/Vengaya chutney),1 cup,52.5,143.94,2.97,13.52,8.38,4.6,veg,INDB
+Dates chutney (Khajoor ki chutney),Dates chutney (Khajoor ki chutney),1 small bowl,263.8,103.57,1.07,21.69,1.12,3.41,veg,INDB
+Chicken salad,Chicken salad,1 bowl,247.0,338.19,15.33,1.3,30.26,2.0,non_veg,INDB
+Macaroni salad,Macaroni salad,1 cup,161.0,262.19,5.02,21.63,17.78,0.56,veg,INDB
+Cabbage raita (Pattagobhi raita),Cabbage raita (Pattagobhi raita),1 bowl,232.1,84.84,3.24,5.25,5.76,0.93,veg,INDB
+Pomegranate raita (Anaar ka raita),Pomegranate raita (Anaar ka raita),1 bowl,144.3,72.64,4.05,7.15,3.24,0.6,veg,INDB
+Onion raita (Pyaaz ka raita),Onion raita (Pyaaz ka raita),1 bowl,156.5,71.56,4.86,7.86,2.43,0.65,veg,INDB
+Green chilli raita (Hari mirch ka raita),Green chilli raita (Hari mirch ka raita),1 bowl,102.5,77.13,5.58,7.66,2.92,0.26,veg,INDB
+Kale salad,Kale salad,1 bowl,53.7,177.71,4.86,5.01,15.33,1.36,veg,INDB
+Spinach and paneer souffle,Spinach and paneer souffle,1 souffle dish,451.0,186.19,7.56,9.64,13.49,1.07,veg,INDB
+Masala souffle,Masala souffle,1 souffle dish,1484.7,123.51,6.38,8.02,7.37,1.24,veg,INDB
+Chicken and cheese souffle,Chicken and cheese souffle,1 souffle dish,195.5,182.35,9.07,3.47,14.74,0.26,non_veg,INDB
+Tamarind chutney (Chintapandu pachadi/Puli chutney),Tamarind chutney (Chintapandu pachadi/Puli chutney),1 ml,3.6,109.15,0.88,25.07,0.48,1.65,veg,INDB
+Pav bhaji masala,Pav bhaji masala,1 gm,1.1,230.47,9.13,29.15,10.96,24.3,veg,INDB
+Green chutney,Green chutney,1 glass jar,24.4,79.42,5.42,10.01,1.6,5.84,veg,INDB
+Sago khitchdi/khichri (Sabudana khitchdi/khichri),Sago khitchdi/khichri (Sabudana khitchdi/khichri),1 bowl,271.4,187.16,2.72,22.41,10.1,1.82,veg,INDB
+Gram flour chilla/cheela (Besan chilla/cheela),Gram flour chilla/cheela (Besan chilla/cheela),1 cheela,52.1,135.93,7.8,21.03,2.85,4.25,veg,INDB
+Vegetable namkeen jave,Vegetable namkeen jave,1 plate,365.3,112.23,2.93,18.98,2.51,2.86,veg,INDB
+Khakhra,Khakhra,1 khakhra,75.7,178.5,4.78,27.66,5.32,5.43,veg,INDB
+Moong bean dosa (Pesarattu),Moong bean dosa (Pesarattu),1 pesarattu,26.6,285.96,12.32,31.91,11.67,6.04,veg,INDB
+Rice puttu (Ari puttu),Rice puttu (Ari puttu),1 puttu,420.1,81.98,1.26,11.82,3.13,0.76,veg,INDB
+Buckwheat pancake (Khura),Buckwheat pancake (Khura),1 pancake,104.4,263.3,2.91,27.28,16.43,0.56,veg,INDB
+Quinoa khichdi/khichri,Quinoa khichdi/khichri,1 bowl,318.3,64.01,3.18,8.83,1.59,2.58,veg,INDB
+Khakhra chaat,Khakhra chaat,1 plate,835.5,358.66,4.52,16.64,30.65,3.04,veg,INDB
+Banana appam,Banana appam,1 appam,290.4,469.81,1.17,20.06,42.53,0.67,veg,INDB
+Pav bhaji,Pav bhaji,1 serving,581.1,96.53,2.66,11.99,4.32,1.98,veg,INDB
+Semolina dhokla (Suji/Rava dhokla),Semolina dhokla (Suji/Rava dhokla),1 plate,100.2,194.91,5.44,30.86,5.2,5.12,veg,INDB
+Wheat cake,Wheat cake,1 piece,66.8,314.63,4.79,41.13,14.95,2.76,veg,INDB
+Mango cheesecake,Mango cheesecake,1 slice,174.2,152.46,2.39,20.06,7.3,1.14,veg,INDB
+Carrot cake (Gajar ka cake),Carrot cake (Gajar ka cake),1 slice,99.9,255.59,5.6,35.98,10.27,2.93,veg,INDB
+Semolina cake (Suji/Rava cake),Semolina cake (Suji/Rava cake),1 square,59.0,374.14,6.58,31.32,25.18,5.37,veg,INDB
+Finger millet cake (Ragi cake),Finger millet cake (Ragi cake),1 slice,98.6,279.46,3.96,38.93,12.27,2.35,veg,INDB
+Honey cake,Honey cake,1 slice,163.7,333.59,3.08,49.04,14.7,0.51,veg,INDB
+Almond cardamom cake (Badam elaichi cake),Almond cardamom cake (Badam elaichi cake),1 slice,68.1,356.35,7.18,34.53,21.36,2.35,veg,INDB
+Tutti frutti cake,Tutti frutti cake,1 cake,848.3,347.72,4.49,52.94,12.68,0.85,veg,INDB
+Ham and Bean soup,Ham and Bean soup,1 bowl,150.8,96.04,10.61,4.18,4.15,0.54,non_veg,INDB
+Whey soup,Whey soup,1 bowl,223.4,68.91,3.45,6.26,3.34,0.84,veg,INDB
+Bottle gourd soup (Ghiya/Lauki soup),Bottle gourd soup (Ghiya/Lauki soup),1 bowl,295.1,23.05,0.45,1.16,1.79,0.96,veg,INDB
+Baked potato soup,Baked potato soup,1 bowl,523.5,147.05,5.73,5.85,11.21,0.3,veg,INDB
+Pumpkin soup,Pumpkin soup,1 bowl,318.4,40.05,0.47,2.08,3.2,1.19,veg,INDB
+Sweet corn soup,Sweet corn soup,1 bowl,392.2,32.25,0.99,3.56,1.63,0.31,veg,INDB
+Paneer soup,Paneer soup,1 bowl,610.8,47.85,3.22,2.42,2.8,0.28,veg,INDB
+Curried Cauliflower soup,Curried Cauliflower soup,1 cup,347.9,37.32,6.72,3.12,9.77,2.34,veg,INDB
+Millet soup,Millet soup,1 bowl,231.5,55.99,11.26,8.22,12.57,2.82,veg,INDB
+Lemon coriander soup,Lemon coriander soup,1 bowl,48.6,108.06,2.27,10.32,6.26,6.77,veg,INDB
+Garlic soup,Garlic soup,1 bowl,144.0,194.86,2.38,6.99,17.62,1.66,veg,INDB
+Dalma,Dalma,1 bowl,263.8,118.93,4.91,15.04,4.58,2.16,veg,INDB
+Split bengal gram dal (Channa dal),Split bengal gram dal (Channa dal),1 bowl,292.2,99.67,4.15,9.99,4.62,3.72,veg,INDB
+Horsegram dal (Kulthi dal),Horsegram dal (Kulthi dal),1 bowl,360.8,55.65,2.91,8.21,1.13,1.52,veg,INDB
+Panchmel dal,Panchmel dal,1 bowl,300.8,111.22,4.63,10.71,5.36,3.2,veg,INDB
+Dal dhokli,Dal dhokli,1 bowl,336.6,68.74,2.96,8.55,2.47,1.86,veg,INDB
+Gujarati handvo,Gujarati handvo,1 cake,696.6,207.09,8.24,31.86,4.8,4.95,veg,INDB
+Jowar dosa,Jowar dosa,1 dosa,33.0,294.35,8.5,40.53,10.28,5.56,veg,INDB
+Bread roll,Bread roll,1 bread roll,121.0,435.46,2.85,16.12,40.25,1.45,veg,INDB
+Soya seekh kebab,Soya seekh kebab,1 kabab,57.1,115.05,5.4,10.0,5.88,2.24,veg,INDB
+Classic seasoned black beans,Classic seasoned black beans,1 bowl,176.2,28.78,8.01,7.66,8.28,3.51,veg,INDB
+Maa chaane ki dal,Maa chaane ki dal,1 bowl,81.1,344.67,19.8,43.11,9.5,13.45,veg,INDB
+Garlic chickpea soup (Lahasun aur chane ka shoraba),Garlic chickpea soup (Lahasun aur chane ka shoraba),1 soup bowl,318.2,89.53,4.45,13.92,2.01,2.84,veg,INDB
+White sauce (thin),White sauce (thin),1 serving,150.0,115.17,3.31,6.58,8.41,0.07,veg,INDB
+White sauce (medium),White sauce (medium),1 serving,150.0,151.27,3.36,7.98,11.76,0.14,veg,INDB
+White sauce (thick),White sauce (thick),1 serving,150.0,209.69,3.43,10.24,17.19,0.24,veg,INDB
+Cheese sauce,Cheese sauce,1 serving,150.0,194.76,7.68,7.08,15.12,0.12,veg,INDB
+Egg sauce,Egg sauce,1 serving,150.0,146.85,5.97,5.88,11.08,0.12,egg,INDB
+Mushroom sauce,Mushroom sauce,1 serving,150.0,137.56,3.39,7.31,10.51,0.47,veg,INDB
+Mustard sauce,Mustard sauce,1 serving,150.0,158.58,3.98,8.29,12.17,0.13,veg,INDB
+Brown sauce,Brown sauce,1 serving,150.0,109.18,11.92,5.38,23.67,1.69,veg,INDB
+Classic italian pasta,Classic italian pasta,1 serving,150.0,42.12,0.57,4.4,2.45,1.36,veg,INDB
+Pasta spinach sauce,Pasta spinach sauce,1 serving,150.0,85.46,1.76,1.76,7.9,0.86,veg,INDB
+Pasta cheese sauce,Pasta cheese sauce,1 serving,150.0,149.26,4.33,9.0,10.84,0.14,veg,INDB
+Mayonnaise,Mayonnaise,1 serving,150.0,774.86,1.86,1.65,84.52,0.11,veg,INDB
+Low calorie quick mayonnaise,Low calorie quick mayonnaise,1 serving,150.0,242.89,1.41,4.71,24.35,0.06,veg,INDB
+Thousand island dressing,Thousand island dressing,1 serving,150.0,407.87,1.37,4.49,42.87,0.46,veg,INDB
+Curd dip,Curd dip,1 serving,150.0,79.95,5.04,7.95,3.36,0.1,veg,INDB
+Short crust pastry,Short crust pastry,1 serving,150.0,422.1,6.11,44.72,23.98,1.58,veg,INDB
+Choux pastry,Choux pastry,1 serving,150.0,222.37,5.55,16.2,14.96,0.56,veg,INDB
+Flaky pastry,Flaky pastry,1 serving,150.0,443.94,4.69,33.61,31.99,1.25,veg,INDB
+Sponge cake,Sponge cake,1 serving,150.0,253.77,9.18,44.63,4.74,0.69,veg,INDB
+Glace icing,Glace icing,1 serving,150.0,323.51,0.01,86.31,0.01,0.0,veg,INDB
+Royal icing,Royal icing,1 serving,150.0,332.58,1.74,86.53,0.02,0.0,veg,INDB
+American frosting,American frosting,1 serving,150.0,257.57,1.05,67.48,0.01,0.0,veg,INDB
+Gum icing,Gum icing,1 serving,150.0,223.07,5.94,53.19,0.0,0.0,veg,INDB
+Channa murmura premix,Channa murmura premix,1 serving,150.0,339.09,10.59,72.59,3.28,8.21,veg,INDB
+Cracked wheat and green gram dal premix (Dalia moong dal premix),Cracked wheat and green gram dal premix (Dalia moong dal premix),1 serving,150.0,362.16,15.89,64.75,5.11,11.66,veg,INDB
+Rice flakes and roasted channa,Rice flakes and roasted channa,1 serving,150.0,333.4,10.57,71.94,2.94,8.84,veg,INDB
+Spinach soup in milk,Spinach soup in milk,1 serving,150.0,56.72,2.89,3.98,3.2,0.79,veg,INDB
+Vegetable soup,Vegetable soup,1 serving,150.0,55.21,2.22,7.6,1.55,3.01,veg,INDB
+Mashed banana with milk,Mashed banana with milk,1 serving,150.0,95.43,2.51,14.62,2.99,0.71,veg,INDB
+Poha with curd (Poha aur dahi),Poha with curd (Poha aur dahi),1 serving,150.0,173.32,6.01,26.72,4.65,1.09,veg,INDB
+Potato with curd,Potato with curd,1 serving,150.0,73.18,3.19,12.01,1.33,1.02,veg,INDB
+Sweet wheat porridge (Sweet dalia),Sweet wheat porridge (Sweet dalia),1 serving,150.0,140.66,5.11,23.77,2.79,2.37,veg,INDB
+Vegetable khichdi/khichri,Vegetable khichdi/khichri,1 serving,150.0,143.17,5.61,19.57,4.53,2.45,veg,INDB
+Moong dal mixture,Moong dal mixture,1 serving,150.0,158.84,4.62,33.93,1.0,1.9,veg,INDB
+Cracked wheat khichri/khichdi (Dalia khichri/khichdi),Cracked wheat khichri/khichdi (Dalia khichri/khichdi),1 serving,150.0,167.45,7.56,22.35,5.52,3.74,veg,INDB
+Stewed apple,Stewed apple,1 serving,150.0,91.93,0.17,22.49,0.37,1.48,veg,INDB
+Lemon squash (Nimbu ka squash),Lemon squash (Nimbu ka squash),1 serving,150.0,184.56,0.15,48.88,0.06,0.0,veg,INDB
+Orange squash (Santre ka squash),Orange squash (Santre ka squash),1 serving,150.0,193.26,0.22,50.88,0.04,0.4,veg,INDB
+Lichi squash,Lichi squash,1 serving,150.0,198.33,0.3,51.96,0.08,0.41,veg,INDB
+Mango squash (Aam ka squash),Mango squash (Aam ka squash),1 serving,150.0,194.66,0.17,50.96,0.17,0.58,veg,INDB
+Pineapple squash (Ananas ka squash),Pineapple squash (Ananas ka squash),1 serving,150.0,195.02,0.16,51.34,0.05,1.06,veg,INDB
+Lemon and ginger squash (Nimbu aur adrak ka squash),Lemon and ginger squash (Nimbu aur adrak ka squash),1 serving,150.0,170.34,0.54,44.06,0.21,1.07,veg,INDB
+Apple jam (Seb ka murabba),Apple jam (Seb ka murabba),1 serving,150.0,188.79,0.14,48.56,0.32,1.29,veg,INDB
+Plum jam (Aloo bukhara jam),Plum jam (Aloo bukhara jam),1 serving,150.0,178.89,0.31,46.2,0.19,1.0,veg,INDB
+Pineapple jam,Pineapple jam,1 serving,150.0,149.18,0.32,38.27,0.15,2.2,veg,INDB
+Guava jelly (Amrood ki jelly),Guava jelly (Amrood ki jelly),1 serving,150.0,115.74,1.11,28.18,0.25,6.61,veg,INDB
+Orange marmalade (Santray ka murabba),Orange marmalade (Santray ka murabba),1 serving,150.0,104.17,0.66,25.94,0.13,1.97,veg,INDB
+Carrot murabba (Gajar ka murabba),Carrot murabba (Gajar ka murabba),1 serving,150.0,175.24,0.32,45.6,0.16,1.39,veg,INDB
+Gooseberry marmalade (Amla murabba),Gooseberry marmalade (Amla murabba),1 serving,150.0,123.16,0.14,32.34,0.03,0.0,veg,INDB
+Ginger candy (Adrak ki candy),Ginger candy (Adrak ki candy),1 serving,150.0,195.71,0.69,50.38,0.27,1.67,veg,INDB
+Mango pickle (Aam ka achaar),Mango pickle (Aam ka achaar),1 serving,150.0,192.12,1.6,8.11,17.89,3.68,veg,INDB
+Mixed vegetable pickle (Sabziyoon ka achaar),Mixed vegetable pickle (Sabziyoon ka achaar),1 serving,150.0,211.2,1.9,7.48,19.68,2.76,veg,INDB
+Sweet lemon pickle (Neembu ka meetha achaar),Sweet lemon pickle (Neembu ka meetha achaar),1 serving,150.0,69.54,1.22,16.87,0.21,2.13,veg,INDB
+Plum chutney (Aloo bukhara ki chutney),Plum chutney (Aloo bukhara ki chutney),1 serving,150.0,177.11,0.47,44.95,0.29,1.37,veg,INDB
+Raw mango chutney (Kachhe aam/Kairi ki chutney),Raw mango chutney (Kachhe aam/Kairi ki chutney),1 serving,150.0,193.13,0.51,49.94,0.16,2.17,veg,INDB
+Tomato sauce,Tomato sauce,1 serving,150.0,34.33,0.81,7.23,0.27,1.79,veg,INDB
+Tomato puree,Tomato puree,1 serving,150.0,20.62,0.75,3.68,0.25,1.56,veg,INDB
+Garam masala,Garam masala,1 serving,150.0,254.21,9.89,26.2,10.97,35.56,veg,INDB
+Chat masala,Chat masala,1 serving,150.0,222.58,8.19,23.87,9.91,18.62,veg,INDB
+Kashmiri masala,Kashmiri masala,1 serving,150.0,389.02,8.26,23.16,31.03,12.12,veg,INDB
+Rasam powder (Rasam masala),Rasam powder (Rasam masala),1 serving,150.0,267.96,12.04,25.19,11.8,35.71,veg,INDB
+Sambar powder (Sambar masala),Sambar powder (Sambar masala),1 serving,150.0,297.46,12.5,23.38,15.58,34.56,veg,INDB
+Barbeque sauce,Barbeque sauce,1 serving,150.0,121.93,0.96,20.46,4.51,0.69,veg,INDB
+Bread sauce,Bread sauce,1 serving,150.0,111.04,3.46,8.69,7.05,0.56,veg,INDB
+Green chilli sauce,Green chilli sauce,1 serving,150.0,46.06,1.25,7.36,0.27,1.77,veg,INDB
+Home made plain noodles,Home made plain noodles,1 serving,150.0,238.78,6.21,44.5,3.56,1.65,veg,INDB
+Dal moong,Dal moong,1 serving,150.0,43.69,2.2,4.92,1.62,1.08,veg,INDB
+Onion tomato baghar (Pyaaz tamatar ka tadka),Onion tomato baghar (Pyaaz tamatar ka tadka),1 serving,150.0,137.52,1.26,6.17,11.98,2.12,veg,INDB
+Hot cherry sauce,Hot cherry sauce,1 serving,150.0,252.74,0.13,67.95,0.07,0.0,veg,INDB
+Apple jelly (Seb ki jelly),Apple jelly (Seb ki jelly),1 serving,150.0,152.13,0.1,39.37,0.21,0.86,veg,INDB
+Marmalade (Murabba),Marmalade (Murabba),1 serving,150.0,143.76,0.23,37.64,0.04,0.43,veg,INDB
+Plum squash (Aloo bukhara squash),Plum squash (Aloo bukhara squash),1 serving,150.0,211.17,0.16,55.51,0.1,0.52,veg,INDB
+Lemon green chilli pickle (Nimboo aur hari mirch ka achaar),Lemon green chilli pickle (Nimboo aur hari mirch ka achaar),1 serving,150.0,14.07,0.85,2.14,0.24,1.07,veg,INDB
+Brinjal pickle (Baingan ka achaar),Brinjal pickle (Baingan ka achaar),1 serving,150.0,139.01,2.24,4.23,12.98,4.62,veg,INDB
+Sweet and sour tomato pickle (Khatta meetha tamatar ka achaar),Sweet and sour tomato pickle (Khatta meetha tamatar ka achaar),1 serving,150.0,60.88,1.26,6.55,3.24,2.2,veg,INDB
+Jhatpat achar with carrot (Jhatpat achaar gajar ke saath),Jhatpat achar with carrot (Jhatpat achaar gajar ke saath),1 serving,150.0,91.21,1.98,6.32,6.55,5.08,veg,INDB
+Tomato chutney (Tamatar ki chutney),Tomato chutney (Tamatar ki chutney),1 serving,150.0,176.07,0.97,31.85,6.01,1.49,veg,INDB
+Tomato ketchup,Tomato ketchup,1 serving,150.0,33.07,0.91,6.48,0.3,1.9,veg,INDB
+Bengal 5 Spice Blend (Panch Phoran),Bengal 5 Spice Blend (Panch Phoran),1 serving,150.0,289.79,18.26,20.0,22.16,18.4,veg,INDB

@@ -1,0 +1,793 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  BookmarkPlus,
+  CheckCircle2,
+  Copy,
+  Plus,
+  ScanBarcode,
+  Trash2,
+} from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import type { DietType } from "@/lib/nutrition";
+import { safeUUID } from "@/lib/uuid";
+import {
+  getDb,
+  type FoodItem,
+  type OfflineMealLog,
+  type OfflineSavedCombo,
+} from "@/lib/db";
+import {
+  cacheRemoteMealsForDate,
+  deleteMealOfflineFirst,
+  deleteSavedComboOfflineFirst,
+  flushOfflineQueue,
+  loadSavedCombos,
+  saveComboOfflineFirst,
+  saveMealOfflineFirst,
+  syncFoodsToIndexedDb,
+} from "@/lib/sync";
+import {
+  computePortionMacros,
+  getDefaultUnitId,
+  getServingUnitOptions,
+} from "@/lib/servingUnits";
+import { QuantityStepper } from "@/components/QuantityStepper";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { OfflineStatusPill } from "@/components/OfflineStatusPill";
+import { BottomNav } from "@/components/BottomNav";
+import { FoodSearchModal, type MealSlot } from "@/components/FoodSearchModal";
+import { BarcodeScannerModal } from "@/components/BarcodeScannerModal";
+import { VoiceMealControl } from "@/components/VoiceMealControl";
+import { AmbientBackdrop } from "@/components/AmbientBackdrop";
+import { PageHeroBanner } from "@/components/PageHeroBanner";
+import { DynamicQuoteFooter } from "@/components/DynamicQuoteFooter";
+import {
+  FoodSearchResultsPanel,
+  formatSourceBadge,
+} from "@/components/FoodSearchResultsPanel";
+
+interface DiaryViewProps {
+  userId: string;
+  todayDate: string;
+  yesterdayDate: string;
+  userDietType: DietType;
+  initialTodayMeals: OfflineMealLog[];
+  initialYesterdayMeals: OfflineMealLog[];
+}
+
+const SLOTS: Array<{ id: MealSlot; label: string }> = [
+  { id: "breakfast", label: "Breakfast" },
+  { id: "lunch", label: "Lunch" },
+  { id: "snack", label: "Snack" },
+  { id: "dinner", label: "Dinner" },
+];
+
+export function DiaryView({
+  userId,
+  todayDate,
+  yesterdayDate,
+  userDietType,
+  initialTodayMeals,
+  initialYesterdayMeals,
+}: DiaryViewProps) {
+  const supabase = useMemo(() => createClient(), []);
+
+  const [todayMeals, setTodayMeals] =
+    useState<OfflineMealLog[]>(initialTodayMeals);
+  const [yesterdayMeals, setYesterdayMeals] = useState<OfflineMealLog[]>(
+    initialYesterdayMeals
+  );
+
+  // Selected food portion state
+  const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
+  const [unitId, setUnitId] = useState<string>("katori");
+  const [quantityText, setQuantityText] = useState<string>("1");
+  const [customGrams, setCustomGrams] = useState<string>("150");
+  const [saving, setSaving] = useState(false);
+  const [copyingYesterday, setCopyingYesterday] = useState(false);
+
+  const [pendingCount, setPendingCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [barcodeOpen, setBarcodeOpen] = useState(false);
+
+  // Saved Combos ("My Thalis")
+  const [savedCombos, setSavedCombos] = useState<OfflineSavedCombo[]>([]);
+  const [savingComboSlot, setSavingComboSlot] = useState<MealSlot | null>(null);
+  const [comboNameInput, setComboNameInput] = useState("");
+  const [loggingComboId, setLoggingComboId] = useState<string | null>(null);
+
+  const refreshPendingCount = useCallback(async () => {
+    const db = getDb();
+    if (!db) return;
+    const count = await db.meal_logs
+      .where("synced")
+      .equals(0)
+      .filter((m) => m.user_id === userId)
+      .count();
+    setPendingCount(count);
+  }, [userId]);
+
+  const runSync = useCallback(async () => {
+    setSyncing(true);
+    try {
+      await flushOfflineQueue(supabase, userId);
+      await syncFoodsToIndexedDb(supabase);
+      await refreshPendingCount();
+    } finally {
+      setSyncing(false);
+    }
+  }, [supabase, userId, refreshPendingCount]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function hydrate() {
+      const [mergedToday, mergedYesterday, combos] = await Promise.all([
+        cacheRemoteMealsForDate(userId, todayDate, initialTodayMeals),
+        cacheRemoteMealsForDate(userId, yesterdayDate, initialYesterdayMeals),
+        loadSavedCombos(supabase, userId),
+      ]);
+      if (!active) return;
+      setTodayMeals(mergedToday);
+      setYesterdayMeals(mergedYesterday);
+      setSavedCombos(combos);
+      await runSync();
+    }
+
+    void hydrate();
+
+    function handleOnline() {
+      void runSync();
+    }
+    window.addEventListener("online", handleOnline);
+    return () => {
+      active = false;
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [
+    userId,
+    todayDate,
+    yesterdayDate,
+    initialTodayMeals,
+    initialYesterdayMeals,
+    runSync,
+    supabase,
+  ]);
+
+  const unitOptions = useMemo(
+    () => (selectedFood ? getServingUnitOptions(selectedFood) : []),
+    [selectedFood]
+  );
+
+  const activeUnitOption = useMemo(
+    () => unitOptions.find((u) => u.id === unitId) ?? unitOptions[0] ?? null,
+    [unitOptions, unitId]
+  );
+
+  const computedPortion = useMemo(() => {
+    if (!selectedFood || !activeUnitOption) return null;
+    return computePortionMacros(
+      selectedFood,
+      activeUnitOption,
+      Number(quantityText),
+      Number(customGrams)
+    );
+  }, [selectedFood, activeUnitOption, quantityText, customGrams]);
+
+  async function handleQuickLogToSlot(slot: MealSlot) {
+    if (!selectedFood || !computedPortion) return;
+    setSaving(true);
+    setStatusMessage(null);
+    try {
+      const saved = await saveMealOfflineFirst(supabase, {
+        id: safeUUID(),
+        user_id: userId,
+        log_date: todayDate,
+        meal_slot: slot,
+        food_name: selectedFood.name,
+        quantity_label: computedPortion.quantityLabel,
+        kcal: computedPortion.kcal,
+        protein_g: computedPortion.protein_g,
+        carbs_g: computedPortion.carbs_g,
+        fat_g: computedPortion.fat_g,
+        trust_badge: "verified_db",
+        created_at: new Date().toISOString(),
+      });
+      setTodayMeals((prev) => [...prev, saved]);
+      setSelectedFood(null);
+      setStatusMessage(`Added ${saved.food_name} (${saved.quantity_label}) to ${slot}.`);
+      await refreshPendingCount();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const remainingYesterdayMeals = useMemo(() => {
+    const existingKeys = new Set(
+      todayMeals.map(
+        (m) =>
+          `${m.meal_slot}::${m.food_name.trim().toLowerCase()}::${Math.round(
+            Number(m.kcal || 0)
+          )}`
+      )
+    );
+    return yesterdayMeals.filter((ym) => {
+      const key = `${ym.meal_slot}::${ym.food_name
+        .trim()
+        .toLowerCase()}::${Math.round(Number(ym.kcal || 0))}`;
+      return !existingKeys.has(key);
+    });
+  }, [todayMeals, yesterdayMeals]);
+
+  const allYesterdayCopied =
+    yesterdayMeals.length > 0 && remainingYesterdayMeals.length === 0;
+
+  async function handleCopyYesterday() {
+    if (copyingYesterday) return;
+    if (yesterdayMeals.length === 0) {
+      setStatusMessage("No meals added yesterday to copy.");
+      return;
+    }
+
+    const seenKeys = new Set(
+      todayMeals.map(
+        (m) =>
+          `${m.meal_slot}::${m.food_name.trim().toLowerCase()}::${Math.round(
+            Number(m.kcal || 0)
+          )}`
+      )
+    );
+    const toCopy = yesterdayMeals.filter((ym) => {
+      const key = `${ym.meal_slot}::${ym.food_name
+        .trim()
+        .toLowerCase()}::${Math.round(Number(ym.kcal || 0))}`;
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return true;
+    });
+
+    if (toCopy.length === 0) {
+      setStatusMessage("Yesterday's meals are already added today.");
+      return;
+    }
+
+    setCopyingYesterday(true);
+    setStatusMessage(null);
+    try {
+      const copied: OfflineMealLog[] = [];
+      for (const ym of toCopy) {
+        const saved = await saveMealOfflineFirst(supabase, {
+          id: safeUUID(),
+          user_id: userId,
+          log_date: todayDate,
+          meal_slot: ym.meal_slot,
+          food_name: ym.food_name,
+          quantity_label: ym.quantity_label,
+          kcal: Number(ym.kcal),
+          protein_g: Number(ym.protein_g),
+          carbs_g: Number(ym.carbs_g),
+          fat_g: Number(ym.fat_g),
+          trust_badge: ym.trust_badge ?? "verified_db",
+          created_at: new Date().toISOString(),
+        });
+        copied.push(saved);
+      }
+      setTodayMeals((prev) => [...prev, ...copied]);
+      setStatusMessage(`Copied ${copied.length} meal(s) from yesterday.`);
+      await refreshPendingCount();
+    } finally {
+      setCopyingYesterday(false);
+    }
+  }
+
+  async function handleDeleteMeal(id: string) {
+    await deleteMealOfflineFirst(supabase, userId, id);
+    setTodayMeals((prev) => prev.filter((m) => m.id !== id));
+    await refreshPendingCount();
+  }
+
+  async function handleSaveSlotAsCombo(slotId: MealSlot, items: OfflineMealLog[]) {
+    const cleanName = comboNameInput.trim();
+    if (!cleanName || items.length === 0) return;
+    const totalKcal = Math.round(
+      items.reduce((s, m) => s + Number(m.kcal || 0), 0)
+    );
+    const totalProtein = Number(
+      items.reduce((s, m) => s + Number(m.protein_g || 0), 0).toFixed(1)
+    );
+    const saved = await saveComboOfflineFirst(supabase, {
+      id: safeUUID(),
+      user_id: userId,
+      name: cleanName,
+      default_slot: slotId,
+      items: items.map((m) => ({
+        food_name: m.food_name,
+        quantity_label: m.quantity_label,
+        kcal: Number(m.kcal),
+        protein_g: Number(m.protein_g),
+        carbs_g: Number(m.carbs_g),
+        fat_g: Number(m.fat_g),
+      })),
+      total_kcal: totalKcal,
+      total_protein_g: totalProtein,
+      created_at: new Date().toISOString(),
+    });
+    setSavedCombos((prev) => [saved, ...prev]);
+    setSavingComboSlot(null);
+    setComboNameInput("");
+    setStatusMessage(`Saved combo "${cleanName}" (${totalKcal} kcal · ${totalProtein}g Protein).`);
+  }
+
+  async function handleLogCombo(combo: OfflineSavedCombo) {
+    if (combo.items.length === 0) return;
+    setLoggingComboId(combo.id);
+    try {
+      const logged: OfflineMealLog[] = [];
+      for (const item of combo.items) {
+        const saved = await saveMealOfflineFirst(supabase, {
+          id: safeUUID(),
+          user_id: userId,
+          log_date: todayDate,
+          meal_slot: combo.default_slot,
+          food_name: item.food_name,
+          quantity_label: item.quantity_label,
+          kcal: item.kcal,
+          protein_g: item.protein_g,
+          carbs_g: item.carbs_g,
+          fat_g: item.fat_g,
+          trust_badge: "verified_db",
+          created_at: new Date().toISOString(),
+        });
+        logged.push(saved);
+      }
+      setTodayMeals((prev) => [...prev, ...logged]);
+      setStatusMessage(
+        `Added combo "${combo.name}" (${logged.length} items) to ${combo.default_slot}.`
+      );
+      await refreshPendingCount();
+    } finally {
+      setLoggingComboId(null);
+    }
+  }
+
+  async function handleDeleteCombo(comboId: string) {
+    await deleteSavedComboOfflineFirst(supabase, userId, comboId);
+    setSavedCombos((prev) => prev.filter((c) => c.id !== comboId));
+  }
+
+  const totals = useMemo(() => {
+    return todayMeals.reduce(
+      (acc, m) => ({
+        kcal: acc.kcal + Number(m.kcal || 0),
+        protein: acc.protein + Number(m.protein_g || 0),
+        carbs: acc.carbs + Number(m.carbs_g || 0),
+        fat: acc.fat + Number(m.fat_g || 0),
+      }),
+      { kcal: 0, protein: 0, carbs: 0, fat: 0 }
+    );
+  }, [todayMeals]);
+
+  return (
+    <div className="relative min-h-screen overflow-x-clip pb-32 text-[var(--text-primary)]">
+      <AmbientBackdrop
+        darkImage="/images/feature-scan.jpg"
+        lightImage="/images/feature-scan-light.png"
+      />
+
+      <div className="relative z-10 mx-auto max-w-6xl px-3 pt-4 sm:px-6 sm:pt-7">
+        <PageHeroBanner
+          eyebrow="30,000+ Multi-Cuisine, Regional & Supplement Catalog"
+          title="Food Diary"
+          subtitle="Add Indian meals, regional dishes, packaged foods & daily supplements."
+          darkImage="/images/feature-scan.jpg"
+          lightImage="/images/feature-scan-light.png"
+          objectPosition="right center"
+          topLeftSlot={
+            <>
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)]/90 px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Today</span>
+              </Link>
+              <OfflineStatusPill pendingCount={pendingCount} syncing={syncing} />
+            </>
+          }
+          topRightSlot={<ThemeToggle />}
+          rightSlot={
+            <button
+              type="button"
+              disabled={copyingYesterday || allYesterdayCopied}
+              onClick={() => void handleCopyYesterday()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)]/90 px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Copy className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>
+                {copyingYesterday
+                  ? "Copying..."
+                  : allYesterdayCopied
+                    ? "✓ Copied Yesterday"
+                    : `Copy Yesterday (${remainingYesterdayMeals.length})`}
+              </span>
+            </button>
+          }
+        >
+          <p className="mt-2 text-xs font-medium text-[var(--text-primary)]/90">
+            Today: {Math.round(totals.kcal)} kcal ·{" "}
+            {Math.round(totals.protein)}g Protein ·{" "}
+            {Math.round(totals.carbs)}g Carbs · {Math.round(totals.fat)}g Fat
+          </p>
+          {statusMessage && (
+            <p
+              role="status"
+              className="mt-2.5 rounded-xl border border-[var(--accent)] bg-[var(--bg-page)]/95 px-3.5 py-2 text-xs font-medium text-[var(--text-primary)]"
+            >
+              {statusMessage}
+            </p>
+          )}
+        </PageHeroBanner>
+
+        {/* My Saved Combos ("My Thalis") Horizontal Strip */}
+        {savedCombos.length > 0 && (
+          <section className="mt-4">
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                My Saved Combos ({savedCombos.length})
+              </p>
+            </div>
+            <div className="no-scrollbar flex flex-nowrap gap-3 overflow-x-auto pb-1">
+              {savedCombos.map((combo) => (
+                <div
+                  key={combo.id}
+                  className="dm-card flex w-64 shrink-0 flex-col justify-between p-3.5"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="truncate text-sm font-semibold">
+                        {combo.name}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteCombo(combo.id)}
+                        aria-label={`Delete combo ${combo.name}`}
+                        className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--coral)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      {combo.total_kcal} kcal · {combo.total_protein_g}g Protein
+                      · {combo.items.length} items
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loggingComboId === combo.id}
+                    onClick={() => void handleLogCombo(combo)}
+                    className="dm-btn-primary mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>
+                      {loggingComboId === combo.id
+                        ? "Adding..."
+                        : `Add to ${combo.default_slot}`}
+                    </span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 2-Column Desktop Bento Grid */}
+        <div className="mt-5 grid grid-cols-1 gap-5 lg:h-[780px] lg:grid-cols-12 lg:items-stretch">
+          {/* Left Column: Hybrid Food Search + Quick Portion Log */}
+          <section className="dm-card flex flex-col p-5 transition-all duration-200 sm:p-6 lg:col-span-6 lg:h-full lg:overflow-hidden">
+            {selectedFood && computedPortion && activeUnitOption ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFood(null)}
+                    className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                  >
+                    ← Back to search
+                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                      <CheckCircle2 className="h-3 w-3" />
+                      {formatSourceBadge(selectedFood)}
+                    </span>
+                    {selectedFood.region && (
+                      <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                        {selectedFood.region}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <h2 className="text-lg font-semibold">{selectedFood.name}</h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {computedPortion.quantityLabel} ·{" "}
+                    <strong className="text-[var(--accent)]">
+                      {computedPortion.kcal} kcal
+                    </strong>{" "}
+                    ({computedPortion.protein_g}g Protein ·{" "}
+                    {computedPortion.carbs_g}g Carbs · {computedPortion.fat_g}g
+                    Fat)
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {unitOptions.map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => setUnitId(u.id)}
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-medium ${
+                        activeUnitOption.id === u.id
+                          ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--accent)]"
+                          : "border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)]"
+                      }`}
+                    >
+                      {u.label}
+                    </button>
+                  ))}
+                </div>
+
+                {activeUnitOption.grams === null ? (
+                  <input
+                    type="number"
+                    min={1}
+                    max={2000}
+                    value={customGrams}
+                    onChange={(e) => setCustomGrams(e.target.value)}
+                    aria-label="Custom grams"
+                    className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm font-semibold focus:border-[var(--accent)] focus:outline-none"
+                  />
+                ) : (
+                  <QuantityStepper
+                    quantityText={quantityText}
+                    onChange={setQuantityText}
+                  />
+                )}
+
+                <div>
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    1-Tap Add To
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {SLOTS.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void handleQuickLogToSlot(s.id)}
+                        className="dm-btn-primary inline-flex items-center justify-center gap-1 rounded-xl px-3 py-2.5 text-xs"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>{s.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Quick Search &amp; Add
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(true)}
+                    className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                  >
+                    + Custom Entry
+                  </button>
+                </div>
+
+                <FoodSearchResultsPanel
+                  supabase={supabase}
+                  active={true}
+                  defaultDietFilter={userDietType}
+                  onSelectFood={(item) => {
+                    setSelectedFood(item);
+                    setUnitId(getDefaultUnitId(item));
+                    setQuantityText("1");
+                    setCustomGrams(
+                      String(Math.round(item.serving_grams || 150))
+                    );
+                  }}
+                  listMaxHeightClass="no-scrollbar min-h-[420px] flex-1 overflow-y-auto lg:min-h-0"
+                  searchRightActions={
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <VoiceMealControl
+                        supabase={supabase}
+                        userId={userId}
+                        logDate={todayDate}
+                        defaultSlot="lunch"
+                        onMealsAdded={(added) => {
+                          setTodayMeals((prev) => [...prev, ...added]);
+                          setStatusMessage(
+                            `Added ${added.length} meal(s) via voice.`
+                          );
+                          void refreshPendingCount();
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setBarcodeOpen(true)}
+                        title="Scan Packaged Barcode"
+                        aria-label="Scan packaged barcode"
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
+                      >
+                        <ScanBarcode className="h-4 w-4" />
+                      </button>
+                    </div>
+                  }
+                />
+              </div>
+            )}
+          </section>
+
+          {/* Right Column: Today's 4 Meal Slots */}
+          <section
+            aria-label="Meals added today"
+            className="no-scrollbar space-y-3 lg:col-span-6 lg:flex lg:h-full lg:flex-col lg:gap-4 lg:space-y-0 lg:overflow-y-auto lg:pr-0.5"
+          >
+            {SLOTS.map((slotObj) => {
+              const items = todayMeals.filter(
+                (m) => m.meal_slot === slotObj.id
+              );
+              const slotKcal = Math.round(
+                items.reduce((sum, m) => sum + Number(m.kcal || 0), 0)
+              );
+              return (
+                <div
+                  key={slotObj.id}
+                  className="dm-card p-5 transition-all duration-200 hover:-translate-y-0.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-semibold">{slotObj.label}</h2>
+                    <div className="flex items-center gap-2">
+                      {items.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSavingComboSlot(
+                              savingComboSlot === slotObj.id ? null : slotObj.id
+                            );
+                            setComboNameInput(`${slotObj.label} Combo`);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                        >
+                          <BookmarkPlus className="h-3 w-3" />
+                          <span>Save as Combo</span>
+                        </button>
+                      )}
+                      <span className="text-xs font-semibold text-[var(--accent)]">
+                        {slotKcal} kcal
+                      </span>
+                    </div>
+                  </div>
+
+                  {savingComboSlot === slotObj.id && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleSaveSlotAsCombo(slotObj.id, items);
+                      }}
+                      className="mt-2.5 flex items-center gap-2 rounded-2xl border border-[var(--accent)]/40 bg-[var(--bg-page)] p-2"
+                    >
+                      <input
+                        type="text"
+                        value={comboNameInput}
+                        onChange={(e) => setComboNameInput(e.target.value)}
+                        placeholder="Combo name (e.g. Hostel Breakfast)"
+                        className="min-w-0 flex-1 bg-transparent px-2 text-xs text-[var(--text-primary)] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="dm-btn-primary rounded-xl px-3 py-1.5 text-xs"
+                      >
+                        Save
+                      </button>
+                    </form>
+                  )}
+
+                  {items.length === 0 ? (
+                    <p className="mt-2 text-xs text-[var(--text-muted)]">
+                      Nothing added yet.
+                    </p>
+                  ) : (
+                    <ul className="no-scrollbar mt-3 max-h-[165px] divide-y divide-[var(--border-card)] overflow-y-auto border-t border-[var(--border-card)]">
+                      {items.map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex items-center justify-between gap-3 py-2.5 last:pb-0"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium">
+                              {item.food_name}
+                            </p>
+                            <p className="text-xs text-[var(--text-muted)]">
+                              {item.quantity_label || "1 serving"} ·{" "}
+                              {Math.round(Number(item.protein_g))}g Protein ·{" "}
+                              {Math.round(Number(item.carbs_g))}g Carbs ·{" "}
+                              {Math.round(Number(item.fat_g))}g Fat
+                              {item.synced === 0 ? " · Queued offline" : ""}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-sm font-semibold">
+                              {Math.round(Number(item.kcal))} kcal
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteMeal(item.id)}
+                              aria-label={`Delete ${item.food_name}`}
+                              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--coral)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        </div>
+
+        <DynamicQuoteFooter pageContext="diary" />
+      </div>
+
+      <FoodSearchModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        supabase={supabase}
+        userId={userId}
+        todayDate={todayDate}
+        defaultSlot="snack"
+        userDietType={userDietType}
+        onMealLogged={(saved) => {
+          setTodayMeals((prev) => [...prev, saved]);
+          void refreshPendingCount();
+        }}
+      />
+
+      <BarcodeScannerModal
+        open={barcodeOpen}
+        onClose={() => setBarcodeOpen(false)}
+        supabase={supabase}
+        userId={userId}
+        logDate={todayDate}
+        onMealAdded={(saved) => {
+          setTodayMeals((prev) => [...prev, saved]);
+          setStatusMessage(
+            `Added ${saved.food_name} (${saved.quantity_label}) to ${saved.meal_slot}.`
+          );
+          void refreshPendingCount();
+        }}
+      />
+
+      <BottomNav
+        onGlobalMealLogged={(saved) => {
+          setTodayMeals((prev) => [...prev, saved]);
+          void refreshPendingCount();
+        }}
+      />
+    </div>
+  );
+}
