@@ -5,15 +5,23 @@ import Link from "next/link";
 import {
   ArrowRight,
   Camera,
-  Database,
+  Check,
+  Dumbbell,
+  Flame,
   Footprints,
   Menu,
-  ShieldCheck,
-  WifiOff,
+  MessageSquare,
+  Mic,
+  ScanBarcode,
+  Share2,
+  Smartphone,
+  Timer,
   X,
 } from "lucide-react";
 import { ThemeToggle, useThemeMode } from "@/components/ThemeToggle";
 import { KaizenLogo } from "@/components/KaizenLogo";
+import { PawCoinIcon } from "@/components/PawCoinIcon";
+import { LandingInteractiveDemo } from "@/components/LandingInteractiveDemo";
 
 interface LandingPageProps {
   isAuthenticated: boolean;
@@ -94,7 +102,7 @@ function RevealBlock({
       ref={ref}
       style={{ transitionDelay: `${delayMs}ms` }}
       className={`transition-all duration-700 ease-out ${
-        visible ? "translate-y-0 opacity-100" : "translate-y-7 opacity-0"
+        visible ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"
       } ${className}`}
     >
       {children}
@@ -102,79 +110,70 @@ function RevealBlock({
   );
 }
 
-const FEATURE_CARDS = [
-  {
-    id: "scan",
-    darkImage: "/images/feature-scan.jpg",
-    lightImage: "/images/feature-scan-light.png",
-    alt: "Indian dishes arranged for macro scanning",
-    tag: "AI Photo Scan",
-    title: "Snap Your Thali",
-    description:
-      "Gemini Vision detects each dish and pairs with a 1-tap Light / Normal / Rich oil & ghee toggle.",
-    icon: Camera,
-  },
-  {
-    id: "macros",
-    darkImage: "/images/feature-macros.jpg",
-    lightImage: "/images/feature-macros-light.png",
-    alt: "Dal tadka with rice and roti",
-    tag: "Indian Food Catalog",
-    title: "1,500+ Indian Foods",
-    description:
-      "Lab-measured Indian home macros in 1 katori, 1 roti, 1 piece, and gram units—ready offline.",
-    icon: Database,
-  },
-  {
-    id: "steps",
-    darkImage: "/images/feature-steps.jpg",
-    lightImage: "/images/feature-steps-light.png",
-    alt: "Outdoor walk tracking daily steps",
-    tag: "Steps & Burn",
-    title: "Adaptive Step Burn",
-    description:
-      "Live calorie updates from your daily steps, 1-tap Time-to-Steps picker, and private AI coach.",
-    icon: Footprints,
-  },
-] as const;
-
 const STATS = [
   {
-    value: "1,500+",
-    label: "Indian Home Dishes",
+    value: "30,000+",
+    label: "Indian, Regional & Global Foods",
   },
   {
-    value: "5-Layer",
-    label: "Nutrition Accuracy Check",
+    value: "873",
+    label: "Guided Home & Gym Exercises",
   },
   {
-    value: "100%",
-    label: "Private Per-User Lock",
+    value: "3 sec",
+    label: "Photo, Voice & Barcode Logging",
   },
   {
-    value: "Offline",
-    label: "Works Without Internet",
+    value: "₹0",
+    label: "Forever Free, Zero Ads",
   },
 ] as const;
 
-const STEPS = [
+const COMPARISON_ROWS = [
+  {
+    feature: "Indian home meals in katoris & rotis",
+    kaizen: "Included",
+    kaizenCheck: true,
+    paid: "Limited",
+  },
+  {
+    feature: "AI Photo Scan, Voice & Barcode Scanner",
+    kaizen: "Free Forever",
+    kaizenCheck: true,
+    paid: "₹6,000+/yr Paywall",
+  },
+  {
+    feature: "Ads & Popups",
+    kaizen: "Zero Ads",
+    kaizenCheck: false,
+    paid: "Constant Banners",
+  },
+  {
+    feature: "Private & Offline-First PWA",
+    kaizen: "Works Anywhere",
+    kaizenCheck: true,
+    paid: "Online Only",
+  },
+] as const;
+
+const JOURNEY_STEPS = [
   {
     number: "01",
-    title: "Set Diet & Targets",
+    title: "Build your plan in 60 seconds",
     description:
-      "Pick Vegetarian, Eggetarian, or Non-Vegetarian and compute your deterministic BMR, TDEE, and daily protein goal.",
+      "Pick Veg, Eggetarian, or Non-Veg, choose Home or Gym workouts, and get a daily calorie, protein, and hydration target built around you.",
   },
   {
     number: "02",
-    title: "Snap or Search in Katoris",
+    title: "Snap, speak, or tap to add meals",
     description:
-      "Photograph your plate or search 1,500+ Indian home dishes offline in katoris and rotis—verified against Atwater physics.",
+      "Photograph your thali, speak naturally in Hindi or English, or scan packaged snacks—even when you have zero mobile signal.",
   },
   {
     number: "03",
-    title: "Track Steps & Ask Your AI Coach",
+    title: "Finish 4 quests & keep your streak alive",
     description:
-      "Add walks in 1 tap, automatically adjust your daily calorie budget, and get diet-matched guidance from your private coach.",
+      "Check off your meal, 4L water, daily movement, and protein quests to earn Paw Coins, ask your private coach, and share Story cards.",
   },
 ] as const;
 
@@ -187,38 +186,47 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
   const primaryNavLabel = isAuthenticated ? "Open Dashboard" : "Sign In";
   const heroPrimaryLabel = isAuthenticated
     ? "Open Dashboard"
-    : "Start Tracking Free";
+    : "Start Free Today";
 
   const heroImage = isLight
     ? "/images/hero-thali-light.png"
     : "/images/hero-thali.jpg";
 
+  const scanPhoto = isLight
+    ? "/images/feature-scan-light.png"
+    : "/images/feature-scan.jpg";
+
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]">
-      {/* Baseline editorial inset framing */}
       <div className="mx-auto max-w-[1440px] p-2 sm:p-3">
-        {/* Minimal Sticky Top Bar */}
+        {/* Sticky Top Navigation */}
         <header className="sticky top-2 z-40 mb-2 sm:top-3 sm:mb-3">
-          <div className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] px-4 py-3 sm:px-6">
-            <Link href="/">
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)]/95 px-4 py-3 backdrop-blur-md sm:px-6">
+            <Link href="/" className="shrink-0">
               <KaizenLogo size="sm" />
             </Link>
 
             <nav
               aria-label="Primary navigation"
-              className="hidden items-center gap-7 text-xs font-medium uppercase tracking-[0.14em] text-[var(--text-muted)] md:flex"
+              className="hidden items-center gap-7 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] md:flex"
             >
+              <a
+                href="#try-live"
+                className="transition-colors hover:text-[var(--text-primary)]"
+              >
+                Try Live
+              </a>
               <a
                 href="#features"
                 className="transition-colors hover:text-[var(--text-primary)]"
               >
-                Features
+                Lifestyle
               </a>
               <a
-                href="#indian-db"
+                href="#compare"
                 className="transition-colors hover:text-[var(--text-primary)]"
               >
-                Indian DB
+                Why KAIZEN
               </a>
               <a
                 href="#how-it-works"
@@ -232,7 +240,7 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
               <ThemeToggle />
               <Link
                 href={primaryHref}
-                className="group dm-btn-primary hidden items-center gap-1.5 rounded-full px-4 py-2 text-xs uppercase tracking-[0.12em] sm:inline-flex"
+                className="group dm-btn-primary hidden items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold uppercase tracking-[0.12em] sm:inline-flex"
               >
                 <span>{primaryNavLabel}</span>
                 <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
@@ -253,23 +261,29 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
             </div>
           </div>
 
-          {/* Mobile Drawer */}
           {mobileMenuOpen && (
             <div className="mt-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-4 md:hidden">
-              <nav className="flex flex-col gap-3 text-sm font-medium">
+              <nav className="flex flex-col gap-2.5 text-sm font-medium">
+                <a
+                  href="#try-live"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-xl px-3 py-2 hover:bg-[var(--bg-elevated)]"
+                >
+                  Try Live Demo
+                </a>
                 <a
                   href="#features"
                   onClick={() => setMobileMenuOpen(false)}
                   className="rounded-xl px-3 py-2 hover:bg-[var(--bg-elevated)]"
                 >
-                  Features
+                  Daily Lifestyle
                 </a>
                 <a
-                  href="#indian-db"
+                  href="#compare"
                   onClick={() => setMobileMenuOpen(false)}
                   className="rounded-xl px-3 py-2 hover:bg-[var(--bg-elevated)]"
                 >
-                  Indian DB
+                  Why KAIZEN
                 </a>
                 <a
                   href="#how-it-works"
@@ -281,7 +295,7 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
                 <Link
                   href={primaryHref}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="dm-btn-primary mt-1 inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs uppercase tracking-[0.12em]"
+                  className="dm-btn-primary mt-1 inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold uppercase tracking-[0.12em]"
                 >
                   <span>{primaryNavLabel}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -292,14 +306,13 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
         </header>
 
         <main className="space-y-3">
-          {/* 1. Full-Viewport Editorial Hero */}
+          {/* 1. HERO + INTERACTIVE LIVE DEMO */}
           <section className="relative isolate flex min-h-[calc(100svh-5.5rem)] flex-col justify-between overflow-hidden rounded-[2rem] border border-[var(--border-card)] bg-[var(--bg-card)]">
-            {/* Theme-Swapped Hero Background Photo + Scrim */}
             <div className="pointer-events-none absolute inset-0 -z-10">
               <SafePhoto
                 key={heroImage}
                 src={heroImage}
-                alt="Homemade Indian thali with rotis, dal, sabzi, and curd"
+                alt="Fresh homemade Indian thali with rotis, dal, sabzi, and curd"
                 loading="eager"
                 className="h-full w-full object-cover object-center"
               />
@@ -308,217 +321,101 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
                 className="absolute inset-0"
                 style={{
                   background: isLight
-                    ? "linear-gradient(to right, rgba(244,237,224,0.94) 38%, rgba(244,237,224,0.28) 100%)"
-                    : "linear-gradient(to bottom, rgba(11,11,12,0.88) 0%, rgba(11,11,12,0.72) 50%, rgba(11,11,12,0.92) 100%)",
+                    ? "linear-gradient(105deg, rgba(244,237,224,0.96) 42%, rgba(244,237,224,0.58) 100%)"
+                    : "linear-gradient(to bottom, rgba(11,11,12,0.88) 0%, rgba(11,11,12,0.74) 50%, rgba(11,11,12,0.94) 100%)",
                 }}
               />
             </div>
 
-            {/* Hero Editorial Copy with Clip-Mask Slide-Up Reveal */}
-            <div className="px-6 pt-10 sm:px-10 sm:pt-14">
-              <div
-                className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.2em] ${
-                  isLight
-                    ? "border-[#14213D]/20 bg-[#FAF6EE]/90 text-[#14213D]"
-                    : "border-white/15 bg-[#141416]/90 text-white/85"
-                }`}
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                <span>Built for Indian Kitchens</span>
-              </div>
-
-              <h1
-                className={`mt-6 max-w-4xl text-4xl font-semibold uppercase leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl ${
-                  isLight ? "text-[#14213D]" : "text-white"
-                }`}
-              >
-                <span className="block overflow-hidden pb-[0.1em]">
-                  <span className="block animate-[heroSlideUp_0.85s_cubic-bezier(0.16,1,0.3,1)_both]">
-                    Track Indian Home Meals.
-                  </span>
-                </span>
-                <span className="block overflow-hidden pb-[0.1em]">
-                  <span className="block animate-[heroSlideUp_0.95s_cubic-bezier(0.16,1,0.3,1)_0.12s_both]">
-                    Zero Guesswork.
-                  </span>
-                </span>
-              </h1>
-
-              <p
-                className={`mt-4 max-w-2xl text-base leading-relaxed sm:text-lg ${
-                  isLight ? "text-[#14213D]/90" : "text-white/85"
-                }`}
-              >
-                Built for real Indian kitchens—katoris, rotis, Veg, Eggetarian,
-                and Non-Veg diets. Offline-first calorie, protein, and step
-                tracking with a private AI coach.
-              </p>
-
-              <div className="mt-7 flex flex-wrap items-center gap-3">
-                <Link
-                  href={primaryHref}
-                  className="group inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3.5 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--accent-fg)] transition-opacity hover:opacity-90"
-                >
-                  <span>{heroPrimaryLabel}</span>
-                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-                </Link>
-                <a
-                  href="#how-it-works"
-                  className={`inline-flex items-center gap-2 rounded-full border px-6 py-3.5 text-xs font-semibold uppercase tracking-[0.14em] transition-colors ${
+            <div className="grid grid-cols-1 gap-8 px-6 pb-8 pt-10 sm:px-10 sm:pb-10 sm:pt-14 lg:grid-cols-12 lg:items-center">
+              {/* Left 6 cols: Headline & CTA */}
+              <div className="lg:col-span-6">
+                <div
+                  className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] ${
                     isLight
-                      ? "border-[#14213D]/30 bg-[#FAF6EE]/85 text-[#14213D] hover:border-[#14213D]"
-                      : "border-white/25 bg-[#141416]/80 text-white hover:border-white/50 hover:bg-[#141416]"
+                      ? "border-[#14213D]/20 bg-[#FAF6EE]/92 text-[#14213D]"
+                      : "border-white/15 bg-[#141416]/90 text-white/90"
                   }`}
                 >
-                  <span>See How It Works</span>
-                </a>
+                  <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                  <span>100% FREE FOREVER · ZERO ADS · WORKS OFFLINE</span>
+                </div>
+
+                <h1
+                  className={`mt-6 text-4xl font-bold leading-[1.02] tracking-tight sm:text-5xl lg:text-6xl ${
+                    isLight ? "text-[#14213D]" : "text-white"
+                  }`}
+                >
+                  <span className="block overflow-hidden pb-[0.08em]">
+                    <span className="block animate-[heroSlideUp_0.8s_cubic-bezier(0.16,1,0.3,1)_both]">
+                      Eat what you love.
+                    </span>
+                  </span>
+                  <span className="block overflow-hidden pb-[0.08em]">
+                    <span className="block text-[var(--accent)] animate-[heroSlideUp_0.9s_cubic-bezier(0.16,1,0.3,1)_0.1s_both]">
+                      Hit your goals effortlessly.
+                    </span>
+                  </span>
+                </h1>
+
+                <p
+                  className={`mt-5 max-w-xl text-base leading-relaxed sm:text-lg ${
+                    isLight ? "text-[#14213D]/90" : "text-white/85"
+                  }`}
+                >
+                  Snap a photo of your plate, speak in Hindi or English, or scan
+                  any barcode. Track Indian &amp; global meals, 4L hydration,
+                  workouts, and daily streaks—100% free with zero ads.
+                </p>
+
+                <div className="mt-7 flex flex-wrap items-center gap-3">
+                  <Link
+                    href={primaryHref}
+                    className="group inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-7 py-3.5 text-xs font-bold uppercase tracking-[0.14em] text-[var(--accent-fg)] transition-transform duration-200 hover:-translate-y-0.5"
+                  >
+                    <span>{heroPrimaryLabel}</span>
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                  </Link>
+                  <a
+                    href="#features"
+                    className={`inline-flex items-center gap-2 rounded-full border px-6 py-3.5 text-xs font-bold uppercase tracking-[0.14em] transition-colors ${
+                      isLight
+                        ? "border-[#14213D]/30 bg-[#FAF6EE]/85 text-[#14213D] hover:border-[#14213D]"
+                        : "border-white/25 bg-[#141416]/80 text-white hover:border-white/55"
+                    }`}
+                  >
+                    <span>See What&apos;s Inside</span>
+                  </a>
+                </div>
+              </div>
+
+              {/* Right 6 cols: Interactive No-Login Live Meal Demo */}
+              <div id="try-live" className="lg:col-span-6">
+                <LandingInteractiveDemo />
               </div>
             </div>
 
-            {/* Bottom Hero Cards & Live UI Macro Ring Preview */}
-            <div className="mt-12 px-6 pb-6 sm:px-10 sm:pb-10">
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:items-end">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
-                  <div className="dm-card p-5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--text-muted)]">
-                        Verified Nutrition
-                      </span>
-                      <Database className="h-4 w-4 text-[var(--accent)]" />
-                    </div>
-                    <p className="mt-3 text-xl font-semibold">
-                      1,556+ Verified Indian Home Dishes
-                    </p>
-                    <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-                      Cooked dal, roti, sabzi, paneer, and regional home meals
-                      in familiar katori and piece servings.
-                    </p>
-                  </div>
-
-                  <div className="dm-card p-5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--text-muted)]">
-                        Guardrail &amp; Offline
-                      </span>
-                      <div className="flex items-center gap-1.5 text-[var(--accent)]">
-                        <ShieldCheck className="h-4 w-4" />
-                        <WifiOff className="h-4 w-4" />
-                      </div>
-                    </div>
-                    <p className="mt-3 text-xl font-semibold">
-                      5-Layer AI Hallucination Guard + Offline Sync
-                    </p>
-                    <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-                      Atwater physics checks, density bounds, and automatic
-                      IndexedDB sync when network returns.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Live Remaining Calories & Macro Rings Preview Card */}
-                <div className="dm-card p-5 lg:col-span-5">
-                  <div className="flex items-center gap-4">
-                    <div className="relative flex h-20 w-20 shrink-0 items-center justify-center">
-                      <svg
-                        viewBox="0 0 80 80"
-                        className="h-20 w-20 -rotate-90"
-                        aria-hidden="true"
-                      >
-                        <circle
-                          cx="40"
-                          cy="40"
-                          r="33"
-                          fill="none"
-                          stroke="var(--border-card)"
-                          strokeWidth="7"
-                        />
-                        <circle
-                          cx="40"
-                          cy="40"
-                          r="33"
-                          fill="none"
-                          stroke="var(--accent)"
-                          strokeWidth="7"
-                          strokeLinecap="round"
-                          strokeDasharray="207.3"
-                          strokeDashoffset="58"
-                        />
-                      </svg>
-                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                        <span className="text-sm font-bold leading-none">
-                          1,320
-                        </span>
-                        <span className="mt-0.5 text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
-                          kcal left
-                        </span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--accent)]">
-                        Today Preview
+            {/* 4-Up Real Numbers Strip */}
+            <div className="border-t border-[var(--border-card)] bg-[var(--bg-card)]/90 px-6 py-6 backdrop-blur-md sm:px-10">
+              <dl className="grid grid-cols-2 gap-6 lg:grid-cols-4">
+                {STATS.map((stat) => (
+                  <div key={stat.label}>
+                    <dt className="sr-only">{stat.label}</dt>
+                    <dd>
+                      <p className="text-3xl font-extrabold tracking-tight text-[var(--accent)] sm:text-4xl">
+                        {stat.value}
                       </p>
-                      <p className="mt-1 text-sm font-semibold">
-                        Goal 1,920 · Food 760 · Steps +160
+                      <p className="mt-1 text-xs font-medium text-[var(--text-muted)] sm:text-sm">
+                        {stat.label}
                       </p>
-                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                        2 Rotis + 1 Katori Dal Tadka + Curd
-                      </p>
-                    </div>
+                    </dd>
                   </div>
-
-                  <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[var(--border-card)] pt-3">
-                    {[
-                      { label: "Protein", val: "78 / 120g", offset: "38" },
-                      { label: "Carbs", val: "92 / 195g", offset: "56" },
-                      { label: "Fat", val: "24 / 53g", offset: "62" },
-                    ].map((macro) => (
-                      <div
-                        key={macro.label}
-                        className="flex items-center gap-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-2"
-                      >
-                        <svg
-                          viewBox="0 0 36 36"
-                          className="h-7 w-7 shrink-0 -rotate-90"
-                          aria-hidden="true"
-                        >
-                          <circle
-                            cx="18"
-                            cy="18"
-                            r="14"
-                            fill="none"
-                            stroke="var(--border-card)"
-                            strokeWidth="4"
-                          />
-                          <circle
-                            cx="18"
-                            cy="18"
-                            r="14"
-                            fill="none"
-                            stroke="var(--accent)"
-                            strokeWidth="4"
-                            strokeLinecap="round"
-                            strokeDasharray="88"
-                            strokeDashoffset={macro.offset}
-                          />
-                        </svg>
-                        <div className="min-w-0">
-                          <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                            {macro.label}
-                          </p>
-                          <p className="truncate text-[11px] font-semibold">
-                            {macro.val}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+                ))}
+              </dl>
             </div>
           </section>
 
-          {/* 2. #features — 3 Theme-Swapped Photo Cards */}
+          {/* 2. ADDICTIVE DAILY LIFESTYLE BENTO GRID (4 EXCITING CARDS) */}
           <section
             id="features"
             className="dm-card px-6 py-14 sm:px-10 sm:py-20"
@@ -526,153 +423,426 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
             <RevealBlock>
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                 <div>
-                  <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                    <span>Built for Indian Kitchens</span>
+                  <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[var(--accent)]">
+                    <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                    <span>Built For Everyday Life</span>
                   </div>
-                  <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-5xl">
-                    Every thali, measured accurately
+                  <h2 className="mt-2.5 text-3xl font-bold tracking-tight sm:text-5xl">
+                    Four ways KAIZEN keeps you hooked
                   </h2>
                 </div>
                 <p className="max-w-md text-sm leading-relaxed text-[var(--text-muted)]">
-                  Designed around homemade Indian food—not Western barcode
-                  databases—with instant offline search and verified macro
-                  bounds.
+                  No tedious weighing scales or confusing nutrition charts—just
+                  fast tools that fit right into busy Indian mornings and late
+                  workouts.
                 </p>
               </div>
             </RevealBlock>
 
-            <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
-              {FEATURE_CARDS.map((card, index) => {
-                const Icon = card.icon;
-                const cardSrc = isLight ? card.lightImage : card.darkImage;
-                return (
-                  <RevealBlock key={card.id} delayMs={index * 110}>
-                    <article className="group relative aspect-[3/4] overflow-hidden rounded-3xl border border-[var(--border-card)] bg-[var(--bg-card)]">
-                      <SafePhoto
-                        key={cardSrc}
-                        src={cardSrc}
-                        alt={card.alt}
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-0"
-                        style={{
-                          background: isLight
-                            ? "linear-gradient(to top, rgba(244,237,224,0.95) 0%, rgba(244,237,224,0.28) 45%, rgba(244,237,224,0.05) 100%)"
-                            : "linear-gradient(to top, rgba(11,11,12,0.94) 0%, rgba(11,11,12,0.45) 45%, rgba(11,11,12,0.15) 100%)",
-                        }}
-                      />
+            <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2">
+              {/* Card 1: Snap, Speak, or Scan */}
+              <RevealBlock delayMs={50}>
+                <article className="group flex h-full flex-col justify-between overflow-hidden rounded-3xl border border-[var(--border-card)] bg-[var(--bg-page)] p-6 transition-transform duration-300 hover:-translate-y-1">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                        3-Second Food Logging
+                      </span>
+                      <Camera className="h-4 w-4 text-[var(--accent)]" />
+                    </div>
+                    <h3 className="mt-4 text-2xl font-bold tracking-tight">
+                      Snap, Speak, or Scan
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-muted)]">
+                      Log any meal in seconds—whether it&apos;s home-cooked dal
+                      roti, restaurant thali, or a protein bar.
+                    </p>
+                  </div>
 
-                      <div className="absolute inset-x-4 top-4 flex items-center justify-between">
-                        <span
-                          className={`rounded-full border px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] ${
-                            isLight
-                              ? "border-[#14213D]/20 bg-[#FAF6EE]/90 text-[#14213D]"
-                              : "border-white/15 bg-[#141416]/90 text-white"
-                          }`}
-                        >
-                          {card.tag}
+                  <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-12">
+                    <div className="relative h-40 overflow-hidden rounded-2xl border border-[var(--border-card)] sm:col-span-5">
+                      <SafePhoto
+                        key={scanPhoto}
+                        src={scanPhoto}
+                        alt="Indian home plate ready to snap"
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    </div>
+                    <div className="flex flex-col justify-between gap-2 sm:col-span-7">
+                      <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3.5 py-2.5">
+                        <Camera className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold">Photo Scan</p>
+                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                            Detects thali items &amp; ghee/oil level
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3.5 py-2.5">
+                        <Mic className="h-4 w-4 shrink-0 text-[#22D3EE]" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold">
+                            Hindi, Hinglish &amp; English Voice
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                            &ldquo;2 roti aur 1 katori dal add karo&rdquo;
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3.5 py-2.5">
+                        <ScanBarcode className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold">Barcode Scanner</p>
+                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                            Instant nutrition for packaged foods
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </RevealBlock>
+
+              {/* Card 2: Daily Quests, Fire Streaks & Paw Coins */}
+              <RevealBlock delayMs={120}>
+                <article className="flex h-full flex-col justify-between rounded-3xl border border-[var(--border-card)] bg-[var(--bg-page)] p-6 transition-transform duration-300 hover:-translate-y-1">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                        Habit Game
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2.5 py-0.5 text-xs font-bold">
+                          🔥 7
                         </span>
-                        <span
-                          className={`flex h-9 w-9 items-center justify-center rounded-full border ${
-                            isLight
-                              ? "border-[#14213D]/20 bg-[#FAF6EE]/90 text-[#FF6B5B]"
-                              : "border-white/15 bg-[#141416]/90 text-[#C6F432]"
-                          }`}
-                        >
-                          <Icon className="h-4 w-4" />
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-bold text-amber-400">
+                          <PawCoinIcon size={14} /> 140
                         </span>
                       </div>
+                    </div>
+                    <h3 className="mt-4 text-2xl font-bold tracking-tight">
+                      Daily Quests, Streaks &amp; Paw Coins
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-muted)]">
+                      Small daily wins beat extreme diets. Finish 4 simple
+                      habits to earn golden Paw Coins and keep your fire streak
+                      alive.
+                    </p>
+                  </div>
 
-                      <div className="dm-card absolute inset-x-4 bottom-4 p-4">
-                        <h3 className="text-lg font-semibold tracking-tight">
-                          {card.title}
-                        </h3>
-                        <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                          {card.description}
+                  <div className="mt-5 grid grid-cols-2 gap-2.5">
+                    {[
+                      {
+                        title: "First Meal",
+                        sub: "Added breakfast",
+                        done: true,
+                      },
+                      {
+                        title: "4L Water",
+                        sub: "4.0 / 4.0L",
+                        done: true,
+                      },
+                      {
+                        title: "Move / Lift",
+                        sub: "7,200 steps",
+                        done: true,
+                      },
+                      {
+                        title: "Hit Protein",
+                        sub: "98 / 120g",
+                        done: false,
+                      },
+                    ].map((quest) => (
+                      <div
+                        key={quest.title}
+                        className={`rounded-2xl border p-3 ${
+                          quest.done
+                            ? "border-[var(--accent)]/50 bg-[var(--bg-card)]"
+                            : "border-[var(--border-card)] bg-[var(--bg-card)]/60"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold">
+                            {quest.title}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              quest.done
+                                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                                : "border border-[var(--border-card)] text-amber-400"
+                            }`}
+                          >
+                            {quest.done ? (
+                              <>
+                                <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                                +10
+                              </>
+                            ) : (
+                              <>
+                                +10 <PawCoinIcon size={11} />
+                              </>
+                            )}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                          {quest.sub}
                         </p>
                       </div>
-                    </article>
-                  </RevealBlock>
-                );
-              })}
+                    ))}
+                  </div>
+                </article>
+              </RevealBlock>
+
+              {/* Card 3: Strava-Style Story Share Cards */}
+              <RevealBlock delayMs={180}>
+                <article className="flex h-full flex-col justify-between rounded-3xl border border-[var(--border-card)] bg-[var(--bg-page)] p-6 transition-transform duration-300 hover:-translate-y-1">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                        Story Studio · 1080×1350
+                      </span>
+                      <Share2 className="h-4 w-4 text-[var(--accent)]" />
+                    </div>
+                    <h3 className="mt-4 text-2xl font-bold tracking-tight">
+                      Strava-Style Story Share Cards
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-muted)]">
+                      Turn your daily steps, protein, and streaks into crisp
+                      photo overlays or transparent PNG stickers for Instagram &amp;
+                      WhatsApp Stories.
+                    </p>
+                  </div>
+
+                  {/* Clean Monochrome Dark Story Preview */}
+                  <div className="relative mt-5 overflow-hidden rounded-2xl border border-white/10 bg-[#0B0B0C] p-5 text-white">
+                    <SafePhoto
+                      src="/images/bg-progress.jpg"
+                      alt="Mountain summit backdrop for KAIZEN Story card"
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/35"
+                    />
+                    <div className="relative z-10 flex flex-col justify-between gap-5">
+                      <div className="flex items-center justify-between text-[11px] font-bold tracking-wider text-white/75">
+                        <span>TODAY&apos;S FLEX</span>
+                        <span className="rounded-full border border-white/20 bg-black/40 px-2.5 py-0.5 text-[#C6F432]">
+                          🔥 7d Streak
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-3">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-white/70">
+                            Steps
+                          </p>
+                          <p className="text-xl font-extrabold tracking-tight text-[#C6F432] sm:text-2xl">
+                            12,705
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-white/70">
+                            Calories
+                          </p>
+                          <p className="text-xl font-extrabold tracking-tight sm:text-2xl">
+                            1,393
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-white/70">
+                            Protein
+                          </p>
+                          <p className="text-xl font-extrabold tracking-tight sm:text-2xl">
+                            84g
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between border-t border-white/15 pt-2.5 text-xs font-extrabold tracking-[0.2em]">
+                        <span>KAIZEN 改善</span>
+                        <span className="text-[10px] font-medium tracking-normal text-white/70">
+                          Photo Overlay · Transparent PNG
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </RevealBlock>
+
+              {/* Card 4: Private AI Coach + 873 Workouts */}
+              <RevealBlock delayMs={240}>
+                <article className="flex h-full flex-col justify-between rounded-3xl border border-[var(--border-card)] bg-[var(--bg-page)] p-6 transition-transform duration-300 hover:-translate-y-1">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                        Personal Coach &amp; Training
+                      </span>
+                      <Dumbbell className="h-4 w-4 text-[var(--accent)]" />
+                    </div>
+                    <h3 className="mt-4 text-2xl font-bold tracking-tight">
+                      Your Private Coach + 873 Workouts
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-muted)]">
+                      Ask what to eat for dinner, add meals directly in chat,
+                      follow animated exercise form guides, and track walks with
+                      live GPS.
+                    </p>
+                  </div>
+
+                  <div className="mt-5 space-y-3">
+                    {/* Minimal Chat Preview */}
+                    <div className="space-y-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-3.5">
+                      <div className="flex justify-end">
+                        <span className="rounded-2xl bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium">
+                          &ldquo;What should I eat for 35g protein
+                          tonight?&rdquo;
+                        </span>
+                      </div>
+                      <div className="flex items-start gap-2 text-xs text-[var(--text-muted)]">
+                        <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                        <p className="leading-relaxed">
+                          <strong className="text-[var(--text-primary)]">
+                            KAIZEN Coach:
+                          </strong>{" "}
+                          Try 150g Boiled Soya Bhurji + 1 Katori Dahi (36g
+                          protein, 295 kcal) and wrap up with 500ml water.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Workout + Timer + Walk Pills */}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-[var(--accent)] text-[10px] font-extrabold tabular-nums">
+                          01:30
+                        </span>
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1 text-xs font-bold">
+                            <Timer className="h-3 w-3 text-[var(--accent)]" />
+                            <span>Rest Timer</span>
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                            873 form guides
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#22D3EE]/15 text-[#22D3EE]">
+                          <Footprints className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold">Live Walk / Run</p>
+                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                            GPS steps &amp; pace
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </RevealBlock>
             </div>
           </section>
 
-          {/* 3. #indian-db — Clean 4-Up Stat Strip */}
+          {/* 3. WHY KAIZEN VS. PAID APPS COMPARISON STRIP */}
           <section
-            id="indian-db"
-            className="dm-card px-6 py-14 sm:px-10 sm:py-20"
+            id="compare"
+            className="dm-card px-6 py-14 sm:px-10 sm:py-16"
           >
             <RevealBlock>
-              <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                <span>Indian DB &amp; Safety Architecture</span>
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div>
+                  <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[var(--accent)]">
+                    <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                    <span>Why KAIZEN</span>
+                  </div>
+                  <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+                    Everything locked behind paywalls—free
+                  </h2>
+                </div>
+                <p className="text-sm text-[var(--text-muted)]">
+                  Compare what you get from Day 1 with no subscription traps.
+                </p>
               </div>
-              <h2 className="mt-3 max-w-2xl text-3xl font-semibold tracking-tight sm:text-5xl">
-                Grounded numbers. Zero hallucinations.
-              </h2>
             </RevealBlock>
 
-            <dl className="mt-12 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
-              {STATS.map((stat, index) => (
-                <RevealBlock key={stat.label} delayMs={index * 90}>
-                  <div className="border-t border-[var(--border-card)] pt-5">
-                    <dt className="sr-only">{stat.label}</dt>
-                    <dd>
-                      <p className="text-4xl font-semibold tracking-tight text-[var(--accent)] sm:text-5xl">
-                        {stat.value}
-                      </p>
-                      <p className="mt-2.5 text-sm font-medium text-[var(--text-muted)]">
-                        {stat.label}
-                      </p>
-                    </dd>
+            <div className="mt-8 overflow-hidden rounded-3xl border border-[var(--border-card)] bg-[var(--bg-page)]">
+              <div className="grid grid-cols-12 border-b border-[var(--border-card)] bg-[var(--bg-card)] px-4 py-3 text-[11px] font-bold uppercase tracking-wider sm:px-6">
+                <div className="col-span-6 text-[var(--text-muted)]">
+                  What Matters Daily
+                </div>
+                <div className="col-span-3 text-center text-[var(--accent)]">
+                  KAIZEN
+                </div>
+                <div className="col-span-3 text-center text-[var(--text-muted)]">
+                  Paid Trackers
+                </div>
+              </div>
+
+              <div className="divide-y divide-[var(--border-card)]">
+                {COMPARISON_ROWS.map((row) => (
+                  <div
+                    key={row.feature}
+                    className="grid grid-cols-12 items-center px-4 py-4 text-xs sm:px-6 sm:text-sm"
+                  >
+                    <div className="col-span-6 pr-2 font-medium text-[var(--text-primary)]">
+                      {row.feature}
+                    </div>
+                    <div className="col-span-3 flex items-center justify-center gap-1 font-bold text-[var(--accent)]">
+                      {row.kaizenCheck && (
+                        <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={3} />
+                      )}
+                      <span>{row.kaizen}</span>
+                    </div>
+                    <div className="col-span-3 text-center text-[var(--text-muted)]">
+                      {row.paid}
+                    </div>
                   </div>
-                </RevealBlock>
-              ))}
-            </dl>
+                ))}
+              </div>
+            </div>
           </section>
 
-          {/* 4. #how-it-works — 3 Numbered Editorial Steps */}
+          {/* 4. HOW IT WORKS — 3 SIMPLE STEPS */}
           <section
             id="how-it-works"
-            className="dm-card px-6 py-14 sm:px-10 sm:py-20"
+            className="dm-card px-6 py-14 sm:px-10 sm:py-16"
           >
             <RevealBlock>
-              <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[var(--accent)]">
+                <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
                 <span>How It Works</span>
               </div>
-              <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-5xl">
-                Three steps from plate to plan
+              <h2 className="mt-2.5 text-3xl font-bold tracking-tight sm:text-4xl">
+                Three steps from first meal to daily habit
               </h2>
             </RevealBlock>
 
-            <ul className="mt-10 divide-y divide-[var(--border-card)] border-y border-[var(--border-card)]">
-              {STEPS.map((item, index) => (
+            <ul className="mt-8 divide-y divide-[var(--border-card)] border-y border-[var(--border-card)]">
+              {JOURNEY_STEPS.map((item, index) => (
                 <li key={item.number}>
-                  <RevealBlock delayMs={index * 90}>
+                  <RevealBlock delayMs={index * 80}>
                     <Link
                       href={primaryHref}
-                      className="group flex flex-col gap-4 py-7 transition-colors sm:flex-row sm:items-center sm:justify-between sm:gap-8"
+                      className="group flex flex-col gap-4 py-6 transition-colors sm:flex-row sm:items-center sm:justify-between sm:gap-8"
                     >
                       <div className="flex items-start gap-5 sm:items-center">
-                        <span className="w-10 shrink-0 text-sm font-semibold tracking-wider text-[var(--accent)]">
+                        <span className="w-10 shrink-0 text-sm font-bold tracking-wider text-[var(--accent)]">
                           {item.number}
                         </span>
                         <div>
-                          <h3 className="text-xl font-semibold tracking-tight sm:text-2xl">
+                          <h3 className="text-lg font-bold tracking-tight sm:text-xl">
                             {item.title}
                           </h3>
-                          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--text-muted)]">
+                          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[var(--text-muted)]">
                             {item.description}
                           </p>
                         </div>
                       </div>
 
-                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-primary)] transition-transform duration-200 group-hover:translate-x-1.5 group-hover:border-[var(--accent)] group-hover:text-[var(--accent)]">
+                      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-primary)] transition-transform duration-200 group-hover:translate-x-1.5 group-hover:border-[var(--accent)] group-hover:text-[var(--accent)]">
                         <ArrowRight className="h-4 w-4" />
                       </span>
                     </Link>
@@ -682,31 +852,42 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
             </ul>
           </section>
 
-          {/* 5. Final CTA & Footer */}
+          {/* 5. FINAL CTA & FOOTER */}
           <footer className="dm-card px-6 py-12 sm:px-10 sm:py-16">
-            <div className="flex flex-col justify-between gap-6 border-b border-[var(--border-card)] pb-10 sm:flex-row sm:items-end">
+            <div className="flex flex-col justify-between gap-6 border-b border-[var(--border-card)] pb-10 lg:flex-row lg:items-end">
               <div>
-                <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                  <span>Get Started</span>
+                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[var(--accent)]">
+                  <Flame className="h-3.5 w-3.5" />
+                  <span>Ready When You Are</span>
                 </div>
-                <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-5xl">
-                  Track With Your Family — Free Forever
+                <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-5xl">
+                  Start your Day 1 streak today.
                 </h2>
+                <p className="mt-3 inline-flex items-center gap-2 text-xs font-medium text-[var(--text-muted)] sm:text-sm">
+                  <Smartphone className="h-4 w-4 text-[var(--accent)]" />
+                  <span>
+                    Add to Home Screen on iOS &amp; Android — no App Store
+                    needed
+                  </span>
+                </p>
               </div>
 
               <Link
                 href={primaryHref}
-                className="group dm-btn-primary inline-flex shrink-0 items-center gap-2 rounded-full px-7 py-4 text-xs uppercase tracking-[0.14em]"
+                className="group dm-btn-primary inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-7 py-4 text-xs font-bold uppercase tracking-[0.14em] transition-transform duration-200 hover:-translate-y-0.5"
               >
-                <span>{heroPrimaryLabel}</span>
+                <span>
+                  {isAuthenticated
+                    ? "Open Dashboard"
+                    : "Start Free with Google or Email"}
+                </span>
                 <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
               </Link>
             </div>
 
             <div className="mt-8 flex flex-col justify-between gap-4 text-xs text-[var(--text-muted)] sm:flex-row sm:items-center">
               <div className="flex items-center gap-2.5">
-                <span className="font-semibold uppercase tracking-[0.18em] text-[var(--text-primary)]">
+                <span className="font-bold uppercase tracking-[0.18em] text-[var(--text-primary)]">
                   KAIZEN
                 </span>
                 <span>·</span>
@@ -718,22 +899,22 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
                 className="flex flex-wrap items-center gap-5"
               >
                 <a
+                  href="#try-live"
+                  className="hover:text-[var(--text-primary)]"
+                >
+                  Try Live
+                </a>
+                <a
                   href="#features"
                   className="hover:text-[var(--text-primary)]"
                 >
-                  Features
+                  Lifestyle
                 </a>
                 <a
-                  href="#indian-db"
+                  href="#compare"
                   className="hover:text-[var(--text-primary)]"
                 >
-                  Indian DB
-                </a>
-                <a
-                  href="#how-it-works"
-                  className="hover:text-[var(--text-primary)]"
-                >
-                  How It Works
+                  Why KAIZEN
                 </a>
                 <Link
                   href={primaryHref}
