@@ -34,6 +34,7 @@ import {
   computePortionMacros,
   getDefaultUnitId,
   getServingUnitOptions,
+  isBeverageFood,
 } from "@/lib/servingUnits";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -588,7 +589,16 @@ export function DiaryView({
                     max={2000}
                     value={customGrams}
                     onChange={(e) => setCustomGrams(e.target.value)}
-                    aria-label="Custom grams"
+                    aria-label={
+                      isBeverageFood(selectedFood)
+                        ? "Custom ml"
+                        : "Custom grams"
+                    }
+                    placeholder={
+                      isBeverageFood(selectedFood)
+                        ? "Enter ml (e.g. 200)"
+                        : "Enter grams"
+                    }
                     className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm font-semibold focus:border-[var(--accent)] focus:outline-none"
                   />
                 ) : (

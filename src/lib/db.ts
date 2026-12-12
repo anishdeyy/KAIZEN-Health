@@ -273,21 +273,49 @@ function bigrams(str: string): Set<string> {
   return set;
 }
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function similarityScore(query: string, target: string): number {
   const q = query.toLowerCase().trim();
-  const t = target.toLowerCase();
-  if (!q) return 1;
+  const t = target.toLowerCase().trim();
+  if (!q || !t) return 0;
   if (t === q) return 100;
-  if (t.startsWith(q)) return 85;
-  if (t.includes(q)) return 70;
+
+  const aliasTokens = t
+    .split(/[,/|]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (aliasTokens.some((tok) => tok === q)) return 96;
+  if (t.startsWith(q) || aliasTokens.some((tok) => tok.startsWith(q))) return 92;
+
+  const escapedQ = escapeRegExp(q);
+  const wholeWordExact = new RegExp(
+    `(?:^|[^a-z0-9])${escapedQ}(?:$|[^a-z0-9])`,
+    "i"
+  );
+  if (wholeWordExact.test(t)) return 88;
+
+  const wholeWordPrefix = new RegExp(`(?:^|[^a-z0-9])${escapedQ}`, "i");
+  if (wholeWordPrefix.test(t)) return 82;
 
   const qTokens = q.split(/\s+/).filter(Boolean);
-  const tokenHits = qTokens.filter((tok) => t.includes(tok)).length;
-  if (tokenHits > 0) {
-    return 40 + Math.round((tokenHits / qTokens.length) * 25);
+  if (qTokens.length > 1) {
+    const wordHits = qTokens.filter((tok) =>
+      new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(tok)}`, "i").test(t)
+    ).length;
+    if (wordHits === qTokens.length) return 78;
+    if (wordHits > 0) {
+      return 50 + Math.round((wordHits / qTokens.length) * 24);
+    }
   }
 
-  if (q.length < 3) return 0;
+  // Mid-word substring (e.g. "mochai" for "chai") ranks far below whole-word hits
+  if (t.includes(q)) return 18;
+
+  if (q.length < 4) return 0;
   const qBi = bigrams(q);
   const tBi = bigrams(t);
   if (qBi.size === 0 || tBi.size === 0) return 0;
@@ -297,7 +325,28 @@ function similarityScore(query: string, target: string): number {
     if (tBi.has(bg)) overlap++;
   }
   const dice = (2 * overlap) / (qBi.size + tBi.size);
-  return dice >= 0.42 ? Math.round(dice * 38) : 0;
+  return dice >= 0.5 ? Math.round(dice * 30) : 0;
+}
+
+export function scoreFoodQuery(
+  query: string,
+  item: Pick<FoodItem, "name" | "local_names" | "aliases" | "source" | "cuisine">
+): number {
+  const nameRaw = similarityScore(query, item.name);
+  const nameScore = nameRaw > 0 ? nameRaw + 8 : 0;
+  const localScore = item.local_names
+    ? similarityScore(query, item.local_names)
+    : 0;
+  const aliasScore = item.aliases ? similarityScore(query, item.aliases) : 0;
+
+  let score = Math.max(nameScore, localScore, aliasScore);
+  if (
+    score >= 60 &&
+    (item.source?.includes("Curated") || item.cuisine === "regional")
+  ) {
+    score += 4;
+  }
+  return score;
 }
 
 export function findMatchedAlias(
@@ -313,6 +362,10 @@ export function findMatchedAlias(
     .split(/[,/|]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+  const exactOrWordHit = tokens.find((tok) =>
+    new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(q)}`, "i").test(tok)
+  );
+  if (exactOrWordHit) return exactOrWordHit;
   const hit = tokens.find((tok) => tok.toLowerCase().includes(q));
   return hit ?? null;
 }
@@ -341,7 +394,7 @@ export async function searchFoodsOffline(
   const trimmed = query.trim();
   if (!trimmed) {
     const priorityRegex =
-      /(roti|chapati|dal|paneer|rice|poha|idli|dosa|egg|omelette|chicken|curd|luchi|puri|vada pav)/i;
+      /(roti|chapati|dal|paneer|rice|poha|idli|dosa|egg|omelette|chicken|curd|luchi|puri|vada pav|chai|tea|coffee|rusk|biscuit)/i;
     return allFoods
       .sort((a, b) => {
         const aCurated = a.source?.includes("Curated") || a.cuisine === "regional" ? 1 : 0;
@@ -357,23 +410,21 @@ export async function searchFoodsOffline(
 
   const scored: Array<{ item: FoodItem; score: number }> = [];
   for (const item of allFoods) {
-    let score = Math.max(
-      similarityScore(trimmed, item.name),
-      item.local_names ? similarityScore(trimmed, item.local_names) : 0,
-      item.aliases ? similarityScore(trimmed, item.aliases) : 0
-    );
-    if (score > 0 && (item.source?.includes("Curated") || item.cuisine === "regional")) {
-      score += 6;
-    }
+    const score = scoreFoodQuery(trimmed, item);
     if (score > 0) {
       scored.push({ item, score });
     }
   }
 
-  scored.sort((a, b) => {
+  const hasStrongMatch = scored.some((s) => s.score >= 60);
+  const filtered = hasStrongMatch
+    ? scored.filter((s) => s.score >= 50)
+    : scored;
+
+  filtered.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
     return a.item.name.localeCompare(b.item.name);
   });
 
-  return scored.slice(0, limit).map((s) => s.item);
+  return filtered.slice(0, limit).map((s) => s.item);
 }

@@ -11,6 +11,7 @@ import {
   type FoodItem,
 } from "@/lib/db";
 import { mergeRemoteFoodSearch, syncFoodsToIndexedDb } from "@/lib/sync";
+import { formatServingSubtitle } from "@/lib/servingUnits";
 
 const DIET_CHIPS: Array<{ id: DietFilter; label: string }> = [
   { id: "all", label: "All Diets" },
@@ -269,9 +270,7 @@ export function FoodSearchResultsPanel({
                       </p>
                     )}
                     <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      {item.serving_label || "1 serving"} (
-                      {Math.round(item.serving_grams || 150)}g) · {srvProtein}g
-                      protein
+                      {formatServingSubtitle(item)} · {srvProtein}g protein
                     </p>
                   </div>
                   <span className="shrink-0 text-sm font-semibold text-[var(--accent)]">

@@ -17,7 +17,6 @@ import {
   Share2,
   Smartphone,
   Timer,
-  Utensils,
   X,
 } from "lucide-react";
 import { ThemeToggle, useThemeMode } from "@/components/ThemeToggle";
@@ -118,44 +117,11 @@ const LIFESTYLE_PHOTO_CARDS = [
     darkImage: "/images/lifestyle-thali-scan.png",
     lightImage: "/images/lifestyle-thali-scan.png",
     alt: "Camera scanning an Indian thali with rotis, dal, and sabzi",
-    pill: "AI PHOTO SCAN",
+    pill: "AI PHOTO & VOICE",
     title: "Snap Your Plate",
     description:
-      "Point your camera at any thali or home meal and get instant calories & protein in 3 seconds.",
+      "Snap your thali, speak in Hindi or English, or search 30,000+ Indian & global foods in katoris and rotis.",
     icon: Camera,
-  },
-  {
-    id: "real-portions",
-    darkImage: "/images/feature-macros.jpg",
-    lightImage: "/images/feature-macros-light.png",
-    alt: "Dal tadka with rice, roti, and Indian home portions",
-    pill: "REAL PORTIONS",
-    title: "30,000+ Indian & Global Foods",
-    description:
-      "Measured in katoris, rotis, bowls, and scoops—from home dal-chawal to regional favorites and packaged snacks.",
-    icon: Utensils,
-  },
-  {
-    id: "smart-picks",
-    darkImage: "/images/feature-scan.jpg",
-    lightImage: "/images/feature-scan-light.png",
-    alt: "High-protein paneer, eggs, sprouts, and Indian dishes",
-    pill: "SMART PICKS",
-    title: "Protein-First Indian Meals",
-    description:
-      "Daily meal ideas tailored to your Veg, Eggetarian, or Non-Veg kitchen so hitting protein feels effortless.",
-    icon: Flame,
-  },
-  {
-    id: "steps-walk",
-    darkImage: "/images/feature-steps.jpg",
-    lightImage: "/images/feature-steps-light.png",
-    alt: "Outdoor walk tracking daily steps",
-    pill: "LIVE WALK & STEPS",
-    title: "Every Step Counts",
-    description:
-      "Track live walks with GPS, scan step screenshots, and watch your daily calorie target adapt automatically.",
-    icon: Footprints,
   },
   {
     id: "strength-workouts",
@@ -165,7 +131,7 @@ const LIFESTYLE_PHOTO_CARDS = [
     pill: "873 EXERCISES",
     title: "Home & Gym Strength",
     description:
-      "Follow smart Push/Pull/Legs splits with a built-in rest timer and muscle recovery tracker.",
+      "Follow smart Push/Pull/Legs splits, track live walks & steps, and use the built-in rest timer & muscle recovery tracker.",
     icon: Dumbbell,
   },
   {
@@ -176,7 +142,7 @@ const LIFESTYLE_PHOTO_CARDS = [
     pill: "DAILY HABITS",
     title: "4L Daily Hydration & Streaks",
     description:
-      "Stay on top of 4L water with 2-hour reminders, complete 4 daily quests, and build your 🔥 streak & 🐾 Paw Coins.",
+      "Hit 4L water with 2-hour reminders, complete 4 daily quests, and build your 🔥 streak & 🐾 Paw Coins.",
     icon: Droplets,
   },
 ] as const;
@@ -509,7 +475,7 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
               </div>
             </RevealBlock>
 
-            <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
               {LIFESTYLE_PHOTO_CARDS.map((card, index) => {
                 const Icon = card.icon;
                 const cardSrc = isLight ? card.lightImage : card.darkImage;

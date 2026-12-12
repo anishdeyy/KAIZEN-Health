@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ensureActiveUserCache,
   getDb,
+  scoreFoodQuery,
   type CuisineFilter,
   type DietFilter,
   type FoodItem,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/db";
 
 const FOODS_SYNC_TTL_MS = 24 * 60 * 60 * 1000;
-const FOODS_CACHE_VERSION = "v5";
+const FOODS_CACHE_VERSION = "v6";
 
 /**
  * Populates Dexie IndexedDB `foods` strictly with `is_core_offline = true` items
@@ -86,7 +87,15 @@ export async function syncFoodsToIndexedDb(
     (f) => f.source?.includes("Curated") || f.cuisine === "regional"
   );
   const hasSupplements = loadedFoods.some((f) => f.cuisine === "supplement");
-  if (loadedFoods.length === 0 || !hasCuratedOrRegional || !hasSupplements) {
+  const hasEverydayMenus = loadedFoods.some(
+    (f) => f.source === "Curated Shop & Cafe"
+  );
+  if (
+    loadedFoods.length === 0 ||
+    !hasCuratedOrRegional ||
+    !hasSupplements ||
+    !hasEverydayMenus
+  ) {
     try {
       const res = await fetch("/data/indian_foods.json");
       if (res.ok) {
@@ -94,13 +103,23 @@ export async function syncFoodsToIndexedDb(
         if (loadedFoods.length === 0) {
           loadedFoods = seedFoods;
         } else {
+          const seedByName = new Map(
+            seedFoods.map((s) => [s.name.toLowerCase(), s])
+          );
+          const mergedRemote = loadedFoods.map((item) => {
+            const match = seedByName.get(item.name.toLowerCase());
+            if (match && match.source === "Curated Shop & Cafe") {
+              return { ...match, id: item.id };
+            }
+            return item;
+          });
           const existingNames = new Set(
-            loadedFoods.map((f) => f.name.toLowerCase())
+            mergedRemote.map((f) => f.name.toLowerCase())
           );
           const extra = seedFoods.filter(
             (s) => !existingNames.has(s.name.toLowerCase())
           );
-          loadedFoods = [...extra, ...loadedFoods].slice(0, 2500);
+          loadedFoods = [...extra, ...mergedRemote].slice(0, 3000);
         }
       }
     } catch {
@@ -787,13 +806,13 @@ export async function mergeRemoteFoodSearch(
   }
 
   const seen = new Set<string>();
-  const merged: FoodItem[] = [];
+  const combined: FoodItem[] = [];
 
   for (const item of localHits) {
     const key = item.name.trim().toLowerCase();
     if (!seen.has(key)) {
       seen.add(key);
-      merged.push(item);
+      combined.push(item);
     }
   }
 
@@ -808,11 +827,27 @@ export async function mergeRemoteFoodSearch(
     const key = item.name.trim().toLowerCase();
     if (!seen.has(key)) {
       seen.add(key);
-      merged.push(item);
+      combined.push(item);
     }
   }
 
-  return merged.slice(0, Math.max(maxResults, localHits.length));
+  const scored = combined.map((item) => ({
+    item,
+    score: scoreFoodQuery(trimmed, item),
+  }));
+  const hasStrongMatch = scored.some((s) => s.score >= 60);
+  const filtered = hasStrongMatch
+    ? scored.filter((s) => s.score >= 50)
+    : scored.filter((s) => s.score > 0);
+
+  filtered.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.item.name.localeCompare(b.item.name);
+  });
+
+  return filtered
+    .slice(0, Math.max(maxResults, localHits.length))
+    .map((s) => s.item);
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   computePortionMacros,
   getDefaultUnitId,
   getServingUnitOptions,
+  isBeverageFood,
 } from "@/lib/servingUnits";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import {
@@ -291,8 +292,9 @@ export function FoodSearchModal({
                   <h3 className="mt-2 text-lg font-semibold">
                     {selectedFood.name}
                   </h3>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    Per 100g: {Math.round(selectedFood.kcal_100g)} kcal ·{" "}
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    Per 100{isBeverageFood(selectedFood) ? "ml" : "g"}:{" "}
+                    {Math.round(selectedFood.kcal_100g)} kcal ·{" "}
                     {selectedFood.protein_100g}g Protein ·{" "}
                     {selectedFood.carbs_100g}g Carbs · {selectedFood.fat_100g}g
                     Fat
@@ -328,7 +330,9 @@ export function FoodSearchModal({
                       htmlFor="custom-grams"
                       className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]"
                     >
-                      Weight (grams)
+                      {isBeverageFood(selectedFood)
+                        ? "Volume (ml)"
+                        : "Weight (grams)"}
                     </label>
                     <input
                       id="custom-grams"
