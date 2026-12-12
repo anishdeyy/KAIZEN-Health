@@ -10,6 +10,10 @@
   },
   "dependencies": {
     "@google/genai": "^3.9.0",
+    "@langchain/core": "^1.5.4",
+    "@langchain/google-genai": "^2.3.9",
+    "@langchain/langgraph": "^1.8.0",
+    "@langchain/openai": "^1.8.8",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "dexie": "^4.4.7",
@@ -20,7 +24,8 @@
     "onnxruntime-web": "^1.31.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "recharts": "^3.11.3"
+    "recharts": "^3.11.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

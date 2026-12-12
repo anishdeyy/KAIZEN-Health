@@ -306,6 +306,85 @@ def main() -> None:
     y_prob = model.predict_proba(X_test)[:, 1]
     y_pred = (y_prob >= 0.5).astype(int)
 
+    onnx_model = onnxmltools.convert_lightgbm(
+        model,
+        initial_types=[("float_input", FloatTensorType([None, len(FEATURE_NAMES)]))],
+        target_opset=12,
+    )
+    onnx_out = public_models_dir / "deficit_risk.onnx"
+    with open(onnx_out, "wb") as f:
+        f.write(onnx_model.SerializeToString())
+
+    lgb_size_kb = round(os.path.getsize(onnx_out) / 1024.0, 2)
+
+    lgb_metrics = {
+        "model": "LightGBMClassifier (ONNX)",
+        "roc_auc": round(float(roc_auc_score(y_test, y_prob)), 4),
+        "accuracy": round(float(accuracy_score(y_test, y_pred)), 4),
+        "precision": round(float(precision_score(y_test, y_pred, zero_division=0)), 4),
+        "recall": round(float(recall_score(y_test, y_pred, zero_division=0)), 4),
+        "f1": round(float(f1_score(y_test, y_pred, zero_division=0)), 4),
+        "confusion_matrix": confusion_matrix(y_test, y_pred).tolist(),
+        "model_size_kb": lgb_size_kb,
+    }
+
+    # Model B: TensorFlow / Keras MLP Benchmark on identical 80/20 split
+    mlp_metrics: dict[str, Any]
+    try:
+        import tempfile
+        import tensorflow as tf  # type: ignore
+
+        tf.keras.utils.set_random_seed(42)
+        mlp = tf.keras.Sequential(
+            [
+                tf.keras.layers.Input(shape=(len(FEATURE_NAMES),)),
+                tf.keras.layers.Dense(32, activation="relu"),
+                tf.keras.layers.Dropout(0.2),
+                tf.keras.layers.Dense(16, activation="relu"),
+                tf.keras.layers.Dense(1, activation="sigmoid"),
+            ]
+        )
+        mlp.compile(
+            optimizer=tf.keras.optimizers.Adam(learning_rate=1e-3),
+            loss="binary_crossentropy",
+            metrics=["accuracy"],
+        )
+        mlp.fit(
+            X_train.to_numpy(),
+            y_train.to_numpy(),
+            epochs=15,
+            batch_size=128,
+            validation_split=0.1,
+            verbose=0,
+        )
+        mlp_prob = mlp.predict(X_test.to_numpy(), verbose=0).ravel()
+        mlp_pred = (mlp_prob >= 0.5).astype(int)
+
+        with tempfile.NamedTemporaryFile(suffix=".keras", delete=True) as tmp:
+            mlp.save(tmp.name)
+            mlp_size_kb = round(os.path.getsize(tmp.name) / 1024.0, 2)
+
+        mlp_metrics = {
+            "model": "TensorFlow/Keras MLP (32->Drop(0.2)->16->1)",
+            "epochs": 15,
+            "roc_auc": round(float(roc_auc_score(y_test, mlp_prob)), 4),
+            "accuracy": round(float(accuracy_score(y_test, mlp_pred)), 4),
+            "precision": round(float(precision_score(y_test, mlp_pred, zero_division=0)), 4),
+            "recall": round(float(recall_score(y_test, mlp_pred, zero_division=0)), 4),
+            "f1": round(float(f1_score(y_test, mlp_pred, zero_division=0)), 4),
+            "confusion_matrix": confusion_matrix(y_test, mlp_pred).tolist(),
+            "model_size_kb": mlp_size_kb,
+        }
+    except ImportError:
+        print(
+            "[Note] TensorFlow not installed — skipping Model B Keras MLP benchmark. "
+            "Install `tensorflow>=2.16.0` to generate side-by-side comparison."
+        )
+        mlp_metrics = {
+            "model": "TensorFlow/Keras MLP (32->Drop(0.2)->16->1)",
+            "status": "skipped (tensorflow not installed)",
+        }
+
     metrics = {
         "model": "LightGBMClassifier",
         "dataset": dataset_source,
@@ -313,12 +392,22 @@ def main() -> None:
         "train_rows": int(len(X_train)),
         "test_rows": int(len(X_test)),
         "positive_rate_test": round(float(y_test.mean()), 4),
-        "roc_auc": round(float(roc_auc_score(y_test, y_prob)), 4),
-        "accuracy": round(float(accuracy_score(y_test, y_pred)), 4),
-        "precision": round(float(precision_score(y_test, y_pred, zero_division=0)), 4),
-        "recall": round(float(recall_score(y_test, y_pred, zero_division=0)), 4),
-        "f1": round(float(f1_score(y_test, y_pred, zero_division=0)), 4),
-        "confusion_matrix": confusion_matrix(y_test, y_pred).tolist(),
+        "roc_auc": lgb_metrics["roc_auc"],
+        "accuracy": lgb_metrics["accuracy"],
+        "precision": lgb_metrics["precision"],
+        "recall": lgb_metrics["recall"],
+        "f1": lgb_metrics["f1"],
+        "confusion_matrix": lgb_metrics["confusion_matrix"],
+        "model_size_kb": lgb_size_kb,
+        "benchmark_comparison": {
+            "lightgbm_onnx": lgb_metrics,
+            "tensorflow_mlp": mlp_metrics,
+            "selected_model": "lightgbm_onnx",
+            "selection_rationale": (
+                "LightGBM ONNX achieves strong tabular ROC-AUC on bounded nutrition ratios "
+                "with a tiny binary footprint and zero-server-cost WebAssembly inference via onnxruntime-web."
+            ),
+        },
         "trained_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -334,16 +423,6 @@ def main() -> None:
     }
     with open(public_models_dir / "metrics.json", "w", encoding="utf-8") as f:
         json.dump(public_metrics, f, indent=2)
-
-    onnx_model = onnxmltools.convert_lightgbm(
-        model,
-        initial_types=[("float_input", FloatTensorType([None, len(FEATURE_NAMES)]))],
-        target_opset=12,
-    )
-    # Remove ZipMap if present so browser inference gets raw float probabilities directly
-    onnx_out = public_models_dir / "deficit_risk.onnx"
-    with open(onnx_out, "wb") as f:
-        f.write(onnx_model.SerializeToString())
 
     print(f"Saved ONNX model -> {onnx_out} ({os.path.getsize(onnx_out)} bytes)")
     print(json.dumps(metrics, indent=2))
