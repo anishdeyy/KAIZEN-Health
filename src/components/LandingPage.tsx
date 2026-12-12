@@ -119,10 +119,10 @@ const FEATURE_CARDS = [
     darkImage: "/images/feature-macros.jpg",
     lightImage: "/images/feature-macros-light.png",
     alt: "Dal tadka with rice and roti",
-    tag: "Indian Macro DB",
+    tag: "Indian Food Catalog",
     title: "1,500+ Indian Foods",
     description:
-      "INDB & IFCT 2017 lab-measured macros in 1 katori, 1 roti, 1 piece, and gram units—cached offline.",
+      "Lab-measured Indian home macros in 1 katori, 1 roti, 1 piece, and gram units—ready offline.",
     icon: Database,
   },
   {
@@ -133,7 +133,7 @@ const FEATURE_CARDS = [
     tag: "Steps & Burn",
     title: "Adaptive Step Burn",
     description:
-      "Live TDEE updates from your daily steps, 1-tap Time-to-Steps picker, and private AI coach.",
+      "Live calorie updates from your daily steps, 1-tap Time-to-Steps picker, and private AI coach.",
     icon: Footprints,
   },
 ] as const;
@@ -141,19 +141,19 @@ const FEATURE_CARDS = [
 const STATS = [
   {
     value: "1,500+",
-    label: "Indian Dishes (INDB + IFCT)",
+    label: "Indian Home Dishes",
   },
   {
     value: "5-Layer",
-    label: "Anti-Hallucination Guard",
+    label: "Nutrition Accuracy Check",
   },
   {
     value: "100%",
-    label: "Private Per-User RLS",
+    label: "Private Per-User Lock",
   },
   {
     value: "Offline",
-    label: "First PWA Sync",
+    label: "Works Without Internet",
   },
 ] as const;
 
@@ -382,12 +382,12 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
                   <div className="dm-card p-5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--text-muted)]">
-                        Verified Nutrition DB
+                        Verified Nutrition
                       </span>
                       <Database className="h-4 w-4 text-[var(--accent)]" />
                     </div>
                     <p className="mt-3 text-xl font-semibold">
-                      1,556+ Verified INDB &amp; IFCT Indian Dishes
+                      1,556+ Verified Indian Home Dishes
                     </p>
                     <p className="mt-1.5 text-xs text-[var(--text-muted)]">
                       Cooked dal, roti, sabzi, paneer, and regional home meals

@@ -15,39 +15,50 @@ export function InstantTabFallback({ tab }: { tab: AppTabKey }) {
   const { tabCache } = useUserSession();
 
   if (tab === "dashboard" && tabCache.dashboard) {
-    return (
-      <TodayDashboard
-        {...(tabCache.dashboard as ComponentProps<typeof TodayDashboard>)}
-      />
-    );
+    const d = tabCache.dashboard as Partial<ComponentProps<typeof TodayDashboard>>;
+    if (d.userId && d.profile && Array.isArray(d.initialMeals)) {
+      return (
+        <TodayDashboard
+          {...(d as ComponentProps<typeof TodayDashboard>)}
+        />
+      );
+    }
   }
   if (tab === "diary" && tabCache.diary) {
-    return (
-      <DiaryView {...(tabCache.diary as ComponentProps<typeof DiaryView>)} />
-    );
+    const d = tabCache.diary as Partial<ComponentProps<typeof DiaryView>>;
+    if (d.userId && Array.isArray(d.initialTodayMeals)) {
+      return <DiaryView {...(d as ComponentProps<typeof DiaryView>)} />;
+    }
   }
   if (tab === "workouts" && tabCache.workouts) {
-    return (
-      <WorkoutsView
-        {...(tabCache.workouts as ComponentProps<typeof WorkoutsView>)}
-      />
-    );
+    const d = tabCache.workouts as Partial<ComponentProps<typeof WorkoutsView>>;
+    if (d.userId && Array.isArray(d.initialTodayWorkouts)) {
+      return (
+        <WorkoutsView
+          {...(d as ComponentProps<typeof WorkoutsView>)}
+        />
+      );
+    }
   }
   if (tab === "coach" && tabCache.coach) {
-    return (
-      <CoachChat {...(tabCache.coach as ComponentProps<typeof CoachChat>)} />
-    );
+    const d = tabCache.coach as Partial<ComponentProps<typeof CoachChat>>;
+    if (d.userId && Array.isArray(d.initialMessages)) {
+      return <CoachChat {...(d as ComponentProps<typeof CoachChat>)} />;
+    }
   }
   if (tab === "progress" && tabCache.progress) {
-    return (
-      <ProgressView
-        {...(tabCache.progress as ComponentProps<typeof ProgressView>)}
-      />
-    );
+    const d = tabCache.progress as Partial<ComponentProps<typeof ProgressView>>;
+    if (d.userId && d.profile && Array.isArray(d.dailyData)) {
+      return (
+        <ProgressView
+          {...(d as ComponentProps<typeof ProgressView>)}
+        />
+      );
+    }
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-page)] pb-32 text-[var(--text-primary)]">
+    <div className="min-h-screen bg-[var(--bg-page)] pb-28 text-[var(--text-primary)]">
       <div className="mx-auto max-w-6xl space-y-5 px-3 pt-4 sm:px-6 sm:pt-6">
         <div className="dm-card h-36 animate-pulse p-6" />
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">

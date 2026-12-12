@@ -7,13 +7,12 @@ import {
   Activity,
   ArrowLeft,
   Calendar,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Clock,
   Dumbbell,
   Flame,
+  Info,
   MessageSquare,
   Pause,
   Play,
@@ -25,7 +24,6 @@ import {
   Trophy,
   Utensils,
   X,
-  ZoomIn,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Goal, TrainingEnv } from "@/lib/nutrition";
@@ -134,7 +132,7 @@ function ExerciseThumbnail({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       aria-label={`Preview ${exercise.name} Start and End form`}
-      className="group relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] sm:h-24 sm:w-24"
+      className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)]"
     >
       {src && !imgError ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -146,18 +144,50 @@ function ExerciseThumbnail({
           className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
         />
       ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-[var(--text-muted)]">
-          <Dumbbell className="h-5 w-5 text-[var(--accent)]" />
-          <span className="text-[9px] font-medium">Preview</span>
+        <div className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+          <Dumbbell className="h-4 w-4 text-[var(--accent)]" />
         </div>
       )}
-      <span className="absolute right-1 bottom-1 inline-flex items-center gap-0.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold text-white">
-        <ZoomIn className="h-2.5 w-2.5" />
-        {hovered && imgs[1] ? "End" : "Start"}
-      </span>
+      <span className="sr-only">Preview form</span>
     </button>
   );
 }
+
+function playTimerChime() {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const freqs = [880, 1046.5];
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f, now + idx * 0.14);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.3);
+    });
+  } catch {
+    // ignore audio block errors
+  }
+}
+
+const TIMER_PRESETS = [
+  { sec: 45, label: "45s" },
+  { sec: 60, label: "60s" },
+  { sec: 90, label: "90s" },
+  { sec: 120, label: "2m" },
+] as const;
 
 function RestTimerCard() {
   const [presetSec, setPresetSec] = useState<number>(90);
@@ -170,6 +200,10 @@ function RestTimerCard() {
       setRemainingSec((prev) => {
         if (prev <= 1) {
           setRunning(false);
+          playTimerChime();
+          if (typeof navigator !== "undefined" && navigator.vibrate) {
+            navigator.vibrate(200);
+          }
           return 0;
         }
         return prev - 1;
@@ -184,58 +218,114 @@ function RestTimerCard() {
     setRemainingSec(sec);
   }
 
+  function nudgeSeconds(delta: number) {
+    setRemainingSec((prev) => {
+      const next = Math.max(5, Math.min(600, prev + delta));
+      if (!running && next > presetSec) {
+        setPresetSec(next);
+      }
+      return next;
+    });
+  }
+
   const mins = String(Math.floor(remainingSec / 60)).padStart(2, "0");
   const secs = String(remainingSec % 60).padStart(2, "0");
-  const pct =
-    presetSec > 0 ? Math.round((remainingSec / presetSec) * 100) : 0;
+  const progress =
+    presetSec > 0 ? Math.max(0, Math.min(1, remainingSec / presetSec)) : 0;
+  const ringR = 58;
+  const ringCircumference = 2 * Math.PI * ringR;
+  const dashOffset = ringCircumference * (1 - progress);
 
   return (
     <section className="dm-card p-5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Clock className="h-4 w-4 text-[var(--accent)]" />
-          <h2 className="text-sm font-semibold">Built-in Rest Timer</h2>
+          <h2 className="text-sm font-semibold">Rest Timer</h2>
         </div>
-        <div className="flex gap-1">
-          {[60, 90, 120].map((sec) => (
+        <div className="flex items-center gap-1">
+          {TIMER_PRESETS.map((p) => (
             <button
-              key={sec}
+              key={p.sec}
               type="button"
-              onClick={() => selectPreset(sec)}
+              onClick={() => selectPreset(p.sec)}
               className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                presetSec === sec
+                presetSec === p.sec
                   ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                  : "border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)]"
+                  : "border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
-              {sec}s
+              {p.label}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <div>
-          <p className="font-mono text-2xl font-bold tracking-tight">
-            {mins}:{secs}
-          </p>
-          <p className="text-[11px] text-[var(--text-muted)]">
-            {remainingSec === 0
-              ? "Rest complete — hit next set!"
-              : running
-                ? "Recovering between sets..."
-                : "Ready between working sets"}
-          </p>
+      {/* Centered Circular SVG Progress Ring */}
+      <div className="mt-4 flex flex-col items-center">
+        <div className="relative flex h-36 w-36 items-center justify-center">
+          <svg
+            viewBox="0 0 140 140"
+            className="h-full w-full -rotate-90"
+            aria-hidden="true"
+          >
+            <circle
+              cx="70"
+              cy="70"
+              r={ringR}
+              fill="none"
+              stroke="var(--border-card)"
+              strokeWidth="8"
+            />
+            <circle
+              cx="70"
+              cy="70"
+              r={ringR}
+              fill="none"
+              stroke={remainingSec === 0 ? "var(--coral)" : "var(--accent)"}
+              strokeWidth="8"
+              strokeLinecap="round"
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={dashOffset}
+              className="transition-[stroke-dashoffset] duration-300 ease-linear"
+            />
+          </svg>
+
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+            <span className="font-[family-name:var(--font-athletic)] text-3xl font-extrabold tracking-tight tabular-nums">
+              {mins}:{secs}
+            </span>
+            <span
+              className={`mt-0.5 text-[10px] font-bold uppercase tracking-[0.2em] ${
+                remainingSec === 0
+                  ? "text-[var(--coral)]"
+                  : running
+                    ? "text-[var(--accent)]"
+                    : "text-[var(--text-muted)]"
+              }`}
+            >
+              {remainingSec === 0 ? "DONE" : running ? "RESTING" : "READY"}
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        {/* Controls: -15s | Play/Pause | Reset | +15s */}
+        <div className="mt-3 flex items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => nudgeSeconds(-15)}
+            className="rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1.5 text-[11px] font-semibold tabular-nums text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+          >
+            -15s
+          </button>
+
           <button
             type="button"
             onClick={() => {
               if (remainingSec === 0) setRemainingSec(presetSec);
               setRunning((r) => !r);
             }}
-            className="dm-btn-primary inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs"
+            className="dm-btn-primary inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs"
           >
             {running ? (
               <>
@@ -249,26 +339,24 @@ function RestTimerCard() {
               </>
             )}
           </button>
+
           <button
             type="button"
             onClick={() => selectPreset(presetSec)}
             aria-label="Reset rest timer"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
-        </div>
-      </div>
 
-      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-page)]">
-        <div
-          className="h-full rounded-full transition-all duration-300"
-          style={{
-            width: `${pct}%`,
-            backgroundColor:
-              remainingSec === 0 ? "var(--coral)" : "var(--accent)",
-          }}
-        />
+          <button
+            type="button"
+            onClick={() => nudgeSeconds(15)}
+            className="rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1.5 text-[11px] font-semibold tabular-nums text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+          >
+            +15s
+          </button>
+        </div>
       </div>
     </section>
   );
@@ -288,10 +376,10 @@ export function WorkoutsView({
   trainingEnv,
   goal,
   age,
-  initialTodayWorkouts,
-  recent48hMuscles,
+  initialTodayWorkouts = [],
+  recent48hMuscles = [],
   recent48hLogs = [],
-  historyPriorLogs,
+  historyPriorLogs = [],
   nutritionSync,
 }: WorkoutsViewProps) {
   const router = useRouter();
@@ -299,14 +387,20 @@ export function WorkoutsView({
 
   const [exercises, setExercises] = useState<ExerciseItem[]>([]);
   const [loadingExercises, setLoadingExercises] = useState(true);
-  const [todayLogs, setTodayLogs] =
-    useState<OfflineWorkoutLog[]>(initialTodayWorkouts);
+  const [todayLogs, setTodayLogs] = useState<OfflineWorkoutLog[]>(() =>
+    Array.isArray(initialTodayWorkouts) ? initialTodayWorkouts : []
+  );
+  const safeTodayLogs = useMemo(
+    () => (Array.isArray(todayLogs) ? todayLogs : []),
+    [todayLogs]
+  );
 
   const [search, setSearch] = useState("");
   const [muscleFilter, setMuscleFilter] = useState<string>("all");
   const [equipmentFilter, setEquipmentFilter] = useState<string>(() =>
     trainingEnv === "home" ? "body weight" : "all"
   );
+  const [exerciseVisibleLimit, setExerciseVisibleLimit] = useState(6);
 
   // Selected exercise for logging & Start/End preview modal
   const [activeExercise, setActiveExercise] = useState<ExerciseItem | null>(
@@ -331,10 +425,32 @@ export function WorkoutsView({
 
   useEffect(() => {
     setTabCache("workouts", {
+      userId,
       selectedDate,
-      workoutCount: todayLogs.length,
+      maxDate,
+      trainingEnv,
+      goal,
+      age,
+      initialTodayWorkouts: safeTodayLogs,
+      recent48hMuscles,
+      recent48hLogs,
+      historyPriorLogs,
+      nutritionSync,
     });
-  }, [setTabCache, selectedDate, todayLogs.length]);
+  }, [
+    setTabCache,
+    userId,
+    selectedDate,
+    maxDate,
+    trainingEnv,
+    goal,
+    age,
+    safeTodayLogs,
+    recent48hMuscles,
+    recent48hLogs,
+    historyPriorLogs,
+    nutritionSync,
+  ]);
 
   const recommendedSplit = useMemo(
     () =>
@@ -426,22 +542,33 @@ export function WorkoutsView({
         }
         return true;
       })
-      .slice(0, 45);
+      .slice(0, 25);
   }, [exercises, search, muscleFilter, equipmentFilter]);
 
+  const isFilteringExercises =
+    search.trim().length > 0 || muscleFilter !== "all";
+  const displayedExercises = isFilteringExercises
+    ? filteredExercises
+    : filteredExercises.slice(0, exerciseVisibleLimit);
+  const hasMoreExercises =
+    !isFilteringExercises && filteredExercises.length > exerciseVisibleLimit;
+
   const sessionStats = useMemo(() => {
-    const totalSets = todayLogs.reduce((s, l) => s + Number(l.sets || 0), 0);
-    const totalVolume = computeSessionVolumeKg(todayLogs);
-    const bodyweightReps = computeBodyweightReps(todayLogs);
-    const totalBurn = todayLogs.reduce(
+    const totalSets = safeTodayLogs.reduce(
+      (s, l) => s + Number(l.sets || 0),
+      0
+    );
+    const totalVolume = computeSessionVolumeKg(safeTodayLogs);
+    const bodyweightReps = computeBodyweightReps(safeTodayLogs);
+    const totalBurn = safeTodayLogs.reduce(
       (s, l) => s + Number(l.estimated_kcal || 0),
       0
     );
     const muscles = Array.from(
-      new Set(todayLogs.map((l) => l.muscle_group))
+      new Set(safeTodayLogs.map((l) => l.muscle_group))
     );
     return { totalSets, totalVolume, bodyweightReps, totalBurn, muscles };
-  }, [todayLogs]);
+  }, [safeTodayLogs]);
 
   async function handleLogExercise(e: React.FormEvent) {
     e.preventDefault();
@@ -513,7 +640,8 @@ export function WorkoutsView({
   }, [userId, recent48hLogs]);
 
   const recoveryStatusMap = useMemo(() => {
-    const combined = [...recentLogs, ...todayLogs];
+    const safeRecent = Array.isArray(recentLogs) ? recentLogs : [];
+    const combined = [...safeRecent, ...safeTodayLogs];
     const latestByMuscle = new Map<string, number>();
 
     for (const log of combined) {
@@ -556,11 +684,11 @@ export function WorkoutsView({
       }
     }
     return result;
-  }, [recentLogs, todayLogs, nowMs]);
+  }, [recentLogs, safeTodayLogs, nowMs]);
   const isViewingToday = selectedDate === maxDate;
 
   return (
-    <div className="relative min-h-screen pb-24 text-[var(--text-primary)]">
+    <div className="relative min-h-screen pb-28 text-[var(--text-primary)]">
       <AmbientBackdrop
         darkImage="/images/bg-workouts-dark.jpg"
         lightImage="/images/bg-workouts-light.jpg"
@@ -706,7 +834,7 @@ export function WorkoutsView({
         </section>
 
         {/* 12-Col Bento: Left Exercise Browser | Right Active Logger & Logged Sets */}
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Left: Offline Exercise Browser */}
           <section className="dm-card flex flex-col p-5 sm:p-6 lg:col-span-7">
             <div className="flex items-center justify-between gap-2">
@@ -721,7 +849,10 @@ export function WorkoutsView({
               <input
                 type="search"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setExerciseVisibleLimit(6);
+                }}
                 placeholder="Search push-up, bench press, squat, lat pulldown..."
                 className="w-full rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] py-3 pl-10 pr-4 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
               />
@@ -733,7 +864,10 @@ export function WorkoutsView({
                 <button
                   key={chip.id}
                   type="button"
-                  onClick={() => setMuscleFilter(chip.id)}
+                  onClick={() => {
+                    setMuscleFilter(chip.id);
+                    setExerciseVisibleLimit(6);
+                  }}
                   className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
                     muscleFilter === chip.id
                       ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--accent)]"
@@ -751,7 +885,10 @@ export function WorkoutsView({
                 <button
                   key={chip.id}
                   type="button"
-                  onClick={() => setEquipmentFilter(chip.id)}
+                  onClick={() => {
+                    setEquipmentFilter(chip.id);
+                    setExerciseVisibleLimit(6);
+                  }}
                   className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                     equipmentFilter === chip.id
                       ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
@@ -764,7 +901,7 @@ export function WorkoutsView({
             </div>
 
             {/* Exercise List */}
-            <div className="no-scrollbar mt-4 max-h-[420px] space-y-2.5 overflow-y-auto overscroll-contain pr-1">
+            <div className="no-scrollbar mt-4 max-h-[420px] divide-y divide-[var(--border-card)] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)]/60">
               {loadingExercises ? (
                 <p className="py-10 text-center text-xs text-[var(--text-muted)]">
                   Loading offline exercise catalog...
@@ -775,59 +912,62 @@ export function WorkoutsView({
                   switching equipment to All Gear.
                 </p>
               ) : (
-                filteredExercises.map((ex) => {
-                  const isExpanded = expandedInstructionsId === ex.id;
-                  const overloadHint = getProgressiveOverloadLabel(
-                    ex.id,
-                    Number(sets) || 3,
-                    Number(reps) || 12,
-                    Number(weightKgInput) || 0,
-                    historyPriorLogs
-                  );
-                  const stepsList = ex.instructions_en;
+                <>
+                  {displayedExercises.map((ex) => {
+                    const isExpanded = expandedInstructionsId === ex.id;
+                    const overloadHint = getProgressiveOverloadLabel(
+                      ex.id,
+                      Number(sets) || 3,
+                      Number(reps) || 12,
+                      Number(weightKgInput) || 0,
+                      historyPriorLogs
+                    );
+                    const stepsList = ex.instructions_en;
 
-                  return (
-                    <div
-                      key={ex.id}
-                      className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-3.5"
-                    >
-                      <div className="flex items-start gap-3">
-                        <ExerciseThumbnail
-                          exercise={ex}
-                          onOpenPreview={() => setPreviewExercise(ex)}
-                        />
+                    return (
+                      <div key={ex.id} className="px-3.5 py-3">
+                        <div className="flex items-center gap-3">
+                          <ExerciseThumbnail
+                            exercise={ex}
+                            onOpenPreview={() => setPreviewExercise(ex)}
+                          />
 
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                                  {ex.muscle_group}
-                                </span>
-                                <span className="rounded-full border border-[var(--border-card)] px-2 py-0.5 text-[10px] capitalize text-[var(--text-muted)]">
-                                  {ex.equipment}
-                                </span>
-                                {overloadHint && (
-                                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
-                                    <Trophy className="h-2.5 w-2.5" />
-                                    {overloadHint}
-                                  </span>
-                                )}
-                              </div>
-
-                              <h3 className="mt-1.5 text-sm font-semibold capitalize">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h3 className="truncate text-sm font-bold capitalize">
                                 {ex.name}
                               </h3>
-                              <p className="text-[11px] capitalize text-[var(--text-muted)]">
-                                Target: {ex.target}
-                                {ex.secondary_muscles.length > 0
-                                  ? ` · Secondary: ${ex.secondary_muscles
-                                      .slice(0, 2)
-                                      .join(", ")}`
-                                  : ""}
-                              </p>
+                              {overloadHint && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                                  <Trophy className="h-2.5 w-2.5" />
+                                  {overloadHint}
+                                </span>
+                              )}
                             </div>
+                            <p className="mt-0.5 truncate text-[11px] capitalize text-[var(--text-muted)]">
+                              {ex.muscle_group} · {ex.equipment}
+                              {ex.level ? ` · ${ex.level}` : ""}
+                            </p>
+                          </div>
 
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedInstructionsId(
+                                  isExpanded ? null : ex.id
+                                )
+                              }
+                              aria-label={`Form instructions for ${ex.name}`}
+                              aria-expanded={isExpanded}
+                              className={`flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+                                isExpanded
+                                  ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                                  : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+                              }`}
+                            >
+                              <Info className="h-3.5 w-3.5" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
@@ -837,53 +977,43 @@ export function WorkoutsView({
                                   ex.equipment === "body weight" ? "0" : "20"
                                 );
                               }}
-                              className="dm-btn-primary inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs"
+                              className="dm-btn-primary inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-1.5 text-xs"
                             >
                               <Plus className="h-3.5 w-3.5" />
                               <span>Add</span>
                             </button>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="mt-2 flex items-center justify-between border-t border-[var(--border-card)] pt-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedInstructionsId(isExpanded ? null : ex.id)
-                          }
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                        >
-                          <span>Form Instructions</span>
-                          {isExpanded ? (
-                            <ChevronUp className="h-3.5 w-3.5" />
-                          ) : (
-                            <ChevronDown className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-
-                        {ex.level && (
-                          <span className="text-[10px] capitalize text-[var(--text-muted)]">
-                            Level: {ex.level}
-                          </span>
+                        {isExpanded && (
+                          <ol className="mt-2.5 space-y-1 border-t border-[var(--border-card)]/60 pt-2 text-xs leading-relaxed text-[var(--text-muted)]">
+                            {stepsList.map((stepText, idx) => (
+                              <li key={idx}>
+                                <strong className="text-[var(--text-primary)]">
+                                  {idx + 1}.
+                                </strong>{" "}
+                                {stepText}
+                              </li>
+                            ))}
+                          </ol>
                         )}
                       </div>
-
-                      {isExpanded && (
-                        <ol className="mt-2 space-y-1 text-xs leading-relaxed text-[var(--text-muted)]">
-                          {stepsList.map((stepText, idx) => (
-                            <li key={idx}>
-                              <strong className="text-[var(--text-primary)]">
-                                {idx + 1}.
-                              </strong>{" "}
-                              {stepText}
-                            </li>
-                          ))}
-                        </ol>
-                      )}
+                    );
+                  })}
+                  {hasMoreExercises && (
+                    <div className="p-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExerciseVisibleLimit((prev) => prev + 10)
+                        }
+                        className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] py-2 text-xs font-semibold text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
+                      >
+                        Show more exercises
+                      </button>
                     </div>
-                  );
-                })
+                  )}
+                </>
               )}
 
               {!loadingExercises && filteredExercises.length < 3 && (
@@ -1083,21 +1213,21 @@ export function WorkoutsView({
             <section className="dm-card p-5 sm:p-6">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold">
-                  Today&apos;s Exercises ({todayLogs.length})
+                  Today&apos;s Exercises ({safeTodayLogs.length})
                 </h2>
                 <span className="text-xs font-semibold text-[var(--accent)]">
                   +{sessionStats.totalBurn} kcal
                 </span>
               </div>
 
-              {todayLogs.length === 0 ? (
+              {safeTodayLogs.length === 0 ? (
                 <p className="mt-3 text-xs text-[var(--text-muted)]">
                   No exercises added on {selectedDate} yet. Tap{" "}
                   <strong>+ Add</strong> on any exercise on the left to start.
                 </p>
               ) : (
                 <ul className="mt-4 divide-y divide-[var(--border-card)] border-t border-[var(--border-card)]">
-                  {todayLogs.map((item) => {
+                  {safeTodayLogs.map((item) => {
                     const overloadBadge = getProgressiveOverloadLabel(
                       item.exercise_id,
                       item.sets,

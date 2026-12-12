@@ -30,7 +30,7 @@ export function useThemeMode(): ThemeMode {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ iconOnly = false }: { iconOnly?: boolean }) {
   const theme = useThemeMode();
 
   function toggleTheme() {
@@ -51,17 +51,21 @@ export function ThemeToggle() {
       aria-label={
         theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"
       }
-      className="inline-flex items-center gap-2 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+      className={
+        iconOnly
+          ? "inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+          : "inline-flex items-center gap-2 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+      }
     >
       {theme === "dark" ? (
         <>
-          <Sun className="h-3.5 w-3.5 text-[var(--accent)]" />
-          <span>Light Mode</span>
+          <Sun className="h-4 w-4 text-[var(--accent)]" />
+          {!iconOnly && <span>Light Mode</span>}
         </>
       ) : (
         <>
-          <Moon className="h-3.5 w-3.5 text-[var(--text-primary)]" />
-          <span>Dark Mode</span>
+          <Moon className="h-4 w-4 text-[var(--text-primary)]" />
+          {!iconOnly && <span>Dark Mode</span>}
         </>
       )}
     </button>

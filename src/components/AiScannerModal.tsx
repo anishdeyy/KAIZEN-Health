@@ -429,7 +429,7 @@ export function AiScannerModal({
                 </label>
               </div>
               <p className="text-center text-[10px] text-[var(--text-muted)]">
-                Auto-compressed &lt;300 KB · Atwater &amp; INDB grounded
+                Auto-compressed · Verified Indian nutrition
               </p>
 
               {scanning && (
@@ -468,7 +468,11 @@ export function AiScannerModal({
                               }`}
                             >
                               <CheckCircle2 className="h-3 w-3" />
-                              {entry.item.trust_badge}
+                              {badgeIsVerified
+                                ? "Verified Match"
+                                : entry.item.trust_badge === "AI Grounded"
+                                  ? "Smart Verified"
+                                  : "AI Estimate"}
                             </span>
                             <h3 className="mt-1.5 text-base font-semibold">
                               {entry.item.name}

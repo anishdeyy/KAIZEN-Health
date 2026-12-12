@@ -2,20 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowUp,
   CheckCircle2,
   Droplets,
   Loader2,
   Plus,
-  Send,
   SquarePen,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { ThemeToggle, useThemeMode } from "@/components/ThemeToggle";
 import { BottomNav } from "@/components/BottomNav";
 import { HealthyTipLoader } from "@/components/HealthyTipLoader";
 import { VoiceMealControl } from "@/components/VoiceMealControl";
-import { KaizenLogo } from "@/components/KaizenLogo";
 import { useUserSession } from "@/components/UserSessionProvider";
 import type { DietType } from "@/lib/nutrition";
 import { getDb, type OfflineMealLog } from "@/lib/db";
@@ -66,13 +65,20 @@ interface CoachChatProps {
   userId: string;
   firstName: string;
   todayDate: string;
+  currentHour?: number;
   dietType: DietType;
   todayStatus: {
     consumedKcal: number;
     effectiveBudget: number;
     remainingKcal: number;
     remainingProteinG: number;
+    proteinTargetG?: number;
+    consumedProteinG?: number;
     steps: number;
+    waterMl?: number;
+    waterTargetMl?: number;
+    workoutsToday?: number;
+    recommendedSplit?: string;
   };
   initialMessages: CoachChatMessage[];
   initialPrompt?: string;
@@ -194,26 +200,59 @@ function MarkdownMessage({ content }: { content: string }) {
   );
 }
 
-const DIET_LABELS: Record<DietType, string> = {
+const DIET_CHIP_PREFIX: Record<DietType, string> = {
   veg: "Vegetarian",
   egg: "Eggetarian",
-  non_veg: "Non-Vegetarian",
+  non_veg: "High-protein",
 };
+
+function getTimeGreeting(firstName: string, hour: number): string {
+  const safeName = firstName || "there";
+  if (hour >= 23 || hour < 5) return `Up late, ${safeName}?`;
+  if (hour >= 5 && hour < 12) return `Good morning, ${safeName}`;
+  if (hour >= 12 && hour < 17) return `Midday fuel, ${safeName}?`;
+  return `Evening check-in, ${safeName}`;
+}
 
 export function CoachChat({
   userId,
-  firstName,
+  firstName = "there",
   todayDate,
-  dietType,
+  currentHour = 12,
+  dietType = "veg",
   todayStatus,
-  initialMessages,
+  initialMessages = [],
   initialPrompt = "",
 }: CoachChatProps) {
   const supabase = useMemo(() => createClient(), []);
   const { setTabCache } = useUserSession();
+  const theme = useThemeMode();
+  const isLight = theme === "light";
 
-  const [messages, setMessages] = useState<CoachChatMessage[]>(initialMessages);
-  const [liveStatus, setLiveStatus] = useState(todayStatus);
+  const [messages, setMessages] = useState<CoachChatMessage[]>(() =>
+    Array.isArray(initialMessages) ? initialMessages : []
+  );
+  const safeMessages = useMemo(
+    () => (Array.isArray(messages) ? messages : []),
+    [messages]
+  );
+  const [liveStatus, setLiveStatus] = useState(
+    () =>
+      todayStatus ?? {
+        consumedKcal: 0,
+        effectiveBudget: 2000,
+        remainingKcal: 2000,
+        remainingProteinG: 120,
+        proteinTargetG: 120,
+        consumedProteinG: 0,
+        steps: 0,
+        waterMl: 0,
+        waterTargetMl: 4000,
+        workoutsToday: 0,
+        recommendedSplit: "Push & Core",
+      }
+  );
+  const [statsOpen, setStatsOpen] = useState(false);
   const [input, setInput] = useState(initialPrompt);
   const [attachedImage, setAttachedImage] = useState<{
     base64: string;
@@ -234,31 +273,68 @@ export function CoachChat({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const isOverBudget = liveStatus.remainingKcal < 0;
+  const waterMl = liveStatus.waterMl ?? 0;
+  const waterTargetMl = Math.max(4000, liveStatus.waterTargetMl ?? 4000);
+  const workoutsToday = liveStatus.workoutsToday ?? 0;
+  const recommendedSplit = liveStatus.recommendedSplit || "Strength";
 
-  const starterChips = [
-    "What should I eat next to hit my protein?",
-    isOverBudget
-      ? "I went over calories today—how do I recover?"
-      : "How am I pacing against my goal today?",
-    "High-protein Indian snack under 250 kcal",
-  ];
+  const dynamicChips = useMemo(() => {
+    const chips: string[] = [];
+    if (liveStatus.remainingProteinG > 30) {
+      chips.push(`Hit ${liveStatus.remainingProteinG}g protein left`);
+    } else {
+      chips.push("Balanced meal ideas");
+    }
+
+    if (currentHour >= 5 && currentHour < 12) {
+      chips.push(`${DIET_CHIP_PREFIX[dietType]} breakfast`);
+    } else if (currentHour >= 12 && currentHour < 17) {
+      chips.push("Quick lunch ideas");
+    } else {
+      chips.push("Light dinner");
+    }
+
+    if (waterMl < 3000) {
+      const leftL = Math.max(0.5, (waterTargetMl - waterMl) / 1000).toFixed(1);
+      chips.push(`Catch up on ${leftL}L water`);
+    }
+
+    if (workoutsToday === 0) {
+      chips.push(`Today's ${recommendedSplit} workout`);
+    } else {
+      chips.push("Post-workout recovery");
+    }
+
+    chips.push("Log what I just ate");
+    return chips;
+  }, [
+    liveStatus.remainingProteinG,
+    currentHour,
+    dietType,
+    waterMl,
+    waterTargetMl,
+    workoutsToday,
+    recommendedSplit,
+  ]);
 
   useEffect(() => {
     setTabCache("coach", {
       userId,
       firstName,
       todayDate,
+      currentHour,
       dietType,
       todayStatus: liveStatus,
-      initialMessages: messages.slice(-20),
+      initialMessages: safeMessages.slice(-20),
     });
   }, [
     userId,
     firstName,
     todayDate,
+    currentHour,
     dietType,
     liveStatus,
-    messages,
+    safeMessages,
     setTabCache,
   ]);
 
@@ -351,6 +427,10 @@ export function CoachChat({
           synced: 1,
         });
       }
+      setLiveStatus((prev) => ({
+        ...prev,
+        waterMl: meta.newTodayWaterMl,
+      }));
     }
   }
 
@@ -522,51 +602,111 @@ export function CoachChat({
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
+    <div
+      className={`flex h-[100dvh] flex-col overflow-hidden ${
+        isLight ? "bg-[#F4EDE0] text-[#14213D]" : "bg-[#0B0B0C] text-white"
+      }`}
+    >
       {/* Minimal Sticky Top Bar (h-14) */}
-      <header className="sticky top-0 z-30 h-14 border-b border-[var(--border-card)] bg-[var(--bg-page)]/92 backdrop-blur-md">
-        <div className="mx-auto flex h-full max-w-3xl items-center justify-between gap-2 px-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2">
-            <KaizenLogo size="sm" showWordmark={false} />
-            <span className="truncate text-sm font-semibold tracking-tight sm:text-base">
-              <span className="text-[var(--accent)]">KAIZEN</span> Coach
-            </span>
-          </div>
+      <header className="relative z-30 h-14 shrink-0 px-4">
+        <div className="mx-auto flex h-full max-w-3xl items-center justify-between gap-2">
+          <button
+            type="button"
+            disabled={clearing || streaming || safeMessages.length === 0}
+            onClick={() => void handleClearChat()}
+            title="New Chat"
+            aria-label="New chat"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40"
+          >
+            <SquarePen className="h-4 w-4" />
+          </button>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <span
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setStatsOpen((prev) => !prev)}
+              aria-expanded={statsOpen}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 isOverBudget
-                  ? "border-[var(--coral)]/50 text-[var(--coral)]"
-                  : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                  ? "border-[var(--coral)]/50 bg-[var(--bg-card)] text-[var(--coral)]"
+                  : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--accent)]"
               }`}
             >
               {isOverBudget
                 ? `${Math.abs(liveStatus.remainingKcal)} kcal over`
                 : `${liveStatus.remainingKcal} kcal`}{" "}
-              · {liveStatus.remainingProteinG}g P
-            </span>
+              · {liveStatus.remainingProteinG}g P left
+            </button>
 
-            <ThemeToggle />
-
-            {messages.length > 0 && (
-              <button
-                type="button"
-                disabled={clearing || streaming}
-                onClick={() => void handleClearChat()}
-                title="New Chat"
-                aria-label="New chat"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40"
+            {statsOpen && (
+              <div
+                role="dialog"
+                aria-label="Today's breakdown"
+                className={`absolute left-1/2 top-11 z-50 w-64 -translate-x-1/2 rounded-2xl border p-3.5 text-xs shadow-2xl ${
+                  isLight
+                    ? "border-[#E5DDD0] bg-white text-[#14213D]"
+                    : "border-[#26262B] bg-[#161619] text-white"
+                }`}
               >
-                <SquarePen className="h-3.5 w-3.5" />
-              </button>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                    Today&apos;s Live Fuel
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setStatsOpen(false)}
+                    aria-label="Close breakdown"
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex justify-between">
+                    <span className="text-[var(--text-muted)]">Calories</span>
+                    <span className="font-semibold">
+                      {liveStatus.consumedKcal} / {liveStatus.effectiveBudget}{" "}
+                      kcal
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--text-muted)]">
+                      Protein left
+                    </span>
+                    <span className="font-semibold text-[var(--accent)]">
+                      {liveStatus.remainingProteinG}g
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--text-muted)]">Water</span>
+                    <span className="font-semibold">
+                      {(waterMl / 1000).toFixed(1)}L /{" "}
+                      {(waterTargetMl / 1000).toFixed(1)}L
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--text-muted)]">Steps</span>
+                    <span className="font-semibold">
+                      {liveStatus.steps.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--text-muted)]">Workouts</span>
+                    <span className="font-semibold">
+                      {workoutsToday} logged today
+                    </span>
+                  </div>
+                </div>
+              </div>
             )}
           </div>
+
+          <ThemeToggle iconOnly />
         </div>
       </header>
 
-      {/* Full-Height Scrollable Message Thread */}
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pt-4 pb-44 sm:px-6">
+      {/* Scrollable Message Thread / Centered Empty State */}
+      <main className="no-scrollbar mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-y-auto px-4 py-4">
         {errorMsg && (
           <div
             role="alert"
@@ -576,26 +716,30 @@ export function CoachChat({
           </div>
         )}
 
-        {messages.length === 0 ? (
-          <div className="my-auto flex flex-col items-center justify-center py-8 text-center">
-            <KaizenLogo size="md" showWordmark={false} />
-            <h1 className="mt-5 text-2xl font-semibold tracking-tight sm:text-3xl">
-              Hey <span className="text-[var(--accent)]">{firstName}</span>,
-              what are we fueling today?
+        {safeMessages.length === 0 ? (
+          <div className="my-auto flex flex-col items-center justify-center py-6 text-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/kaizen-mark.png"
+              alt="KAIZEN"
+              className="h-9 w-9 rounded-full object-cover"
+            />
+            <h1 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">
+              {getTimeGreeting(firstName, currentHour)}
             </h1>
-            <p className="mt-2 max-w-md text-xs text-[var(--text-muted)]">
-              {DIET_LABELS[dietType]} nutrition &amp; training coach. Snap a meal
-              photo, speak in Hindi/English, or ask for meal ideas.
-            </p>
 
             <div className="mt-6 flex w-full max-w-xl flex-wrap items-center justify-center gap-2">
-              {starterChips.map((chip) => (
+              {dynamicChips.map((chip) => (
                 <button
                   key={chip}
                   type="button"
                   disabled={streaming}
                   onClick={() => void sendPrompt(chip)}
-                  className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] disabled:opacity-50"
+                  className={`rounded-full border px-4 py-2 text-xs font-medium transition-colors disabled:opacity-50 ${
+                    isLight
+                      ? "border-[#E5DDD0] bg-white text-[#14213D] hover:border-[#FF6B5B]"
+                      : "border-[#26262B] bg-[#161619] text-white hover:border-[#C6F432]"
+                  }`}
                 >
                   {chip}
                 </button>
@@ -603,11 +747,17 @@ export function CoachChat({
             </div>
           </div>
         ) : (
-          <div className="space-y-6">
-            {messages.map((m) =>
+          <div className="space-y-5">
+            {safeMessages.map((m) =>
               m.role === "user" ? (
                 <div key={m.id} className="flex justify-end">
-                  <div className="max-w-[85%] rounded-3xl bg-[var(--bg-elevated)] px-4 py-3 text-[var(--text-primary)] sm:max-w-[75%] sm:px-5">
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-[75%] sm:px-5 ${
+                      isLight
+                        ? "bg-[#E8DFCE] text-[#14213D]"
+                        : "bg-[#1E1E22] text-white"
+                    }`}
+                  >
                     {m.imagePreview && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -703,135 +853,145 @@ export function CoachChat({
         )}
       </main>
 
-      {/* Sleek Floating Pill Composer Docked Cleanly Above BottomNav */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[76px] z-30 px-3 sm:bottom-[72px] sm:px-6">
-        <div className="pointer-events-auto mx-auto max-w-3xl">
-          {attachedImage && (
-            <div className="mb-2 inline-flex items-center gap-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-2 shadow-lg">
-              <div className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={attachedImage.previewUrl}
-                  alt="Attachment preview"
-                  className="h-12 w-12 rounded-xl object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={() => setAttachedImage(null)}
-                  aria-label="Remove attached image"
-                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--coral)] text-white"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-              <span className="pr-2 text-xs text-[var(--text-muted)]">
-                Photo attached
-              </span>
-            </div>
-          )}
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void sendPrompt(input);
-            }}
-            className="flex items-end gap-1.5 rounded-3xl border border-[var(--border-card)] bg-[var(--bg-card)]/95 p-1.5 shadow-xl backdrop-blur-md"
-          >
-            <label
-              title="Attach meal photo"
-              aria-label="Attach meal photo"
-              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)]"
-            >
-              <Plus className="h-5 w-5" />
-              <input
-                type="file"
-                accept="image/*"
-                disabled={streaming}
-                onChange={(e) => void handleFileSelect(e)}
-                className="sr-only"
+      {/* Floating Bottom Composer Docked Cleanly Above BottomNav */}
+      <div className="mx-auto mb-[76px] w-full max-w-3xl shrink-0 px-3 pt-1 sm:px-6">
+        {attachedImage && (
+          <div className="mb-2 inline-flex items-center gap-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-2 shadow-lg">
+            <div className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={attachedImage.previewUrl}
+                alt="Attachment preview"
+                className="h-12 w-12 rounded-xl object-cover"
               />
-            </label>
+              <button
+                type="button"
+                onClick={() => setAttachedImage(null)}
+                aria-label="Remove attached image"
+                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--coral)] text-white"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+            <span className="pr-2 text-xs text-[var(--text-muted)]">
+              Photo attached
+            </span>
+          </div>
+        )}
 
-            <VoiceMealControl
-              supabase={supabase}
-              userId={userId}
-              logDate={todayDate}
-              defaultSlot="lunch"
-              compactButtonClassName="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)]"
-              onUseInComposer={(spoken) => setInput(spoken)}
-              onMealsAdded={(added) => {
-                const totalKcal = added.reduce(
-                  (s, m) => s + Number(m.kcal || 0),
-                  0
-                );
-                const totalProt = added.reduce(
-                  (s, m) => s + Number(m.protein_g || 0),
-                  0
-                );
-                setLiveStatus((prev) => ({
-                  ...prev,
-                  consumedKcal: prev.consumedKcal + Math.round(totalKcal),
-                  remainingKcal: prev.remainingKcal - Math.round(totalKcal),
-                  remainingProteinG: Math.max(
-                    0,
-                    prev.remainingProteinG - Math.round(totalProt)
-                  ),
-                }));
-                setMessages((prev) => [
-                  ...prev,
-                  {
-                    id: safeUUID(),
-                    role: "assistant",
-                    content: `Added ${added.length} voice meal item(s) to today's diary.`,
-                    loggedMeals: added.map((m) => ({
-                      id: m.id,
-                      user_id: m.user_id,
-                      log_date: m.log_date,
-                      meal_slot: m.meal_slot,
-                      food_name: m.food_name,
-                      quantity_label: m.quantity_label || "1 serving",
-                      kcal: m.kcal,
-                      protein_g: m.protein_g,
-                      carbs_g: m.carbs_g,
-                      fat_g: m.fat_g,
-                      trust_badge: m.trust_badge || "ai_grounded",
-                      created_at: m.created_at || new Date().toISOString(),
-                    })),
-                  },
-                ]);
-              }}
-            />
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void sendPrompt(input);
+          }}
+          className={`flex flex-col rounded-3xl border px-3.5 pt-2.5 pb-2 shadow-xl backdrop-blur-md ${
+            isLight
+              ? "border-[#E5DDD0] bg-[#FFFFFF]"
+              : "border-[#26262B] bg-[#161619]"
+          }`}
+        >
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void sendPrompt(input);
+              }
+            }}
+            disabled={streaming}
+            placeholder="Ask KAIZEN Coach..."
+            className="no-scrollbar max-h-[120px] w-full resize-none bg-transparent px-1 py-1.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+          />
 
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void sendPrompt(input);
-                }
-              }}
-              disabled={streaming}
-              placeholder="Ask Coach or add food..."
-              className="no-scrollbar max-h-[120px] min-w-0 flex-1 resize-none bg-transparent px-2 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-            />
+          <div className="mt-1 flex items-center justify-between">
+            <div className="flex items-center gap-1">
+              <label
+                title="Attach meal photo"
+                aria-label="Attach meal photo"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)]"
+              >
+                <Plus className="h-5 w-5" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={streaming}
+                  onChange={(e) => void handleFileSelect(e)}
+                  className="sr-only"
+                />
+              </label>
+
+              <VoiceMealControl
+                supabase={supabase}
+                userId={userId}
+                logDate={todayDate}
+                defaultSlot="lunch"
+                compactButtonClassName="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)]"
+                onUseInComposer={(spoken) => setInput(spoken)}
+                onMealsAdded={(added) => {
+                  const totalKcal = added.reduce(
+                    (s, m) => s + Number(m.kcal || 0),
+                    0
+                  );
+                  const totalProt = added.reduce(
+                    (s, m) => s + Number(m.protein_g || 0),
+                    0
+                  );
+                  setLiveStatus((prev) => ({
+                    ...prev,
+                    consumedKcal: prev.consumedKcal + Math.round(totalKcal),
+                    remainingKcal: prev.remainingKcal - Math.round(totalKcal),
+                    remainingProteinG: Math.max(
+                      0,
+                      prev.remainingProteinG - Math.round(totalProt)
+                    ),
+                  }));
+                  setMessages((prev) => [
+                    ...prev,
+                    {
+                      id: safeUUID(),
+                      role: "assistant",
+                      content: `Added ${added.length} voice meal item(s) to today's diary.`,
+                      loggedMeals: added.map((m) => ({
+                        id: m.id,
+                        user_id: m.user_id,
+                        log_date: m.log_date,
+                        meal_slot: m.meal_slot,
+                        food_name: m.food_name,
+                        quantity_label: m.quantity_label || "1 serving",
+                        kcal: m.kcal,
+                        protein_g: m.protein_g,
+                        carbs_g: m.carbs_g,
+                        fat_g: m.fat_g,
+                        trust_badge: m.trust_badge || "ai_grounded",
+                        created_at: m.created_at || new Date().toISOString(),
+                      })),
+                    },
+                  ]);
+                }}
+              />
+            </div>
 
             <button
               type="submit"
               disabled={streaming || (!input.trim() && !attachedImage)}
               aria-label="Send message"
-              className="dm-btn-primary inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-opacity disabled:cursor-not-allowed disabled:opacity-35 ${
+                isLight
+                  ? "bg-[#FF6B5B] text-white"
+                  : "bg-[#C6F432] text-[#0B0B0C]"
+              }`}
             >
               {streaming ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Send className="h-4 w-4" />
+                <ArrowUp className="h-4 w-4" />
               )}
             </button>
-          </form>
-        </div>
+          </div>
+        </form>
       </div>
 
       <BottomNav />

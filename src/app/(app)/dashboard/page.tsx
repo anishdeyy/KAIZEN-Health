@@ -11,7 +11,12 @@ import {
   type StepLogRecord,
 } from "@/components/TodayDashboard";
 
-import { computeThreeTrackStreaks, type StreakDayEntry } from "@/lib/streaks";
+import {
+  computeStrictQuestStreak,
+  computeThreeTrackStreaks,
+  type StreakDayEntry,
+  type StrictQuestDayEntry,
+} from "@/lib/streaks";
 
 function getTodayDateIST(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -99,13 +104,13 @@ async function DashboardContent({
         .order("created_at", { ascending: true }),
       supabase
         .from("meal_logs")
-        .select("log_date")
+        .select("log_date, protein_g")
         .eq("user_id", user.id)
         .gte("log_date", thirtyDaysAgo)
         .lte("log_date", selectedDate),
       supabase
         .from("step_logs")
-        .select("log_date, water_ml")
+        .select("log_date, steps, water_ml")
         .eq("user_id", user.id)
         .gte("log_date", thirtyDaysAgo)
         .lte("log_date", selectedDate),
@@ -117,17 +122,32 @@ async function DashboardContent({
         .lte("log_date", selectedDate),
       supabase
         .from("profiles")
-        .select("last_freeze_week")
+        .select("last_freeze_week, paw_coins")
         .eq("user_id", user.id)
         .maybeSingle(),
     ]);
 
-  const initialLastFreezeWeek =
-    !extraProfileRes.error && extraProfileRes.data
-      ? (extraProfileRes.data.last_freeze_week as string | null) ?? null
-      : null;
+  let initialLastFreezeWeek: string | null = null;
+  let initialPawCoins = 0;
+  if (!extraProfileRes.error && extraProfileRes.data) {
+    initialLastFreezeWeek =
+      (extraProfileRes.data.last_freeze_week as string | null) ?? null;
+    initialPawCoins = Math.max(
+      0,
+      Math.round(Number(extraProfileRes.data.paw_coins ?? 0))
+    );
+  } else {
+    const freezeOnly = await supabase
+      .from("profiles")
+      .select("last_freeze_week")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    initialLastFreezeWeek =
+      (freezeOnly.data?.last_freeze_week as string | null) ?? null;
+  }
 
   const streakDayMap = new Map<string, StreakDayEntry>();
+  const strictDayMap = new Map<string, StrictQuestDayEntry>();
   for (let i = 0; i < 30; i++) {
     const d = shiftISODateServer(thirtyDaysAgo, i);
     streakDayMap.set(d, {
@@ -136,15 +156,33 @@ async function DashboardContent({
       waterMl: 0,
       strengthSets: 0,
     });
+    strictDayMap.set(d, {
+      date: d,
+      mealCount: 0,
+      proteinG: 0,
+      waterMl: 0,
+      steps: 0,
+      strengthSets: 0,
+    });
   }
   for (const m of meals30Res.data ?? []) {
     const row = streakDayMap.get(m.log_date);
     if (row) row.mealCount += 1;
+    const sRow = strictDayMap.get(m.log_date);
+    if (sRow) {
+      sRow.mealCount += 1;
+      sRow.proteinG += Number(m.protein_g || 0);
+    }
   }
   if (!steps30Res.error && steps30Res.data) {
     for (const s of steps30Res.data) {
       const row = streakDayMap.get(s.log_date);
       if (row) row.waterMl = Number(s.water_ml ?? 0);
+      const sRow = strictDayMap.get(s.log_date);
+      if (sRow) {
+        sRow.steps = Number(s.steps ?? 0);
+        sRow.waterMl = Number(s.water_ml ?? 0);
+      }
     }
   }
   if (!workouts30Res.error && workouts30Res.data) {
@@ -154,11 +192,20 @@ async function DashboardContent({
       }
       const row = streakDayMap.get(w.log_date);
       if (row) row.strengthSets += Number(w.sets || 0);
+      const sRow = strictDayMap.get(w.log_date);
+      if (sRow) sRow.strengthSets += Number(w.sets || 0);
     }
   }
   const initialStreaks = computeThreeTrackStreaks({
     daysAsc: Array.from(streakDayMap.values()),
     todayDate: selectedDate,
+    lastFreezeWeek: initialLastFreezeWeek,
+  });
+  const strictStreak = computeStrictQuestStreak({
+    daysAsc: Array.from(strictDayMap.values()),
+    todayDate: selectedDate,
+    weightKg: Number(profile.weight_kg) || 70,
+    proteinTargetG: profile.protein_target_g,
     lastFreezeWeek: initialLastFreezeWeek,
   });
 
@@ -215,6 +262,8 @@ async function DashboardContent({
       initialWorkouts={initialWorkouts}
       initialStreaks={initialStreaks}
       initialLastFreezeWeek={initialLastFreezeWeek}
+      initialPriorStrictStreak={strictStreak.priorStreak}
+      initialPawCoins={initialPawCoins}
     />
   );
 }

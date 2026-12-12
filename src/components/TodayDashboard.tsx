@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
   ArrowRight,
   Bell,
   BellOff,
@@ -71,6 +70,11 @@ import {
   syncFoodsToIndexedDb,
 } from "@/lib/sync";
 import type { ThreeTrackStreaks } from "@/lib/streaks";
+import {
+  evaluateAndAwardDailyQuests,
+  persistPawCoinsToProfile,
+} from "@/lib/pawCoins";
+import { PawCoinIcon } from "@/components/PawCoinIcon";
 import type { AiMealPick } from "@/app/api/ai-picks/route";
 import { formatAiErrorMessage } from "@/lib/aiError";
 import { AmbientBackdrop } from "@/components/AmbientBackdrop";
@@ -123,6 +127,8 @@ interface TodayDashboardProps {
   initialWorkouts: OfflineWorkoutLog[];
   initialStreaks?: ThreeTrackStreaks;
   initialLastFreezeWeek?: string | null;
+  initialPriorStrictStreak?: number;
+  initialPawCoins?: number;
 }
 
 function shiftISODate(dateStr: string, deltaDays: number): string {
@@ -301,11 +307,13 @@ export function TodayDashboard({
   todayDate,
   maxDate,
   profile,
-  initialMeals,
+  initialMeals = [],
   initialStepLog,
-  initialWorkouts,
+  initialWorkouts = [],
   initialStreaks,
   initialLastFreezeWeek = null,
+  initialPriorStrictStreak = 0,
+  initialPawCoins = 0,
 }: TodayDashboardProps) {
   const isViewingToday = todayDate === maxDate;
   const dateLabel = formatDashboardDateLabel(todayDate, maxDate);
@@ -315,9 +323,12 @@ export function TodayDashboard({
   const theme = useThemeMode();
   const isLight = theme === "light";
 
-  const [meals, setMeals] = useState<MealLogRecord[]>(initialMeals);
-  const [workouts, setWorkouts] =
-    useState<OfflineWorkoutLog[]>(initialWorkouts);
+  const [meals, setMeals] = useState<MealLogRecord[]>(() =>
+    Array.isArray(initialMeals) ? initialMeals : []
+  );
+  const [workouts, setWorkouts] = useState<OfflineWorkoutLog[]>(() =>
+    Array.isArray(initialWorkouts) ? initialWorkouts : []
+  );
   const [includeWorkoutBurn, setIncludeWorkoutBurn] = useState(true);
   const [savedCombos, setSavedCombos] = useState<OfflineSavedCombo[]>([]);
   const [loggingComboId, setLoggingComboId] = useState<string | null>(null);
@@ -325,6 +336,8 @@ export function TodayDashboard({
     initialLastFreezeWeek
   );
   const [activatingFreeze, setActivatingFreeze] = useState(false);
+  const [pawCoins, setPawCoins] = useState<number>(initialPawCoins);
+  const [awardedToday, setAwardedToday] = useState<Set<string>>(() => new Set());
   const [hydrationReminderOn, setHydrationReminderOn] = useState(false);
   const [nextReminderAt, setNextReminderAt] = useState<number | null>(null);
   const [reminderCountdown, setReminderCountdown] = useState<string | null>(null);
@@ -575,6 +588,8 @@ export function TodayDashboard({
       initialWorkouts: workouts,
       initialStreaks,
       initialLastFreezeWeek: freezeWeek,
+      initialPriorStrictStreak,
+      initialPawCoins: pawCoins,
     });
   }, [
     userId,
@@ -590,6 +605,8 @@ export function TodayDashboard({
     workouts,
     initialStreaks,
     freezeWeek,
+    initialPriorStrictStreak,
+    pawCoins,
     setTabCache,
   ]);
 
@@ -598,6 +615,55 @@ export function TodayDashboard({
     steps,
     workouts.length > 0
   );
+
+  // Strict 4-Quest completion & idempotent Cat Paw Coin engine
+  const questMeal = meals.length >= 1;
+  const questWater = waterMl >= waterTargetMl;
+  const questMove = steps >= 6000 || workoutSummary.totalSets > 0;
+  const questProtein = totals.protein >= targets.proteinTargetG * 0.85;
+  const completedCount = [
+    questMeal,
+    questWater,
+    questMove,
+    questProtein,
+  ].filter(Boolean).length;
+  const liveStrictStreak =
+    (initialPriorStrictStreak ?? 0) + (completedCount === 4 ? 1 : 0);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const result = evaluateAndAwardDailyQuests({
+        userId,
+        dateStr: todayDate,
+        dbBalance: initialPawCoins,
+        completed: {
+          meal: questMeal,
+          water: questWater,
+          move: questMove,
+          protein: questProtein,
+        },
+      });
+      setPawCoins(result.balance);
+      setAwardedToday(result.awardedToday);
+      if (result.deltaAwarded > 0) {
+        void persistPawCoinsToProfile(supabase, userId, result.balance);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    userId,
+    todayDate,
+    initialPawCoins,
+    questMeal,
+    questWater,
+    questMove,
+    questProtein,
+    supabase,
+  ]);
   const waterPct = Math.min(
     100,
     Math.round((waterMl / Math.max(1, waterTargetMl)) * 100)
@@ -1022,7 +1088,7 @@ export function TodayDashboard({
     : "rounded-3xl border border-[#145C44] bg-gradient-to-br from-[#0A3A2A] to-[#0D1E18] p-5 sm:p-6 transition-all duration-200 hover:-translate-y-0.5";
 
   return (
-    <div className="relative min-h-screen pb-24 text-[var(--text-primary)]">
+    <div className="relative min-h-screen pb-28 text-[var(--text-primary)]">
       <AmbientBackdrop
         darkImage="/images/hero-thali.jpg"
         lightImage="/images/hero-thali-light.png"
@@ -1052,6 +1118,22 @@ export function TodayDashboard({
           }
           topRightSlot={
             <>
+              <div className="flex items-center gap-1.5">
+                <span
+                  title="Daily 4-Quest Streak"
+                  className="inline-flex items-center gap-1 rounded-full border border-orange-500/40 bg-[var(--bg-card)]/90 px-2.5 py-1.5 text-xs font-extrabold tabular-nums text-[var(--text-primary)]"
+                >
+                  <span aria-hidden="true">🔥</span>
+                  <span>{liveStrictStreak}</span>
+                </span>
+                <span
+                  title="Cat Paw Coins earned from daily quests"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/45 bg-[var(--bg-card)]/90 px-2.5 py-1.5 text-xs font-extrabold tabular-nums text-amber-400"
+                >
+                  <PawCoinIcon size={16} />
+                  <span>{pawCoins.toLocaleString("en-IN")}</span>
+                </span>
+              </div>
               <OfflineStatusPill
                 pendingCount={pendingCount}
                 syncing={syncing}
@@ -1164,143 +1246,101 @@ export function TodayDashboard({
           </div>
         </PageHeroBanner>
 
-        {/* 3-Track Streaks + Weekly Streak Freeze */}
-        {initialStreaks && (
-          <section className="rounded-3xl border-2 border-[var(--accent)]/50 bg-[var(--bg-card)]/95 p-4 shadow-md backdrop-blur-md mt-4 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--accent)]/50 bg-[var(--accent)]/12 px-3.5 py-1.5 text-xs font-bold text-[var(--accent)]">
-                  <Flame className="h-4 w-4 text-[var(--accent)]" />
-                  <span>
-                    {initialStreaks.mealStreakDays +
-                      (meals.length > 0 && !initialStreaks.todayMealDone ? 1 : 0)}{" "}
-                    {initialStreaks.mealStreakDays +
-                      (meals.length > 0 && !initialStreaks.todayMealDone ? 1 : 0) ===
-                    1
-                      ? "Day"
-                      : "Days"}{" "}
-                    Streak
-                  </span>
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-3.5 py-1.5 text-xs font-semibold">
-                  <Droplets className="h-3.5 w-3.5 text-[#22D3EE]" />
-                  <span>
-                    {initialStreaks.waterStreakDays +
-                      (waterMl >= 4000 && !initialStreaks.todayWaterDone
-                        ? 1
-                        : 0)}
-                    d 4L Water
-                  </span>
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-3.5 py-1.5 text-xs font-semibold">
-                  <Dumbbell className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  <span>{initialStreaks.workoutStreakWeeks}w Workouts</span>
-                </span>
-              </div>
-
-              {freezeWeek === initialStreaks.currentIsoWeek ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-page)] px-3 py-1 text-[11px] font-semibold text-[var(--accent)]">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>Freeze Protected ✓</span>
-                </span>
-              ) : (
-                initialStreaks.canUseFreeze && (
-                  <button
-                    type="button"
-                    disabled={activatingFreeze}
-                    onClick={() => void handleUseWeeklyFreeze()}
-                    className="inline-flex items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/15 px-3 py-1 text-[11px] font-semibold text-amber-400 hover:bg-amber-500/25 disabled:opacity-50"
-                  >
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>
-                      {activatingFreeze
-                        ? "Activating..."
-                        : "Use Weekly Streak Freeze"}
-                    </span>
-                  </button>
-                )
-              )}
-            </div>
-
-            <p className="text-[11px] font-medium text-[var(--text-muted)]">
-              Don&apos;t break the chain — missing a day resets your streak to 0.
-            </p>
-
-            {isViewingToday &&
-              currentHourLocal >= 17 &&
-              (meals.length === 0 || waterMl < 4000) && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--coral)]/50 bg-[var(--bg-card)]/90 px-4 py-2.5 text-xs backdrop-blur-md">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[var(--coral)]">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      Streak At Risk:{" "}
-                      {meals.length === 0
-                        ? "Add at least 1 meal tonight"
-                        : `${((waterTargetMl - waterMl) / 1000).toFixed(1)}L water left for your 4L streak`}
-                    </span>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {waterMl < 4000 && (
-                      <button
-                        type="button"
-                        onClick={() => handleWaterDelta(250)}
-                        className="rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-1 text-[11px] font-semibold text-[#22D3EE] hover:border-[#22D3EE]"
-                      >
-                        +1 Glass 250ml
-                      </button>
-                    )}
-                    {meals.length === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => openQuickAdd("dinner")}
-                        className="dm-btn-primary rounded-full px-3 py-1 text-[11px]"
-                      >
-                        Quick Add Meal
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-          </section>
-        )}
-
         {/* Duolingo-Inspired Today's 4 Daily Quests */}
         {(() => {
-          const questMeal = meals.length >= 1;
-          const questWater = waterMl >= waterTargetMl;
-          const questMove = steps >= 6000 || workoutSummary.totalSets > 0;
-          const questProtein = totals.protein >= targets.proteinTargetG * 0.85;
-          const completedCount = [
-            questMeal,
-            questWater,
-            questMove,
-            questProtein,
-          ].filter(Boolean).length;
           const questPct = Math.round((completedCount / 4) * 100);
-          const waterLeftL = (
-            Math.max(0, waterTargetMl - waterMl) / 1000
-          ).toFixed(1);
-          const proteinLeftG = Math.max(
-            0,
-            Math.round(targets.proteinTargetG - totals.protein)
-          );
+          const waterConsumedL = (waterMl / 1000).toFixed(1);
+          const waterGoalL = (waterTargetMl / 1000).toFixed(0);
+          const proteinConsumedG = Math.round(totals.protein);
+          const proteinGoalG = Math.round(targets.proteinTargetG);
+
+          const tiles = [
+            {
+              key: "meal" as const,
+              title: "First Meal",
+              progress: questMeal ? "Added ✓" : "Tap to add",
+              done: questMeal,
+              tint: "accent" as const,
+              onClick: () => router.push("/diary"),
+            },
+            {
+              key: "water" as const,
+              title: "4L Water",
+              progress: questWater
+                ? `${waterConsumedL}/${waterGoalL}L ✓`
+                : `${waterConsumedL}/${waterGoalL}L (+250ml)`,
+              done: questWater,
+              tint: "cyan" as const,
+              onClick: () => handleWaterDelta(250),
+            },
+            {
+              key: "move" as const,
+              title: "Move / Lift",
+              progress: questMove
+                ? "Done ✓"
+                : `${steps.toLocaleString("en-IN")}/6k steps`,
+              done: questMove,
+              tint: "accent" as const,
+              onClick: () => router.push("/workouts"),
+            },
+            {
+              key: "protein" as const,
+              title: "Hit Protein",
+              progress: questProtein
+                ? `${proteinConsumedG}/${proteinGoalG}g ✓`
+                : `${proteinConsumedG}/${proteinGoalG}g`,
+              done: questProtein,
+              tint: "accent" as const,
+              onClick: () => {
+                document
+                  .getElementById("smart-daily-action")
+                  ?.scrollIntoView({ behavior: "smooth" });
+              },
+            },
+          ];
 
           return (
             <section className="dm-card mt-4 p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
-                    Today&apos;s 4 Daily Quests
-                  </span>
-                  <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-0.5 text-[11px] font-semibold">
-                    {completedCount} / 4 Complete
-                  </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                      Today&apos;s 4 Daily Quests
+                    </span>
+                    <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-0.5 text-[11px] font-bold tabular-nums">
+                      {completedCount} / 4 Complete
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                    {completedCount === 4
+                      ? "All 4 complete — 🔥 streak extended & +20 bonus coins earned!"
+                      : "Complete all 4 quests today to keep your 🔥 streak alive (+20 bonus)"}
+                  </p>
                 </div>
-                {completedCount === 4 && (
-                  <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-bold text-[var(--accent-fg)]">
-                    All 4 Daily Quests Complete — Streak Secured!
-                  </span>
-                )}
+
+                <div className="flex items-center gap-2">
+                  {initialStreaks &&
+                    (freezeWeek === initialStreaks.currentIsoWeek ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        <span>Freeze ✓</span>
+                      </span>
+                    ) : (
+                      initialStreaks.canUseFreeze && (
+                        <button
+                          type="button"
+                          disabled={activatingFreeze}
+                          onClick={() => void handleUseWeeklyFreeze()}
+                          className="inline-flex items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-400 hover:bg-amber-500/25 disabled:opacity-50"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <span>
+                            {activatingFreeze ? "..." : "Use Freeze"}
+                          </span>
+                        </button>
+                      )
+                    ))}
+                </div>
               </div>
 
               <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-page)]">
@@ -1311,109 +1351,68 @@ export function TodayDashboard({
               </div>
 
               <div className="mt-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-                <button
-                  type="button"
-                  onClick={() => router.push("/diary")}
-                  className={`flex items-center justify-between gap-2 rounded-2xl border p-3 text-left transition-colors ${
-                    questMeal
-                      ? "border-[var(--accent)]/50 bg-[var(--accent)]/10"
-                      : "border-[var(--border-card)] bg-[var(--bg-page)]/80 hover:border-[var(--accent)]"
-                  }`}
-                >
-                  <div>
-                    <p className="text-xs font-semibold">1. Add First Meal</p>
-                    <p className="text-[11px] text-[var(--text-muted)]">
-                      {questMeal ? "Meal added ✓" : "Tap to add food"}
-                    </p>
-                  </div>
-                  <CheckCircle2
-                    className={`h-4 w-4 shrink-0 ${
-                      questMeal
-                        ? "text-[var(--accent)]"
-                        : "text-[var(--text-muted)]/40"
-                    }`}
-                  />
-                </button>
+                {tiles.map((q) => {
+                  const earned = q.done || awardedToday.has(q.key);
+                  const isCyan = q.tint === "cyan";
+                  return (
+                    <button
+                      key={q.key}
+                      type="button"
+                      onClick={q.onClick}
+                      className={`flex items-center justify-between gap-2 rounded-2xl border p-3 text-left transition-colors ${
+                        q.done
+                          ? isCyan
+                            ? "border-[#22D3EE]/50 bg-[#22D3EE]/10"
+                            : "border-[var(--accent)]/50 bg-[var(--accent)]/10"
+                          : isCyan
+                            ? "border-[var(--border-card)] bg-[var(--bg-page)]/80 hover:border-[#22D3EE]"
+                            : "border-[var(--border-card)] bg-[var(--bg-page)]/80 hover:border-[var(--accent)]"
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                            q.done
+                              ? isCyan
+                                ? "border-[#22D3EE] bg-[#22D3EE] text-[#0B0B0C]"
+                                : "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                              : "border-[var(--text-muted)]/40"
+                          }`}
+                        >
+                          {q.done && <CheckCircle2 className="h-3.5 w-3.5" />}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold">
+                            {q.title}
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                            {q.progress}
+                          </p>
+                        </div>
+                      </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleWaterDelta(250)}
-                  className={`flex items-center justify-between gap-2 rounded-2xl border p-3 text-left transition-colors ${
-                    questWater
-                      ? "border-[#22D3EE]/50 bg-[#22D3EE]/10"
-                      : "border-[var(--border-card)] bg-[var(--bg-page)]/80 hover:border-[#22D3EE]"
-                  }`}
-                >
-                  <div>
-                    <p className="text-xs font-semibold">2. Drink 4L+ Water</p>
-                    <p className="text-[11px] text-[var(--text-muted)]">
-                      {questWater ? "Hydration hit ✓" : `${waterLeftL}L left (+250ml)`}
-                    </p>
-                  </div>
-                  <CheckCircle2
-                    className={`h-4 w-4 shrink-0 ${
-                      questWater
-                        ? "text-[#22D3EE]"
-                        : "text-[var(--text-muted)]/40"
-                    }`}
-                  />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => router.push("/workouts")}
-                  className={`flex items-center justify-between gap-2 rounded-2xl border p-3 text-left transition-colors ${
-                    questMove
-                      ? "border-[var(--accent)]/50 bg-[var(--accent)]/10"
-                      : "border-[var(--border-card)] bg-[var(--bg-page)]/80 hover:border-[var(--accent)]"
-                  }`}
-                >
-                  <div>
-                    <p className="text-xs font-semibold">3. Move or Lift</p>
-                    <p className="text-[11px] text-[var(--text-muted)]">
-                      {questMove
-                        ? "Active today ✓"
-                        : "6k+ steps or 1 workout"}
-                    </p>
-                  </div>
-                  <CheckCircle2
-                    className={`h-4 w-4 shrink-0 ${
-                      questMove
-                        ? "text-[var(--accent)]"
-                        : "text-[var(--text-muted)]/40"
-                    }`}
-                  />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    document
-                      .getElementById("smart-daily-action")
-                      ?.scrollIntoView({ behavior: "smooth" });
-                  }}
-                  className={`flex items-center justify-between gap-2 rounded-2xl border p-3 text-left transition-colors ${
-                    questProtein
-                      ? "border-[var(--accent)]/50 bg-[var(--accent)]/10"
-                      : "border-[var(--border-card)] bg-[var(--bg-page)]/80 hover:border-[var(--accent)]"
-                  }`}
-                >
-                  <div>
-                    <p className="text-xs font-semibold">4. Hit Protein Goal</p>
-                    <p className="text-[11px] text-[var(--text-muted)]">
-                      {questProtein
-                        ? "85%+ goal hit ✓"
-                        : `${proteinLeftG}g protein left`}
-                    </p>
-                  </div>
-                  <CheckCircle2
-                    className={`h-4 w-4 shrink-0 ${
-                      questProtein
-                        ? "text-[var(--accent)]"
-                        : "text-[var(--text-muted)]/40"
-                    }`}
-                  />
-                </button>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                          earned
+                            ? "border-amber-500/40 bg-amber-500/15 text-amber-400"
+                            : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)]"
+                        }`}
+                      >
+                        {earned ? (
+                          <>
+                            <span>✓ +10</span>
+                            <PawCoinIcon size={12} />
+                          </>
+                        ) : (
+                          <>
+                            <span>+10</span>
+                            <PawCoinIcon size={12} />
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           );

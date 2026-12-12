@@ -31,15 +31,15 @@ const CUISINE_CHIPS: Array<{ id: CuisineFilter; label: string }> = [
 export function formatSourceBadge(item: FoodItem): string {
   const src = (item.source || "").toLowerCase();
   if (item.cuisine === "supplement" || src.includes("supplement")) {
-    return "SUPPLEMENT";
+    return "Supplement";
   }
-  if (src.includes("ifct")) return "IFCT";
-  if (item.cuisine === "regional" || src.includes("curated")) return "REGIONAL";
-  if (item.cuisine === "western" || src.includes("usda")) return "USDA";
+  if (src.includes("ifct")) return "Home Food";
+  if (item.cuisine === "regional" || src.includes("curated")) return "Regional";
+  if (item.cuisine === "western" || src.includes("usda")) return "Global";
   if (item.cuisine === "packaged" || src.includes("openfoodfacts")) {
-    return "PACKAGED";
+    return "Packaged";
   }
-  return "INDB";
+  return "Indian";
 }
 
 interface FoodSearchResultsPanelProps {
@@ -63,8 +63,15 @@ export function FoodSearchResultsPanel({
   const [dietFilter, setDietFilter] = useState<DietFilter>(defaultDietFilter);
   const [cuisineFilter, setCuisineFilter] = useState<CuisineFilter>("all");
   const [results, setResults] = useState<FoodItem[]>([]);
+  const [visibleLimit, setVisibleLimit] = useState(6);
   const [loadingLocal, setLoadingLocal] = useState(false);
   const [searchingRemote, setSearchingRemote] = useState(false);
+
+  const isSearching = query.trim().length > 0;
+  const displayedResults = isSearching
+    ? results.slice(0, 25)
+    : results.slice(0, visibleLimit);
+  const hasMoreInitial = !isSearching && results.length > visibleLimit;
 
   useEffect(() => {
     if (!active) return;
@@ -117,14 +124,17 @@ export function FoodSearchResultsPanel({
   }, [active, query, dietFilter, cuisineFilter, supabase]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col space-y-2.5">
+    <div className="flex flex-col space-y-2.5">
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setVisibleLimit(6);
+            }}
             placeholder="Search luchi, vada pav, dal, amul, whey, oats..."
             className="w-full rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] py-3 pl-10 pr-4 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
@@ -138,7 +148,10 @@ export function FoodSearchResultsPanel({
           <button
             key={chip.id}
             type="button"
-            onClick={() => setCuisineFilter(chip.id)}
+            onClick={() => {
+              setCuisineFilter(chip.id);
+              setVisibleLimit(6);
+            }}
             className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
               cuisineFilter === chip.id
                 ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
@@ -157,7 +170,10 @@ export function FoodSearchResultsPanel({
             <button
               key={chip.id}
               type="button"
-              onClick={() => setDietFilter(chip.id)}
+              onClick={() => {
+                setDietFilter(chip.id);
+                setVisibleLimit(6);
+              }}
               className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                 dietFilter === chip.id
                   ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--accent)]"
@@ -178,7 +194,7 @@ export function FoodSearchResultsPanel({
 
       {loadingLocal && results.length === 0 ? (
         <p className="py-8 text-center text-xs text-[var(--text-muted)]">
-          Loading food database...
+          Loading food catalog...
         </p>
       ) : results.length === 0 ? (
         <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-6 text-center">
@@ -191,9 +207,9 @@ export function FoodSearchResultsPanel({
         </div>
       ) : (
         <ul
-          className={`${listMaxHeightClass} no-scrollbar divide-y divide-[var(--border-card)] overflow-y-auto rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)]`}
+          className={`${listMaxHeightClass} no-scrollbar divide-y divide-[var(--border-card)] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)]`}
         >
-          {results.map((item) => {
+          {displayedResults.map((item) => {
             const servingFactor = (item.serving_grams || 150) / 100;
             const srvKcal = Math.round(item.kcal_100g * servingFactor);
             const srvProtein = (item.protein_100g * servingFactor).toFixed(1);
@@ -205,7 +221,7 @@ export function FoodSearchResultsPanel({
                 <button
                   type="button"
                   onClick={() => onSelectFood(item)}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-elevated)]"
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-elevated)]"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -238,6 +254,17 @@ export function FoodSearchResultsPanel({
               </li>
             );
           })}
+          {hasMoreInitial && (
+            <li className="p-2 text-center">
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((prev) => prev + 10)}
+                className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] py-2 text-xs font-semibold text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
+              >
+                Load more foods
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </div>

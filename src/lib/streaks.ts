@@ -1,8 +1,116 @@
+import { computeWaterTargetMl } from "@/lib/nutrition";
+
 export interface StreakDayEntry {
   date: string; // YYYY-MM-DD
   mealCount: number;
   waterMl: number;
   strengthSets: number; // working sets (stretches excluded)
+}
+
+export interface StrictQuestDayEntry {
+  date: string; // YYYY-MM-DD
+  mealCount: number;
+  proteinG: number;
+  waterMl: number;
+  steps: number;
+  strengthSets: number;
+}
+
+export interface StrictQuestStreakResult {
+  /** Consecutive days with all 4 quests completed (ending today if today is 4/4, else ending yesterday). */
+  currentStreak: number;
+  /** Consecutive 4/4 days ending yesterday (used by client so finishing 4/4 today adds +1 live). */
+  priorStreak: number;
+  bestStreak: number;
+  todayAll4Done: boolean;
+}
+
+export function isAllFourQuestsCompleted(params: {
+  day: StrictQuestDayEntry;
+  weightKg: number;
+  proteinTargetG: number;
+}): boolean {
+  const { day, weightKg, proteinTargetG } = params;
+  const questMeal = day.mealCount >= 1;
+  const waterTargetMl = computeWaterTargetMl(
+    weightKg,
+    day.steps,
+    day.strengthSets > 0
+  );
+  const questWater = day.waterMl >= waterTargetMl;
+  const questMove = day.steps >= 6000 || day.strengthSets > 0;
+  const questProtein = day.proteinG >= proteinTargetG * 0.85;
+  return questMeal && questWater && questMove && questProtein;
+}
+
+/**
+ * Strict 4-Quest Streak:
+ * - New users start at 0.
+ * - A day only counts toward the streak once ALL 4 Daily Quests are completed (4/4).
+ */
+export function computeStrictQuestStreak(params: {
+  daysAsc: StrictQuestDayEntry[];
+  todayDate: string;
+  weightKg: number;
+  proteinTargetG: number;
+  lastFreezeWeek?: string | null;
+}): StrictQuestStreakResult {
+  const { daysAsc, todayDate, weightKg, proteinTargetG, lastFreezeWeek } =
+    params;
+  const currentIsoWeek = getIsoWeekKey(todayDate);
+  const isProtectedByFreeze = lastFreezeWeek === currentIsoWeek;
+
+  const sortedAsc = [...daysAsc]
+    .filter((d) => d.date <= todayDate)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const doneMap = new Map<string, boolean>();
+  for (const day of sortedAsc) {
+    doneMap.set(
+      day.date,
+      isAllFourQuestsCompleted({ day, weightKg, proteinTargetG })
+    );
+  }
+
+  const todayAll4Done = doneMap.get(todayDate) ?? false;
+
+  // Count consecutive 4/4 days ending yesterday (prior to today)
+  const priorDesc = [...sortedAsc]
+    .filter((d) => d.date < todayDate)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  let priorStreak = 0;
+  let freezeUsed = false;
+  for (const row of priorDesc) {
+    if (doneMap.get(row.date)) {
+      priorStreak++;
+    } else if (isProtectedByFreeze && !freezeUsed && priorStreak > 0) {
+      freezeUsed = true;
+      continue;
+    } else {
+      break;
+    }
+  }
+
+  const currentStreak = priorStreak + (todayAll4Done ? 1 : 0);
+
+  let bestStreak = 0;
+  let running = 0;
+  for (const row of sortedAsc) {
+    if (doneMap.get(row.date)) {
+      running++;
+      if (running > bestStreak) bestStreak = running;
+    } else {
+      running = 0;
+    }
+  }
+
+  return {
+    currentStreak,
+    priorStreak,
+    bestStreak: Math.max(bestStreak, currentStreak),
+    todayAll4Done,
+  };
 }
 
 export interface ThreeTrackStreaks {

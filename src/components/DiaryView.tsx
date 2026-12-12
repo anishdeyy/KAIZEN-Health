@@ -72,16 +72,25 @@ export function DiaryView({
   todayDate,
   yesterdayDate,
   userDietType,
-  initialTodayMeals,
-  initialYesterdayMeals,
+  initialTodayMeals = [],
+  initialYesterdayMeals = [],
 }: DiaryViewProps) {
   const supabase = useMemo(() => createClient(), []);
   const { setTabCache } = useUserSession();
 
-  const [todayMeals, setTodayMeals] =
-    useState<OfflineMealLog[]>(initialTodayMeals);
-  const [yesterdayMeals, setYesterdayMeals] = useState<OfflineMealLog[]>(
-    initialYesterdayMeals
+  const [todayMeals, setTodayMeals] = useState<OfflineMealLog[]>(() =>
+    Array.isArray(initialTodayMeals) ? initialTodayMeals : []
+  );
+  const [yesterdayMeals, setYesterdayMeals] = useState<OfflineMealLog[]>(() =>
+    Array.isArray(initialYesterdayMeals) ? initialYesterdayMeals : []
+  );
+  const safeTodayMeals = useMemo(
+    () => (Array.isArray(todayMeals) ? todayMeals : []),
+    [todayMeals]
+  );
+  const safeYesterdayMeals = useMemo(
+    () => (Array.isArray(yesterdayMeals) ? yesterdayMeals : []),
+    [yesterdayMeals]
   );
 
   // Selected food portion state
@@ -164,10 +173,22 @@ export function DiaryView({
 
   useEffect(() => {
     setTabCache("diary", {
+      userId,
       todayDate,
-      mealCount: todayMeals.length,
+      yesterdayDate,
+      userDietType,
+      initialTodayMeals: safeTodayMeals,
+      initialYesterdayMeals: safeYesterdayMeals,
     });
-  }, [setTabCache, todayDate, todayMeals.length]);
+  }, [
+    setTabCache,
+    userId,
+    todayDate,
+    yesterdayDate,
+    userDietType,
+    safeTodayMeals,
+    safeYesterdayMeals,
+  ]);
 
   const unitOptions = useMemo(
     () => (selectedFood ? getServingUnitOptions(selectedFood) : []),
@@ -219,40 +240,40 @@ export function DiaryView({
 
   const remainingYesterdayMeals = useMemo(() => {
     const existingKeys = new Set(
-      todayMeals.map(
+      safeTodayMeals.map(
         (m) =>
           `${m.meal_slot}::${m.food_name.trim().toLowerCase()}::${Math.round(
             Number(m.kcal || 0)
           )}`
       )
     );
-    return yesterdayMeals.filter((ym) => {
+    return safeYesterdayMeals.filter((ym) => {
       const key = `${ym.meal_slot}::${ym.food_name
         .trim()
         .toLowerCase()}::${Math.round(Number(ym.kcal || 0))}`;
       return !existingKeys.has(key);
     });
-  }, [todayMeals, yesterdayMeals]);
+  }, [safeTodayMeals, safeYesterdayMeals]);
 
   const allYesterdayCopied =
-    yesterdayMeals.length > 0 && remainingYesterdayMeals.length === 0;
+    safeYesterdayMeals.length > 0 && remainingYesterdayMeals.length === 0;
 
   async function handleCopyYesterday() {
     if (copyingYesterday) return;
-    if (yesterdayMeals.length === 0) {
+    if (safeYesterdayMeals.length === 0) {
       setStatusMessage("No meals added yesterday to copy.");
       return;
     }
 
     const seenKeys = new Set(
-      todayMeals.map(
+      safeTodayMeals.map(
         (m) =>
           `${m.meal_slot}::${m.food_name.trim().toLowerCase()}::${Math.round(
             Number(m.kcal || 0)
           )}`
       )
     );
-    const toCopy = yesterdayMeals.filter((ym) => {
+    const toCopy = safeYesterdayMeals.filter((ym) => {
       const key = `${ym.meal_slot}::${ym.food_name
         .trim()
         .toLowerCase()}::${Math.round(Number(ym.kcal || 0))}`;
@@ -371,7 +392,7 @@ export function DiaryView({
   }
 
   const totals = useMemo(() => {
-    return todayMeals.reduce(
+    return safeTodayMeals.reduce(
       (acc, m) => ({
         kcal: acc.kcal + Number(m.kcal || 0),
         protein: acc.protein + Number(m.protein_g || 0),
@@ -380,10 +401,10 @@ export function DiaryView({
       }),
       { kcal: 0, protein: 0, carbs: 0, fat: 0 }
     );
-  }, [todayMeals]);
+  }, [safeTodayMeals]);
 
   return (
-    <div className="relative min-h-screen overflow-x-clip pb-24 text-[var(--text-primary)]">
+    <div className="relative min-h-screen overflow-x-clip pb-28 text-[var(--text-primary)]">
       <AmbientBackdrop
         darkImage="/images/feature-scan.jpg"
         lightImage="/images/feature-scan-light.png"
@@ -411,21 +432,33 @@ export function DiaryView({
           }
           topRightSlot={<ThemeToggle />}
           rightSlot={
-            <button
-              type="button"
-              disabled={copyingYesterday || allYesterdayCopied}
-              onClick={() => void handleCopyYesterday()}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)]/90 px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <Copy className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <span>
-                {copyingYesterday
-                  ? "Copying..."
-                  : allYesterdayCopied
-                    ? "✓ Copied Yesterday"
-                    : `Copy Yesterday (${remainingYesterdayMeals.length})`}
-              </span>
-            </button>
+            safeYesterdayMeals.length > 0 ? (
+              <button
+                type="button"
+                disabled={copyingYesterday || allYesterdayCopied}
+                onClick={() => void handleCopyYesterday()}
+                title={
+                  allYesterdayCopied
+                    ? "All yesterday's meals are already added today"
+                    : `Copy ${remainingYesterdayMeals.length} meal items from yesterday`
+                }
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)]/90 px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Copy className="h-3.5 w-3.5 text-[var(--accent)]" />
+                <span>
+                  {copyingYesterday
+                    ? "Copying..."
+                    : allYesterdayCopied
+                      ? "Copied ✓"
+                      : "Copy Yesterday's Meals"}
+                </span>
+                {!copyingYesterday && !allYesterdayCopied && (
+                  <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
+                    {remainingYesterdayMeals.length} items
+                  </span>
+                )}
+              </button>
+            ) : undefined
           }
         >
           <p className="mt-2 text-xs font-medium text-[var(--text-primary)]/90">
@@ -590,7 +623,7 @@ export function DiaryView({
                 </div>
               </div>
             ) : (
-              <div className="flex min-h-0 flex-1 flex-col space-y-3">
+              <div className="flex flex-col space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     Quick Search &amp; Add
@@ -616,7 +649,7 @@ export function DiaryView({
                       String(Math.round(item.serving_grams || 150))
                     );
                   }}
-                  listMaxHeightClass="no-scrollbar max-h-[400px] overflow-y-auto overscroll-contain"
+                  listMaxHeightClass="no-scrollbar max-h-[340px] overflow-y-auto overscroll-contain"
                   searchRightActions={
                     <div className="flex shrink-0 items-center gap-1.5">
                       <VoiceMealControl
@@ -654,7 +687,7 @@ export function DiaryView({
             className="space-y-3 lg:col-span-6"
           >
             {SLOTS.map((slotObj) => {
-              const items = todayMeals.filter(
+              const items = safeTodayMeals.filter(
                 (m) => m.meal_slot === slotObj.id
               );
               const slotKcal = Math.round(

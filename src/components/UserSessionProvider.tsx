@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { UserProfileRecord } from "@/lib/nutrition";
 import { clearPrivateLocalCache } from "@/lib/db";
 
-const SESSION_CACHE_KEY = "kaizen-session-cache-v1";
+const SESSION_CACHE_KEY = "kaizen-session-cache-v2";
 
 export interface CachedUserInfo {
   id: string;

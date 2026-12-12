@@ -2,10 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Camera, Download, ImagePlus, Layers, Share2, X } from "lucide-react";
-import {
-  LATEST_GPS_ROUTE_KEY,
-  type SavedGpsRoute,
-} from "@/components/LiveWalkTracker";
+
+const ATHLETIC_FONT =
+  '"Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif';
 
 export interface WeeklyShareStats {
   firstName: string;
@@ -47,20 +46,6 @@ const BUILTIN_BACKDROPS = [
   { label: "Fuel", src: "/images/hero-thali.jpg" },
 ] as const;
 
-const FALLBACK_ROUTE: Array<[number, number]> = [
-  [0.12, 0.78],
-  [0.24, 0.62],
-  [0.18, 0.44],
-  [0.36, 0.28],
-  [0.58, 0.22],
-  [0.74, 0.38],
-  [0.86, 0.26],
-  [0.82, 0.56],
-  [0.64, 0.72],
-  [0.44, 0.68],
-  [0.32, 0.84],
-];
-
 function pluralDay(n: number): string {
   return `${n} ${n === 1 ? "Day" : "Days"}`;
 }
@@ -90,27 +75,26 @@ function drawStatTile(
   h: number,
   label: string,
   value: string,
-  sub: string,
-  accentColor = "#C6F432"
+  sub: string
 ) {
-  drawRoundedRect(ctx, x, y, w, h, 36);
+  drawRoundedRect(ctx, x, y, w, h, 32);
   ctx.fillStyle = "#141416";
   ctx.fill();
   ctx.lineWidth = 2;
   ctx.strokeStyle = "#232327";
   ctx.stroke();
 
-  ctx.fillStyle = "#9CA3AF";
-  ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+  ctx.fillStyle = "#A1A1AA";
+  ctx.font = `600 22px ${ATHLETIC_FONT}`;
   ctx.fillText(label.toUpperCase(), x + 36, y + 58);
 
-  ctx.fillStyle = accentColor;
-  ctx.font = "700 60px system-ui, -apple-system, sans-serif";
-  ctx.fillText(value, x + 36, y + 134);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = `800 58px ${ATHLETIC_FONT}`;
+  ctx.fillText(value, x + 36, y + 132);
 
-  ctx.fillStyle = "#9CA3AF";
-  ctx.font = "500 22px system-ui, -apple-system, sans-serif";
-  ctx.fillText(sub, x + 36, y + 180);
+  ctx.fillStyle = "#A1A1AA";
+  ctx.font = `500 22px ${ATHLETIC_FONT}`;
+  ctx.fillText(sub, x + 36, y + 178);
 }
 
 function drawImageCover(
@@ -134,21 +118,6 @@ function drawImageCover(
     offsetY = -(drawH - h) / 2;
   }
   ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-}
-
-function readSavedRoute(): SavedGpsRoute | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(LATEST_GPS_ROUTE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as SavedGpsRoute;
-    if (Array.isArray(parsed.points) && parsed.points.length >= 2) {
-      return parsed;
-    }
-    return null;
-  } catch {
-    return null;
-  }
 }
 
 export function WeeklyShareCardModal({
@@ -189,9 +158,6 @@ export function WeeklyShareCardModal({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const savedRoute = readSavedRoute();
-    const routePts = savedRoute?.points ?? FALLBACK_ROUTE;
-
     const isToday = scopeTab === "today";
     const todayStepsVal = stats.todaySteps ?? 0;
     const weeklyStepsVal = stats.weeklyTotalSteps ?? todayStepsVal;
@@ -206,142 +172,86 @@ export function WeeklyShareCardModal({
     const subtitleRange = isToday
       ? stats.todayDateLabel || "Today"
       : stats.dateRangeLabel;
-
-    function drawRouteGraphic(
-      boxX: number,
-      boxY: number,
-      boxW: number,
-      boxH: number
-    ) {
-      if (!ctx || routePts.length < 2) return;
-      ctx.save();
-      ctx.lineWidth = 10;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = "#FFFFFF";
-      ctx.shadowColor = "rgba(0,0,0,0.65)";
-      ctx.shadowBlur = 16;
-
-      ctx.beginPath();
-      routePts.forEach(([nx, ny], idx) => {
-        const px = boxX + nx * boxW;
-        const py = boxY + ny * boxH;
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.stroke();
-
-      // Start & end markers
-      const [sx, sy] = routePts[0];
-      const [ex, ey] = routePts[routePts.length - 1];
-      ctx.fillStyle = "#FFFFFF";
-      ctx.beginPath();
-      ctx.arc(boxX + sx * boxW, boxY + sy * boxH, 10, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#C6F432";
-      ctx.beginPath();
-      ctx.arc(boxX + ex * boxW, boxY + ey * boxH, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
+    const goalHitPct = Math.min(
+      100,
+      Math.round((kcalVal / Math.max(1, stats.calorieGoal)) * 100)
+    );
 
     function renderStravaOverlay(transparentMode: boolean) {
       if (!ctx) return;
       if (!transparentMode) {
-        const topScrim = ctx.createLinearGradient(0, 0, 0, 480);
-        topScrim.addColorStop(0, "rgba(11, 11, 12, 0.72)");
-        topScrim.addColorStop(1, "rgba(11, 11, 12, 0.0)");
-        ctx.fillStyle = topScrim;
-        ctx.fillRect(0, 0, 1080, 480);
-
-        const bottomScrim = ctx.createLinearGradient(0, 520, 0, 1350);
-        bottomScrim.addColorStop(0, "rgba(11, 11, 12, 0.05)");
-        bottomScrim.addColorStop(0.55, "rgba(11, 11, 12, 0.56)");
-        bottomScrim.addColorStop(1, "rgba(11, 11, 12, 0.88)");
-        ctx.fillStyle = bottomScrim;
-        ctx.fillRect(0, 520, 1080, 830);
+        const vignette = ctx.createLinearGradient(0, 0, 0, 1350);
+        vignette.addColorStop(0, "rgba(0, 0, 0, 0.45)");
+        vignette.addColorStop(0.45, "rgba(0, 0, 0, 0.14)");
+        vignette.addColorStop(1, "rgba(0, 0, 0, 0.72)");
+        ctx.fillStyle = vignette;
+        ctx.fillRect(0, 0, 1080, 1350);
       }
 
       ctx.save();
-      ctx.shadowColor = "rgba(0, 0, 0, 0.78)";
-      ctx.shadowBlur = 18;
-      ctx.shadowOffsetY = 3;
-      ctx.textAlign = "left";
+      ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 2;
+      ctx.textAlign = "center";
 
-      // Clean Top Header: Highlighted Name + Date (zero overlapping watermarks)
-      ctx.fillStyle = "#C6F432";
-      ctx.font = "800 54px system-ui, -apple-system, sans-serif";
-      ctx.fillText(stats.firstName.toUpperCase(), 76, 128);
+      const spacedCtx = ctx as CanvasRenderingContext2D & {
+        letterSpacing?: string;
+      };
 
-      ctx.fillStyle = "rgba(255,255,255,0.88)";
-      ctx.font = "600 28px system-ui, -apple-system, sans-serif";
+      // Clean Centered Header: Pure White Athlete Name + Short Summary Tag
+      if ("letterSpacing" in spacedCtx) spacedCtx.letterSpacing = "4px";
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = `800 46px ${ATHLETIC_FONT}`;
+      ctx.fillText(stats.firstName.toUpperCase(), 540, 140);
+
+      if ("letterSpacing" in spacedCtx) spacedCtx.letterSpacing = "3px";
+      ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+      ctx.font = `600 22px ${ATHLETIC_FONT}`;
       ctx.fillText(
-        `${isToday ? "DAILY SESSION" : "7-DAY SUMMARY"} · ${subtitleRange}`,
-        76,
-        176
+        `${isToday ? "TODAY" : "7-DAY SUMMARY"} · ${subtitleRange.toUpperCase()}`,
+        540,
+        186
       );
+      if ("letterSpacing" in spacedCtx) spacedCtx.letterSpacing = "0px";
 
-      // Left-aligned minimalist stacked metric pairs (Strava Gen-Z style)
-      const metrics: Array<{
-        label: string;
-        value: string;
-        color?: string;
-      }> = [
+      // Centered Strava-style pure-white stack (no graphs, no route polygons)
+      const metrics: Array<{ label: string; value: string }> = [
         {
           label: "Steps",
           value: displaySteps.toLocaleString("en-IN"),
-          color: "#C6F432",
         },
         {
-          label: isToday ? "Calories" : "Avg Calories",
+          label: "Calories",
           value: `${kcalVal.toLocaleString("en-IN")} kcal`,
         },
         {
           label: "Protein",
-          value: `${proteinVal}g / ${stats.proteinGoal}g`,
-        },
-        {
-          label: "Hydration",
-          value: `${waterL} L`,
-          color: "#22D3EE",
+          value: `${proteinVal}g`,
         },
         {
           label: "Streak",
-          value: pluralDay(stats.mealStreakDays),
+          value: `🔥 ${stats.mealStreakDays}d`,
         },
       ];
 
-      let cursorY = 580;
+      let cursorY = 470;
       for (const m of metrics) {
-        ctx.fillStyle = "rgba(255,255,255,0.75)";
-        ctx.font = "600 24px system-ui, -apple-system, sans-serif";
-        ctx.fillText(m.label, 76, cursorY);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+        ctx.font = `600 25px ${ATHLETIC_FONT}`;
+        ctx.fillText(m.label, 540, cursorY);
 
-        ctx.fillStyle = m.color || "#FFFFFF";
-        ctx.font = "800 58px system-ui, -apple-system, sans-serif";
-        ctx.fillText(m.value, 76, cursorY + 58);
-        cursorY += 128;
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = `800 72px ${ATHLETIC_FONT}`;
+        ctx.fillText(m.value, 540, cursorY + 72);
+        cursorY += 168;
       }
 
-      // Minimalist white SVG-style route outline on the right
-      drawRouteGraphic(560, 620, 430, 430);
-      if (savedRoute && savedRoute.distanceKm > 0) {
-        ctx.textAlign = "right";
-        ctx.fillStyle = "rgba(255,255,255,0.82)";
-        ctx.font = "600 24px system-ui, -apple-system, sans-serif";
-        ctx.fillText(
-          `${savedRoute.distanceKm.toFixed(2)} km · ${savedRoute.paceStr}`,
-          990,
-          1095
-        );
-      }
-
-      // KAIZEN Wordmark cleanly anchored at bottom
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#C6F432";
-      ctx.font = "800 44px system-ui, -apple-system, sans-serif";
-      ctx.fillText("KAIZEN  改善", 540, 1268);
+      // Bold geometric uppercase KAIZEN 改善 wordmark cleanly anchored at bottom
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = `800 36px ${ATHLETIC_FONT}`;
+      if ("letterSpacing" in spacedCtx) spacedCtx.letterSpacing = "8px";
+      ctx.fillText("KAIZEN 改善", 540, 1266);
+      if ("letterSpacing" in spacedCtx) spacedCtx.letterSpacing = "0px";
 
       ctx.restore();
     }
@@ -351,27 +261,27 @@ export function WeeklyShareCardModal({
       ctx.fillStyle = "#0B0B0C";
       ctx.fillRect(0, 0, 1080, 1350);
 
-      const grad = ctx.createRadialGradient(900, 140, 20, 900, 140, 520);
-      grad.addColorStop(0, "rgba(198, 244, 50, 0.16)");
+      const grad = ctx.createRadialGradient(920, 120, 20, 920, 120, 520);
+      grad.addColorStop(0, "rgba(255, 255, 255, 0.06)");
       grad.addColorStop(1, "rgba(11, 11, 12, 0)");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 1080, 1350);
 
       ctx.fillStyle = "#C6F432";
-      ctx.font = "700 26px system-ui, -apple-system, sans-serif";
+      ctx.font = `700 22px ${ATHLETIC_FONT}`;
       ctx.fillText(
-        isToday ? "TODAY'S PROGRESS REPORT" : "WEEKLY PROGRESS REPORT",
+        isToday ? "TODAY'S PROGRESS" : "7-DAY PROGRESS",
         72,
-        105
+        102
       );
 
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = "700 60px system-ui, -apple-system, sans-serif";
-      ctx.fillText(`${stats.firstName}'s ${isToday ? "Day" : "Week"}`, 72, 180);
+      ctx.font = `800 58px ${ATHLETIC_FONT}`;
+      ctx.fillText(`${stats.firstName}'s ${isToday ? "Day" : "Week"}`, 72, 176);
 
-      ctx.fillStyle = "#9CA3AF";
-      ctx.font = "500 28px system-ui, -apple-system, sans-serif";
-      ctx.fillText(subtitleRange, 72, 228);
+      ctx.fillStyle = "#A1A1AA";
+      ctx.font = `500 26px ${ATHLETIC_FONT}`;
+      ctx.fillText(subtitleRange, 72, 224);
 
       const tileW = 452;
       const tileH = 216;
@@ -385,10 +295,9 @@ export function WeeklyShareCardModal({
         startY,
         tileW,
         tileH,
-        "Daily Streak",
-        pluralDay(stats.mealStreakDays),
-        "Consistent daily tracking",
-        "#C6F432"
+        "Streak",
+        `🔥 ${stats.mealStreakDays}d`,
+        "All 4 daily quests complete"
       );
       drawStatTile(
         ctx,
@@ -396,10 +305,9 @@ export function WeeklyShareCardModal({
         startY,
         tileW,
         tileH,
-        "4L Water Streak",
-        pluralDay(stats.waterStreakDays),
-        `${isToday ? "Today" : "Avg"}: ${waterL} L`,
-        "#22D3EE"
+        "Hydration",
+        `${waterL} L`,
+        `Water streak: ${pluralDay(stats.waterStreakDays)}`
       );
       drawStatTile(
         ctx,
@@ -407,10 +315,9 @@ export function WeeklyShareCardModal({
         startY + tileH + gap,
         tileW,
         tileH,
-        isToday ? "Calories Today" : "Avg Calories",
-        `${kcalVal}`,
-        `Target: ${stats.calorieGoal} kcal/day`,
-        "#FFFFFF"
+        "Calories",
+        `${kcalVal.toLocaleString("en-IN")} kcal`,
+        `Target: ${stats.calorieGoal.toLocaleString("en-IN")} kcal`
       );
       drawStatTile(
         ctx,
@@ -418,10 +325,9 @@ export function WeeklyShareCardModal({
         startY + tileH + gap,
         tileW,
         tileH,
-        isToday ? "Protein Today" : "Avg Protein",
+        "Protein",
         `${proteinVal}g`,
-        `Target: ${stats.proteinGoal}g/day`,
-        "#C6F432"
+        `Target: ${stats.proteinGoal}g/day`
       );
       drawStatTile(
         ctx,
@@ -429,10 +335,9 @@ export function WeeklyShareCardModal({
         startY + (tileH + gap) * 2,
         tileW,
         tileH,
-        "Workouts Done",
-        `${stats.workoutsCompleted}`,
-        isToday ? "Completed today" : "Strength sessions",
-        "#C6F432"
+        "Goal Hit",
+        `${goalHitPct}%`,
+        `${stats.workoutsCompleted} workouts done`
       );
       drawStatTile(
         ctx,
@@ -440,47 +345,59 @@ export function WeeklyShareCardModal({
         startY + (tileH + gap) * 2,
         tileW,
         tileH,
-        "Steps Completed",
+        "Steps",
         displaySteps.toLocaleString("en-IN"),
-        isToday ? "steps today" : "total steps",
-        "#C6F432"
+        isToday ? "steps today" : "total steps"
       );
 
-      ctx.fillStyle = "#C6F432";
-      ctx.font = "800 36px system-ui, -apple-system, sans-serif";
-      ctx.fillText("KAIZEN · 改善", 72, 1265);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = `800 32px ${ATHLETIC_FONT}`;
+      ctx.fillText("KAIZEN 改善", 72, 1265);
     }
 
-    if (styleTab === "dark") {
-      renderDarkCard();
-      setPreviewUrl(canvas.toDataURL("image/png"));
-      return;
+    async function renderCard() {
+      try {
+        if (typeof document !== "undefined" && document.fonts?.ready) {
+          await document.fonts.ready;
+        }
+      } catch {
+        // ignore font loading failures
+      }
+      if (cancelled || !ctx || !canvas) return;
+
+      if (styleTab === "dark") {
+        renderDarkCard();
+        setPreviewUrl(canvas.toDataURL("image/png"));
+        return;
+      }
+
+      if (styleTab === "sticker") {
+        ctx.clearRect(0, 0, 1080, 1350);
+        renderStravaOverlay(true);
+        setPreviewUrl(canvas.toDataURL("image/png"));
+        return;
+      }
+
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        if (cancelled) return;
+        ctx.clearRect(0, 0, 1080, 1350);
+        drawImageCover(ctx, img, 1080, 1350);
+        renderStravaOverlay(false);
+        setPreviewUrl(canvas.toDataURL("image/png"));
+      };
+      img.onerror = () => {
+        if (cancelled) return;
+        ctx.fillStyle = "#0B0B0C";
+        ctx.fillRect(0, 0, 1080, 1350);
+        renderStravaOverlay(false);
+        setPreviewUrl(canvas.toDataURL("image/png"));
+      };
+      img.src = backdropSrc;
     }
 
-    if (styleTab === "sticker") {
-      ctx.clearRect(0, 0, 1080, 1350);
-      renderStravaOverlay(true);
-      setPreviewUrl(canvas.toDataURL("image/png"));
-      return;
-    }
-
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      if (cancelled) return;
-      ctx.clearRect(0, 0, 1080, 1350);
-      drawImageCover(ctx, img, 1080, 1350);
-      renderStravaOverlay(false);
-      setPreviewUrl(canvas.toDataURL("image/png"));
-    };
-    img.onerror = () => {
-      if (cancelled) return;
-      ctx.fillStyle = "#0B0B0C";
-      ctx.fillRect(0, 0, 1080, 1350);
-      renderStravaOverlay(false);
-      setPreviewUrl(canvas.toDataURL("image/png"));
-    };
-    img.src = backdropSrc;
+    void renderCard();
 
     return () => {
       cancelled = true;

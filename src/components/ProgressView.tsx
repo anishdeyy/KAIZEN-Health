@@ -63,7 +63,10 @@ import { HealthyTipLoader } from "@/components/HealthyTipLoader";
 import { PageHeroBanner } from "@/components/PageHeroBanner";
 import { DynamicQuoteFooter } from "@/components/DynamicQuoteFooter";
 import { WeeklyShareCardModal } from "@/components/WeeklyShareCardModal";
-import { computeThreeTrackStreaks } from "@/lib/streaks";
+import {
+  computeStrictQuestStreak,
+  computeThreeTrackStreaks,
+} from "@/lib/streaks";
 import { computeBodyweightReps } from "@/lib/workouts";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { ThemeToggle, useThemeMode } from "@/components/ThemeToggle";
@@ -174,10 +177,10 @@ export function ProgressView({
   hourOfDayIST,
   isWeekendTomorrow,
   profile,
-  dailyData,
-  workoutLogs,
+  dailyData = [],
+  workoutLogs = [],
   todayStepLogId,
-  initialBanditState,
+  initialBanditState = {},
 }: ProgressViewProps) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -191,14 +194,18 @@ export function ProgressView({
   );
 
   const [range, setRange] = useState<"7d" | "30d">("7d");
-  const [dataRows, setDataRows] = useState<DailyAggregate[]>(dailyData);
-  const [allWorkouts, setAllWorkouts] =
-    useState<OfflineWorkoutLog[]>(workoutLogs);
+  const [dataRows, setDataRows] = useState<DailyAggregate[]>(() =>
+    Array.isArray(dailyData) ? dailyData : []
+  );
+  const [allWorkouts, setAllWorkouts] = useState<OfflineWorkoutLog[]>(() =>
+    Array.isArray(workoutLogs) ? workoutLogs : []
+  );
   const [stepId, setStepId] = useState<string>(
     () => todayStepLogId ?? safeUUID()
   );
   const [weightInput, setWeightInput] = useState<string>(() => {
-    const todayWeight = dailyData.find((d) => d.date === todayDate)?.weightKg;
+    const safeDaily = Array.isArray(dailyData) ? dailyData : [];
+    const todayWeight = safeDaily.find((d) => d.date === todayDate)?.weightKg;
     return String(todayWeight ?? profile.weight_kg ?? 70);
   });
   const [bodyFatInput, setBodyFatInput] = useState<string>("");
@@ -519,32 +526,22 @@ export function ProgressView({
     const adherenceRate7d =
       mealLogged7.length > 0 ? adherent7 / mealLogged7.length : 0;
 
-    // Current & best daily streak across fetched window
-    let currentStreak = 0;
-    const rev = [...dataRows].reverse();
-    let started = false;
-    for (let i = 0; i < rev.length; i++) {
-      const hasLog =
-        rev[i].kcal > 0 || rev[i].steps > 0 || rev[i].workoutSets > 0;
-      if (i === 0 && !hasLog) continue;
-      if (hasLog) {
-        started = true;
-        currentStreak++;
-      } else if (started || i > 0) {
-        break;
-      }
-    }
-
-    let bestStreak = 0;
-    let running = 0;
-    for (const d of dataRows) {
-      if (d.kcal > 0 || d.steps > 0 || d.workoutSets > 0) {
-        running++;
-        if (running > bestStreak) bestStreak = running;
-      } else {
-        running = 0;
-      }
-    }
+    // Strict 4-Quest Daily Streak (only counts days with all 4 daily quests complete)
+    const strictStreakResult = computeStrictQuestStreak({
+      daysAsc: dataRows.map((d) => ({
+        date: d.date,
+        mealCount: d.kcal > 0 ? 1 : 0,
+        proteinG: d.protein,
+        waterMl: d.waterMl,
+        steps: d.steps,
+        strengthSets: d.workoutSets,
+      })),
+      todayDate,
+      weightKg,
+      proteinTargetG: targets.proteinTargetG,
+    });
+    const currentStreak = strictStreakResult.currentStreak;
+    const bestStreak = strictStreakResult.bestStreak;
 
     // Hydration & Protein consistency over active window
     const hasRecentStrength = windowDays.some((d) => d.workoutSets > 0);
@@ -605,6 +602,7 @@ export function ProgressView({
     last7Days,
     windowDays,
     dataRows,
+    todayDate,
     profile.adaptive_tdee,
     weightKg,
     targets,
@@ -1146,7 +1144,7 @@ export function ProgressView({
     return {
       firstName,
       dateRangeLabel: `${formatShortDay(startDay)} – ${formatShortDay(endDay)}`,
-      mealStreakDays: threeTrackStreaks.mealStreakDays,
+      mealStreakDays: kpis.currentStreak,
       waterStreakDays: threeTrackStreaks.waterStreakDays,
       avgKcal: kpis.avgKcal,
       calorieGoal: profile.adaptive_tdee,
@@ -1191,7 +1189,7 @@ export function ProgressView({
         : "border-[var(--accent)] text-[var(--accent)]";
 
   return (
-    <div className="relative min-h-screen pb-24 text-[var(--text-primary)]">
+    <div className="relative min-h-screen pb-28 text-[var(--text-primary)]">
       <AmbientBackdrop
         darkImage="/images/bg-progress.jpg"
         lightImage="/images/bg-progress.jpg"
@@ -1267,28 +1265,28 @@ export function ProgressView({
         {/* Prominent Streak Banner */}
         <section className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-[var(--accent)]/55 bg-[var(--bg-card)]/95 p-4 shadow-md backdrop-blur-md">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent)]/15 text-[var(--accent)]">
-              <Flame className="h-5 w-5" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-orange-500/40 bg-orange-500/15 text-lg">
+              <span aria-hidden="true">🔥</span>
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-base font-bold">
-                  {kpis.currentStreak}{" "}
+                <span className="text-base font-extrabold tabular-nums">
+                  🔥 {kpis.currentStreak}{" "}
                   {kpis.currentStreak === 1 ? "Day" : "Days"} Streak
                 </span>
                 <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
-                  Best: {kpis.bestStreak}d
+                  Best: 🔥 {kpis.bestStreak}d
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                Don&apos;t break the chain — missing a day resets your streak to 0.
+                Complete all 4 daily quests each day to grow your 🔥 streak.
               </p>
             </div>
           </div>
 
           <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--bg-page)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
             {kpis.mealLoggedCount > 0
-              ? `${kpis.adherencePct}% ${rangeLabel} Adherence`
+              ? `${kpis.adherencePct}% ${rangeLabel} On-Target`
               : "Add a meal today"}
           </span>
         </section>
@@ -2197,8 +2195,8 @@ export function ProgressView({
               </div>
 
               <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-                Ranked for your {profile.diet_type} diet &amp; macro gap via
-                LinUCB Bandit. Like/skip to adapt, or add directly.
+                Tailored for your {profile.diet_type} diet &amp; macro gap.
+                Like or skip to personalize your next picks.
               </p>
 
               {banditFeedbackMsg && (
@@ -2254,7 +2252,7 @@ export function ProgressView({
                 </div>
               ) : (
                 <div className="mt-4 space-y-3">
-                  {banditRecommendations.slice(0, 3).map(({ arm, ucbScore, pulls }) => (
+                  {banditRecommendations.slice(0, 3).map(({ arm, pulls }) => (
                     <div
                       key={arm.id}
                       className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-3.5"
@@ -2262,7 +2260,7 @@ export function ProgressView({
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                            {arm.mealSlot} · UCB {ucbScore}
+                            {arm.mealSlot} · Smart Pick
                             {pulls > 0 ? ` · ${pulls} rated` : ""}
                           </span>
                           <h3 className="mt-0.5 text-sm font-semibold">
