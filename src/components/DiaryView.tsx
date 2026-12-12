@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   BookmarkPlus,
+  Camera,
   CheckCircle2,
   Copy,
   Plus,
@@ -109,6 +110,9 @@ export function DiaryView({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [barcodeOpen, setBarcodeOpen] = useState(false);
+  const [scanningMenu, setScanningMenu] = useState(false);
+  const [menuRefreshTick, setMenuRefreshTick] = useState(0);
+  const menuFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Saved Combos ("My Thalis")
   const [savedCombos, setSavedCombos] = useState<OfflineSavedCombo[]>([]);
@@ -638,22 +642,92 @@ export function DiaryView({
               </div>
             ) : (
               <div className="flex flex-col space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     Quick Search &amp; Add
                   </h2>
-                  <button
-                    type="button"
-                    onClick={() => setDiaryTab("custom")}
-                    className="text-xs font-semibold text-[var(--accent)] hover:underline"
-                  >
-                    + Custom Entry
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <input
+                      ref={menuFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        setScanningMenu(true);
+                        setStatusMessage("Reading menu photo...");
+                        try {
+                          const fd = new FormData();
+                          fd.append("image", file);
+                          const res = await fetch("/api/scan-menu", {
+                            method: "POST",
+                            body: fd,
+                          });
+                          const data = (await res.json()) as {
+                            dishes?: FoodItem[];
+                            addedCount?: number;
+                            error?: string;
+                          };
+                          if (!res.ok || !Array.isArray(data.dishes)) {
+                            setStatusMessage(
+                              data.error || "Could not read menu photo."
+                            );
+                            return;
+                          }
+                          const db = getDb();
+                          if (db && data.dishes.length > 0) {
+                            const existing = await db.foods.toArray();
+                            const existingNames = new Set(
+                              existing.map((f) => f.name.toLowerCase())
+                            );
+                            const baseId = -Math.floor(Date.now() % 1000000) - 200000;
+                            const newEntries: FoodItem[] = data.dishes
+                              .filter((d) => !existingNames.has(d.name.toLowerCase()))
+                              .map((d, idx) => ({
+                                ...d,
+                                id: baseId - idx,
+                              }));
+                            if (newEntries.length > 0) {
+                              await db.foods.bulkPut(newEntries);
+                            }
+                          }
+                          setDiaryTab("all");
+                          setMenuRefreshTick((t) => t + 1);
+                          setStatusMessage(
+                            `Added ${data.dishes.length} dishes from menu!`
+                          );
+                        } catch {
+                          setStatusMessage("Menu scan failed. Please try again.");
+                        } finally {
+                          setScanningMenu(false);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={scanningMenu}
+                      onClick={() => menuFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] disabled:opacity-60"
+                    >
+                      <Camera className="h-3.5 w-3.5 text-[var(--accent)]" />
+                      <span>{scanningMenu ? "Scanning..." : "Scan Menu"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDiaryTab("custom")}
+                      className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                    >
+                      + Custom Entry
+                    </button>
+                  </div>
                 </div>
 
                 <FoodSearchResultsPanel
                   supabase={supabase}
                   active={diaryTab === "all" || diaryTab === "supplements"}
+                  refreshTrigger={menuRefreshTick}
                   defaultDietFilter={userDietType}
                   controlledCuisineFilter={
                     diaryTab === "supplements" ? "supplement" : "all"

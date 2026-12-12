@@ -13,7 +13,7 @@ import {
 } from "@/lib/db";
 
 const FOODS_SYNC_TTL_MS = 24 * 60 * 60 * 1000;
-const FOODS_CACHE_VERSION = "v9";
+const FOODS_CACHE_VERSION = "v10";
 
 /**
  * Populates Dexie IndexedDB `foods` strictly with `is_core_offline = true` items
@@ -99,6 +99,9 @@ export async function syncFoodsToIndexedDb(
   const hasEggAccuracyFix = loadedFoods.some(
     (f) => f.name === "Egg Omelette (1 Egg, Home Style)"
   );
+  const hasQsrAndMcdonalds = loadedFoods.some(
+    (f) => f.source === "McDonald's India Official"
+  );
   if (
     loadedFoods.length === 0 ||
     !hasCuratedOrRegional ||
@@ -106,7 +109,8 @@ export async function syncFoodsToIndexedDb(
     !hasEverydayMenus ||
     !hasDrinksSweets ||
     !hasRestaurantMenus ||
-    !hasEggAccuracyFix
+    !hasEggAccuracyFix ||
+    !hasQsrAndMcdonalds
   ) {
     try {
       const res = await fetch("/data/indian_foods.json");
@@ -136,6 +140,45 @@ export async function syncFoodsToIndexedDb(
       }
     } catch {
       // Ignore if offline
+    }
+  }
+
+  // Also merge any user-scanned private menu dishes from public.user_custom_foods
+  if (typeof navigator === "undefined" || navigator.onLine) {
+    try {
+      const { data: customRows, error: customErr } = await supabase
+        .from("user_custom_foods")
+        .select(
+          "name, local_names, aliases, serving_label, serving_grams, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, diet_type, cuisine, source"
+        )
+        .limit(300);
+      if (!customErr && customRows && customRows.length > 0) {
+        const existingLower = new Set(loadedFoods.map((f) => f.name.toLowerCase()));
+        customRows.forEach((row, idx) => {
+          const name = String(row.name || "").trim();
+          if (!name || existingLower.has(name.toLowerCase())) return;
+          existingLower.add(name.toLowerCase());
+          loadedFoods.push({
+            id: -100000 - idx,
+            name,
+            local_names: (row.local_names as string | null) ?? null,
+            aliases: (row.aliases as string | null) ?? undefined,
+            serving_label: String(row.serving_label || "1 serving"),
+            serving_grams: Number(row.serving_grams || 100),
+            kcal_100g: Number(row.kcal_100g || 0),
+            protein_100g: Number(row.protein_100g || 0),
+            carbs_100g: Number(row.carbs_100g || 0),
+            fat_100g: Number(row.fat_100g || 0),
+            fiber_100g: Number(row.fiber_100g || 0),
+            diet_type: (row.diet_type as FoodItem["diet_type"]) || "veg",
+            source: String(row.source || "Scanned Menu"),
+            cuisine: String(row.cuisine || "regional"),
+            is_core_offline: true,
+          });
+        });
+      }
+    } catch {
+      // Ignore if table not migrated yet or offline
     }
   }
 

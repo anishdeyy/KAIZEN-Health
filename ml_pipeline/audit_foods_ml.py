@@ -1,5 +1,7 @@
+import argparse
 import json
 import re
+import sys
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -25,7 +27,7 @@ CATEGORIES = [
 ]
 
 BEVERAGE_RE = re.compile(
-    r"\b(tea|chai|cha|coffee|latte|americano|cappuccino|mocha|matcha|frappuccino|lassi|chaas|buttermilk|milk|shake|smoothie|juice|soup|sattu\s*drink|water|red\s*bull|monster|sting|hell\s*energy|gatorade|electral|ors|coke|coca-?cola|cola|pepsi|thums\s*up|sprite|limca|7up|mountain\s*dew|fanta|mirinda|appy\s*fizz|lahori|zeera|soda|nimbooz|ginger\s*ale|tonic|maaza|frooti|slice|tropicana|aamras|jaljeera|aam\s*panna|amul\s*kool|daab|ganne\s*ka\s*ras|drink)\b",
+    r"\b(tea|chai|cha|coffee|latte|americano|cappuccino|mocha|matcha|frappuccino|frappe|espresso|macchiato|hot\s*chocolate|mcfloat|cooler|milkshake|lassi|chaas|buttermilk|milk|shake|smoothie|juice|soup|sattu\s*drink|water|red\s*bull|monster|sting|hell\s*energy|gatorade|electral|ors|coke|coca-?cola|cola|pepsi|thums\s*up|sprite|limca|7up|mountain\s*dew|fanta|mirinda|appy\s*fizz|lahori|zeera|soda|nimbooz|ginger\s*ale|tonic|maaza|frooti|slice|tropicana|aamras|jaljeera|aam\s*panna|amul\s*kool|daab|ganne\s*ka\s*ras|drink)\b",
     re.I,
 )
 NON_BEVERAGE_RE = re.compile(
@@ -281,6 +283,21 @@ def main() -> None:
         )
     SQL_PATH.write_text("\n".join(sql_lines) + "\n", encoding="utf-8")
 
+    return after_metrics
+
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="KAIZEN 5-Fold CV + Atwater Physics Food Audit")
+    parser.add_argument(
+        "--min-accuracy",
+        type=float,
+        default=95.0,
+        help="Minimum required post-fix ±10%% Atwater+ML consensus accuracy percentage",
+    )
+    args = parser.parse_args()
+    metrics = main()
+    acc = float(metrics.get("pct_within_10_consensus", 0.0))
+    if acc < args.min_accuracy:
+        print(f"ERROR: Post-fix accuracy {acc:.2f}% is below threshold {args.min_accuracy:.2f}%", file=sys.stderr)
+        sys.exit(1)
+    print(f"PASS: Post-fix accuracy {acc:.2f}% >= {args.min_accuracy:.2f}%")

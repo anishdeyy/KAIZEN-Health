@@ -60,6 +60,7 @@ interface FoodSearchResultsPanelProps {
   controlledCuisineFilter?: CuisineFilter;
   hideCuisineChips?: boolean;
   hideDietChips?: boolean;
+  refreshTrigger?: number;
 }
 
 export function FoodSearchResultsPanel({
@@ -75,6 +76,7 @@ export function FoodSearchResultsPanel({
   controlledCuisineFilter,
   hideCuisineChips = false,
   hideDietChips = false,
+  refreshTrigger = 0,
 }: FoodSearchResultsPanelProps) {
   const [query, setQuery] = useState("");
   const [dietFilter, setDietFilter] = useState<DietFilter>(defaultDietFilter);
@@ -141,7 +143,7 @@ export function FoodSearchResultsPanel({
       mounted = false;
       if (remoteTimer) clearTimeout(remoteTimer);
     };
-  }, [active, query, dietFilter, cuisineFilter, supabase]);
+  }, [active, query, dietFilter, cuisineFilter, supabase, refreshTrigger]);
 
   return (
     <div className="flex flex-col space-y-2.5">

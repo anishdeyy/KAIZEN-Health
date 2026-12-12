@@ -18,16 +18,19 @@ export function formatFoodDisplayName(name: string): string {
 }
 
 const BEVERAGE_REGEX =
-  /\b(tea|chai|cha|coffee|latte|americano|cappuccino|mocha|matcha|frappuccino|lassi|chaas|buttermilk|milk|shake|smoothie|juice|soup|sattu\s*drink|water|red\s*bull|monster|sting|hell\s*energy|gatorade|electral|ors|coke|coca-?cola|cola|pepsi|thums\s*up|sprite|limca|7up|mountain\s*dew|fanta|mirinda|appy\s*fizz|lahori|zeera|soda|nimbooz|ginger\s*ale|tonic|maaza|frooti|slice|tropicana|aamras|jaljeera|aam\s*panna|amul\s*kool|daab|ganne\s*ka\s*ras|ras|drink)\b/i;
+  /\b(tea|chai|cha|coffee|latte|americano|cappuccino|mocha|matcha|frappuccino|frappe|espresso|macchiato|hot\s*chocolate|mcfloat|cooler|falooda|sarbath|payasam|kheer|milkshake|lassi|chaas|buttermilk|milk|shake|smoothie|juice|soup|sattu\s*drink|water|red\s*bull|monster|sting|hell\s*energy|gatorade|electral|ors|coke|coca-?cola|cola|pepsi|thums\s*up|sprite|limca|7up|mountain\s*dew|fanta|mirinda|appy\s*fizz|lahori|zeera|soda|nimbooz|ginger\s*ale|tonic|maaza|frooti|slice|tropicana|aamras|jaljeera|aam\s*panna|amul\s*kool|daab|ganne\s*ka\s*ras|ras|drink)\b/i;
 
 const NON_BEVERAGE_EXCLUSION_REGEX =
-  /\b(cake|paneer|chocolate|barfi|burfi|mithai|halwa|peda|biscuit|biskit|rusk|toastea|cookie|brownie|powder|dry|flakes|cream\s*roll|sandwich|idli|momo|momos|rice|oats)\b/i;
+  /\b(cake|paneer|barfi|burfi|mithai|halwa|peda|biscuit|biskit|rusk|toastea|cookie|brownie|powder|dry|flakes|cream\s*roll|sandwich|idli|momo|momos|rice|oats|burger|wrap|mcwrap|muffin|sundae|mcflurry|mcswirl|cone|croissant|cheesecake|pizza|breadsticks)\b/i;
+
+const LIQUID_CHOCOLATE_REGEX =
+  /\b(hot\s*chocolate|chocolate\s*shake|chocolate\s*milkshake|chocolate\s*frappe|dark\s*chocolate\s*frappe|mocha)\b/i;
 
 const PLATE_BOWL_OVERRIDE_REGEX =
   /\b(pav\s*bhaji|bhaji\s*pav|misal\s*pav|usal\s*pav|chowmein|noodles|chopsuey|pasta|biryani|biriyani|fried\s*rice|pulao|pulav|khichdi|khichadi|khichri|dal\s*tadka|egg\s*tadka|dal\s*fry|dal\s*palak|dal\s*kolhapuri|dal\s*makhani|tadka|curry|butter\s*masala|kadai|karahi|shahi|do-piyaza|do\s*pyaza|pyaza|korma|vindaloo|rogan\s*josh|saagwala|chettinad|dhansak|jalfrezi|musallam|kalimirch|hyderabadi|mughlai|afghani|adraki|manchurian|chilli\s*mushroom|chilli\s*paneer|chilli\s*sauce|garlic\s*sauce|hunan\s*sauce|bean\s*sauce|pepper\s*sauce|thai\s*red|thai\s*green|mixed\s*veg|chana\s*masala|chole\s*bhature|bhel\s*puri|chaat|raita|curd|halwa|basundi|boondi|mixture|omapodi|karasev|sev|kara\s*pori|french\s*fries|kadhi)\b/i;
 
 const COUNTABLE_REGEX =
-  /\b(biscuit|biskit|rusk|toastea|cookie|brownie|khari|bun|cream\s*roll|momo|momos|samosa|vada|vadai|pav|pao|patties|puff|kulcha|naan|roti|phulka|chapati|chapathi|paratha|parantha|parotta|luchi|kochuri|kachori|dalpuri|radhaballavi|idli|idly|dosa|dosai|uttapam|egg|eggs|anda|omelette|omelet|kabab|kebab|tikka|lollipop|fish\s*finger|tandoori\s*chicken|dragon\s*chicken|chicken\s*65|paneer\s*65|appam|puttu|idiyappam|pesarattu|dhokla|bhatura|bhature|puri|poori|bhakri|thepla|cheela|chilla|pakora|pakoda|vada\s*pav|samosa\s*pav|bread|toast|sandwich|laddu|ladoo|mysore\s*pak|burfi|barfi|katli|peda|cham\s*cham|rasgulla|golla|gulab\s*jamun|petha|soan\s*papdi|jalebi|imarti|jangri|badhusha|balushahi|chandrakala|athirasam|ghewar|mohanthal|chikki|baklava|papad|murukku|thattai|seedai|mathri|papdi|gathiya|garlic\s*bread|sev\s*puri|pani\s*puri|golgappa|cutlet|tikki|scoop|banana|apple|orange|mango|guava|almonds|peanuts|bhaji)\b/i;
+  /\b(biscuit|biskit|rusk|toastea|cookie|brownie|khari|bun|cream\s*roll|momo|momos|samosa|vada|vadai|pav|pao|patties|puff|kulcha|naan|roti|phulka|chapati|chapathi|paratha|parantha|parotta|luchi|kochuri|kachori|dalpuri|radhaballavi|idli|idly|dosa|dosai|uttapam|egg|eggs|anda|omelette|omelet|kabab|kebab|tikka|lollipop|fish\s*finger|tandoori\s*chicken|dragon\s*chicken|chicken\s*65|paneer\s*65|appam|puttu|idiyappam|pesarattu|dhokla|bhatura|bhature|puri|poori|bhakri|thepla|cheela|chilla|pakora|pakoda|vada\s*pav|samosa\s*pav|bread|toast|sandwich|laddu|ladoo|mysore\s*pak|burfi|barfi|katli|peda|cham\s*cham|rasgulla|golla|gulab\s*jamun|petha|soan\s*papdi|jalebi|imarti|jangri|badhusha|balushahi|chandrakala|athirasam|ghewar|mohanthal|chikki|baklava|papad|murukku|thattai|seedai|mathri|papdi|gathiya|garlic\s*bread|sev\s*puri|pani\s*puri|golgappa|cutlet|tikki|scoop|banana|apple|orange|mango|guava|almonds|peanuts|bhaji|slice|burger|wrap|mcwrap|muffin|pizza|breadsticks|zingy\s*parcel|taco|mcflurry|sundae|cone|mcswirl|croissant|cheesecake|hot\s*cake|hash\s*brown|strips|wings|popcorn|fish\s*fry|pomfret|kabiraji|meatball|nuggets|bonda|punugulu|bajji|paniyaram)\b/i;
 
 const MULTI_PIECE_SNACK_REGEX =
   /\b(momo|momos|kabab|kebab|lollipop|fish\s*finger|dragon\s*chicken|chicken\s*65|paneer\s*65|malai\s*tikka|pakoda|pakora|puri|golgappa)\b/i;
@@ -37,6 +40,9 @@ export function isBeverageFood(
 ): boolean {
   const name = food.name || "";
   if (NON_BEVERAGE_EXCLUSION_REGEX.test(name)) return false;
+  if (/\bchocolate\b/i.test(name) && !LIQUID_CHOCOLATE_REGEX.test(name)) {
+    return false;
+  }
   if (/\b\d+\s*ml\b/i.test(food.serving_label || "")) return true;
   const hay = `${name} ${food.serving_label || ""}`;
   return BEVERAGE_REGEX.test(hay);

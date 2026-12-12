@@ -1,0 +1,36 @@
+name: KAIZEN Food ML Audit & Retrain
+
+on:
+  push:
+    paths:
+      - "public/data/**"
+      - "ml_pipeline/**"
+  schedule:
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+
+jobs:
+  verify-food-ml:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install ML verification dependencies
+        run: pip install --upgrade pip pandas numpy scikit-learn
+
+      - name: Run 5-Fold CV + Atwater Physics Food Audit
+        run: python ml_pipeline/audit_foods_ml.py --min-accuracy 95
+
+      - name: Upload ML audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: food-audit-report
+          path: ml_pipeline/food_audit_report.json

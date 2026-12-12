@@ -1,26 +1,40 @@
 {
   "model": "HistGradientBoostingRegressor + 5-Fold KFold + Atwater Physics",
   "before_fix": {
-    "total_foods": 2189,
-    "r2": 0.988,
-    "mae_kcal": 7.23,
-    "pct_within_10_consensus": 98.77,
-    "pct_within_10_atwater": 98.63
+    "total_foods": 2566,
+    "r2": 0.9762,
+    "mae_kcal": 7.42,
+    "pct_within_10_consensus": 98.48,
+    "pct_within_10_atwater": 98.79
   },
   "after_fix": {
-    "total_foods": 2189,
-    "r2": 0.988,
-    "mae_kcal": 7.23,
-    "pct_within_10_consensus": 98.77,
-    "pct_within_10_atwater": 98.63
+    "total_foods": 2566,
+    "r2": 0.9762,
+    "mae_kcal": 7.44,
+    "pct_within_10_consensus": 98.56,
+    "pct_within_10_atwater": 98.83
   },
-  "total_auto_repaired": 0,
+  "total_auto_repaired": 1,
   "fix_breakdown": {
     "mass_overflow": 0,
-    "broken_calorie_label": 0,
+    "broken_calorie_label": 1,
     "omelette_portion_trap": 0,
     "beverage_katori_label": 0,
     "biscuit_portion_trap": 0
   },
-  "repaired_samples": []
+  "repaired_samples": [
+    {
+      "name": "Mango McSwirl",
+      "reasons": [
+        "broken_calorie_label"
+      ],
+      "serving_label": "1 cone (91g)",
+      "serving_grams": 91,
+      "kcal_100g": 190.6,
+      "protein_100g": 2.9,
+      "carbs_100g": 21.3,
+      "fat_100g": 10.2,
+      "fiber_100g": 1
+    }
+  ]
 }
