@@ -32,6 +32,7 @@ import {
 } from "@/lib/sync";
 import {
   computePortionMacros,
+  formatFoodDisplayName,
   getDefaultUnitId,
   getServingUnitOptions,
   isBeverageFood,
@@ -233,7 +234,7 @@ export function DiaryView({
         user_id: userId,
         log_date: todayDate,
         meal_slot: slot,
-        food_name: selectedFood.name,
+        food_name: formatFoodDisplayName(selectedFood.name),
         quantity_label: computedPortion.quantityLabel,
         kcal: computedPortion.kcal,
         protein_g: computedPortion.protein_g,
@@ -553,7 +554,9 @@ export function DiaryView({
                 </div>
 
                 <div>
-                  <h2 className="text-lg font-semibold">{selectedFood.name}</h2>
+                  <h2 className="text-lg font-semibold">
+                    {formatFoodDisplayName(selectedFood.name)}
+                  </h2>
                   <p className="text-xs text-[var(--text-muted)]">
                     {computedPortion.quantityLabel} ·{" "}
                     <strong className="text-[var(--accent)]">
@@ -943,7 +946,7 @@ export function DiaryView({
                         >
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium">
-                              {item.food_name}
+                              {formatFoodDisplayName(item.food_name)}
                             </p>
                             <p className="text-xs text-[var(--text-muted)]">
                               {item.quantity_label || "1 serving"} ·{" "}

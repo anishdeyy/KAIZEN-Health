@@ -6,26 +6,38 @@ export interface ServingUnitOption {
   grams: number | null; // null means Custom grams / Custom ml
 }
 
+/**
+ * Strips trailing or inline technical catalog tags like (IFCT), (INDB), (USDA), (OFF), [IFCT], [INDB]
+ * for clean, human-readable UI display while keeping underlying search matching intact.
+ */
+export function formatFoodDisplayName(name: string): string {
+  return String(name || "")
+    .replace(/\s*(?:\(|\[)\s*(?:IFCT|INDB|USDA|OFF)\s*(?:\)|\])/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 const BEVERAGE_REGEX =
-  /\b(tea|chai|cha|coffee|latte|americano|cappuccino|mocha|matcha|frappuccino|lassi|chaas|buttermilk|milk|shake|juice|soup|sattu\s*drink|water)\b/i;
+  /\b(tea|chai|cha|coffee|latte|americano|cappuccino|mocha|matcha|frappuccino|lassi|chaas|buttermilk|milk|shake|juice|soup|sattu\s*drink|water|red\s*bull|monster|sting|hell\s*energy|gatorade|electral|ors|coke|coca-?cola|pepsi|thums\s*up|sprite|limca|7up|mountain\s*dew|fanta|mirinda|appy\s*fizz|lahori|zeera|soda|nimbooz|ginger\s*ale|tonic|maaza|frooti|slice|tropicana|aamras|jaljeera|aam\s*panna|amul\s*kool|daab|ganne\s*ka\s*ras|ras)\b/i;
 
 const NON_BEVERAGE_EXCLUSION_REGEX =
-  /\b(cake|paneer|chocolate|barfi|burfi|mithai|biscuit|biskit|rusk|toastea|cookie|brownie|powder|dry|flakes|cream\s*roll|sandwich|idli|momo|momos|rice|oats)\b/i;
+  /\b(cake|paneer|chocolate|barfi|burfi|mithai|halwa|peda|biscuit|biskit|rusk|toastea|cookie|brownie|powder|dry|flakes|cream\s*roll|sandwich|idli|momo|momos|rice|oats)\b/i;
 
 const PLATE_BOWL_OVERRIDE_REGEX =
-  /\b(pav\s*bhaji|bhaji\s*pav|misal\s*pav|usal\s*pav|chowmein|pasta|biryani|biriyani|fried\s*rice|pulao|pulav|khichdi|khichadi|khichri|dal\s*tadka|egg\s*tadka|tadka|curry|butter\s*masala|kadai|karahi|shahi|do-piyaza|do\s*pyaza|mixed\s*veg|chana\s*masala|chole\s*bhature)\b/i;
+  /\b(pav\s*bhaji|bhaji\s*pav|misal\s*pav|usal\s*pav|chowmein|noodles|chopsuey|pasta|biryani|biriyani|fried\s*rice|pulao|pulav|khichdi|khichadi|khichri|dal\s*tadka|egg\s*tadka|dal\s*fry|dal\s*palak|dal\s*kolhapuri|dal\s*makhani|tadka|curry|butter\s*masala|kadai|karahi|shahi|do-piyaza|do\s*pyaza|pyaza|korma|vindaloo|rogan\s*josh|saagwala|chettinad|dhansak|jalfrezi|musallam|kalimirch|hyderabadi|mughlai|afghani|adraki|manchurian|chilli\s*mushroom|chilli\s*paneer|chilli\s*sauce|garlic\s*sauce|hunan\s*sauce|bean\s*sauce|pepper\s*sauce|thai\s*red|thai\s*green|mixed\s*veg|chana\s*masala|chole\s*bhature|bhel\s*puri|chaat|raita|curd|halwa|basundi|boondi|mixture|omapodi|karasev|sev|kara\s*pori|french\s*fries|kadhi)\b/i;
 
 const COUNTABLE_REGEX =
-  /\b(biscuit|biskit|rusk|toastea|cookie|brownie|khari|bun|cream\s*roll|momo|momos|samosa|vada|vadai|pav|pao|patties|puff|kulcha|naan|roti|phulka|chapati|chapathi|paratha|parantha|parotta|luchi|kochuri|kachori|dalpuri|radhaballavi|idli|idly|dosa|dosai|uttapam|egg|eggs|anda|omelette|omelet|kabab|kebab|lollipop|fish\s*finger|tandoori\s*chicken|dragon\s*chicken|chicken\s*65|paneer\s*65|appam|puttu|idiyappam|pesarattu|dhokla|bhatura|bhature|puri|poori|bhakri|thepla|cheela|chilla|pakora|pakoda|vada\s*pav|samosa\s*pav|bread|toast|sandwich|laddu|ladoo|barfi|burfi|peda|gulab\s*jamun|jalebi|cutlet|tikki|scoop|banana|apple|orange|mango|guava|almonds|peanuts|bhaji)\b/i;
+  /\b(biscuit|biskit|rusk|toastea|cookie|brownie|khari|bun|cream\s*roll|momo|momos|samosa|vada|vadai|pav|pao|patties|puff|kulcha|naan|roti|phulka|chapati|chapathi|paratha|parantha|parotta|luchi|kochuri|kachori|dalpuri|radhaballavi|idli|idly|dosa|dosai|uttapam|egg|eggs|anda|omelette|omelet|kabab|kebab|tikka|lollipop|fish\s*finger|tandoori\s*chicken|dragon\s*chicken|chicken\s*65|paneer\s*65|appam|puttu|idiyappam|pesarattu|dhokla|bhatura|bhature|puri|poori|bhakri|thepla|cheela|chilla|pakora|pakoda|vada\s*pav|samosa\s*pav|bread|toast|sandwich|laddu|ladoo|mysore\s*pak|burfi|barfi|katli|peda|cham\s*cham|rasgulla|golla|gulab\s*jamun|petha|soan\s*papdi|jalebi|imarti|jangri|badhusha|balushahi|chandrakala|athirasam|ghewar|mohanthal|chikki|baklava|papad|murukku|thattai|seedai|mathri|papdi|gathiya|garlic\s*bread|sev\s*puri|pani\s*puri|golgappa|cutlet|tikki|scoop|banana|apple|orange|mango|guava|almonds|peanuts|bhaji)\b/i;
 
 const MULTI_PIECE_SNACK_REGEX =
-  /\b(momo|momos|kabab|kebab|lollipop|fish\s*finger|dragon\s*chicken|chicken\s*65|paneer\s*65)\b/i;
+  /\b(momo|momos|kabab|kebab|lollipop|fish\s*finger|dragon\s*chicken|chicken\s*65|paneer\s*65|malai\s*tikka|pakoda|pakora|puri|golgappa)\b/i;
 
 export function isBeverageFood(
   food: Pick<FoodItem, "name" | "serving_label">
 ): boolean {
   const name = food.name || "";
   if (NON_BEVERAGE_EXCLUSION_REGEX.test(name)) return false;
+  if (/\b\d+\s*ml\b/i.test(food.serving_label || "")) return true;
   const hay = `${name} ${food.serving_label || ""}`;
   return BEVERAGE_REGEX.test(hay);
 }
@@ -37,7 +49,9 @@ export function isCountableFood(
   const name = food.name || "";
   if (
     PLATE_BOWL_OVERRIDE_REGEX.test(name) &&
-    !/\b(luchi|kochuri|dalpuri|radhaballavi|paratha)\b/i.test(name)
+    !/\b(luchi|kochuri|dalpuri|radhaballavi|paratha|roti|naan|kulcha|tikka\s*kabab|malai\s*tikka|sev\s*puri|pani\s*puri|golgappa|sweet\s*boondi)\b/i.test(
+      name
+    )
   ) {
     return false;
   }
@@ -47,7 +61,9 @@ export function isCountableFood(
 
 function extractServingPieceCount(servingLabel: string | undefined): number {
   if (!servingLabel) return 1;
-  const m = servingLabel.match(/\b(\d+)\s*(?:pc|pcs|piece|pieces|poori|pooris|idli|vada|roll|rolls)\b/i);
+  const m = servingLabel.match(
+    /\b(\d+)\s*(?:pc|pcs|piece|pieces|poori|pooris|idli|vada|roll|rolls)\b/i
+  );
   if (!m) return 1;
   const n = Number(m[1]);
   return Number.isFinite(n) && n >= 2 && n <= 12 ? n : 1;
@@ -56,18 +72,34 @@ function extractServingPieceCount(servingLabel: string | undefined): number {
 export function formatServingSubtitle(
   food: Pick<FoodItem, "name" | "serving_label" | "serving_grams">
 ): string {
+  const isDrink = isBeverageFood(food);
   const amount = Math.round(food.serving_grams || 150);
-  if (isBeverageFood(food)) {
-    return `${food.serving_label || "1 tea cup"} (${amount}ml)`;
+  const unit = isDrink ? "ml" : "g";
+  const rawLabel = (
+    food.serving_label || (isDrink ? "1 tea cup" : "1 serving")
+  ).trim();
+  const normalizedLabel = isDrink
+    ? rawLabel.replace(/(\d+)\s*g\b/gi, "$1ml")
+    : rawLabel;
+
+  const compact = normalizedLabel.toLowerCase().replace(/\s+/g, "");
+  if (
+    compact === `${amount}${unit}` ||
+    compact === `${amount}g` ||
+    compact === `${amount}ml` ||
+    /\(\s*\d+\s*(?:g|ml)\s*\)/i.test(normalizedLabel)
+  ) {
+    return normalizedLabel;
   }
-  return `${food.serving_label || "1 serving"} (${amount}g)`;
+
+  return `${normalizedLabel} (${amount}${unit})`;
 }
 
 /**
  * Returns category-aware serving options for a food item:
- * - Beverages: 1 cutting cup (80ml), 1 tea cup (150ml), 1 mug / glass (250ml), [1 tall cup (350ml)], Custom ml
+ * - Beverages: packaged can/bottle/pack (if distinct) + cutting cup (80ml), tea cup (150ml), mug/glass (250ml), tall cup (350ml), Custom ml
  * - Piece / Countable items: 1 piece, 2 pieces, 4 pieces, [1 plate (6 pcs)], Custom grams
- * - Curries / Dal / Rice / Biryani / Chowmein / Pasta / Sabzi: small katori, katori, bowl, [plate], 100g, Custom grams
+ * - Curries / Dal / Rice / Biryani / Chowmein / Pasta / Sabzi / Namkeen: optional small serving (30-75g) + small katori (100g), katori (150g), bowl (250g), [plate], 100g, Custom grams
  */
 export function getServingUnitOptions(food: FoodItem): ServingUnitOption[] {
   if (food.cuisine === "supplement") {
@@ -75,7 +107,7 @@ export function getServingUnitOptions(food: FoodItem): ServingUnitOption[] {
     return [
       {
         id: "serving",
-        label: food.serving_label || `1 serving (${sg}g)`,
+        label: formatServingSubtitle(food),
         grams: sg,
       },
       { id: "100g", label: "100g", grams: 100 },
@@ -86,12 +118,20 @@ export function getServingUnitOptions(food: FoodItem): ServingUnitOption[] {
   const sg = Math.max(5, Math.round(food.serving_grams || 150));
 
   if (isBeverageFood(food)) {
-    const options: ServingUnitOption[] = [
+    const options: ServingUnitOption[] = [];
+    if (![80, 150, 250].includes(sg)) {
+      options.push({
+        id: "serving",
+        label: formatServingSubtitle(food),
+        grams: sg,
+      });
+    }
+    options.push(
       { id: "cutting_cup", label: "1 cutting cup (80ml)", grams: 80 },
       { id: "tea_cup", label: "1 tea cup (150ml)", grams: 150 },
-      { id: "mug_glass", label: "1 mug / glass (250ml)", grams: 250 },
-    ];
-    if (sg >= 320) {
+      { id: "mug_glass", label: "1 mug / glass (250ml)", grams: 250 }
+    );
+    if (sg >= 320 && !options.some((o) => o.grams === sg)) {
       options.push({
         id: "tall_cup",
         label: `1 tall cup (${sg}ml)`,
@@ -136,11 +176,19 @@ export function getServingUnitOptions(food: FoodItem): ServingUnitOption[] {
   }
 
   const labelLower = (food.serving_label || "").toLowerCase();
-  const options: ServingUnitOption[] = [
+  const options: ServingUnitOption[] = [];
+  if (sg < 90) {
+    options.push({
+      id: "serving",
+      label: formatServingSubtitle(food),
+      grams: sg,
+    });
+  }
+  options.push(
     { id: "small_katori", label: "1 small katori (100g)", grams: 100 },
     { id: "katori", label: "1 katori (150g)", grams: 150 },
-    { id: "bowl", label: "1 bowl (250g)", grams: 250 },
-  ];
+    { id: "bowl", label: "1 bowl (250g)", grams: 250 }
+  );
   if (labelLower.includes("plate") || sg >= 260) {
     const plateG = sg >= 260 ? sg : 300;
     options.push({
@@ -160,9 +208,9 @@ export function getDefaultUnitId(food: FoodItem): string {
   const labelLower = (food.serving_label || "").toLowerCase();
 
   if (isBeverageFood(food)) {
+    if (![80, 150, 250].includes(sg)) return "serving";
     if (sg <= 95) return "cutting_cup";
     if (sg <= 190) return "tea_cup";
-    if (sg >= 320) return "tall_cup";
     return "mug_glass";
   }
 
@@ -178,8 +226,10 @@ export function getDefaultUnitId(food: FoodItem): string {
     return "1pc";
   }
 
+  if (sg < 90) return "serving";
   if (labelLower.includes("plate") || sg >= 260) return "plate";
   if (labelLower.includes("bowl") || sg >= 190) return "bowl";
+  if (sg <= 115) return "small_katori";
   return "katori";
 }
 
@@ -197,9 +247,10 @@ export function computePortionMacros(
 
   const isLiquid = isBeverageFood(food);
   const unitSuffix = isLiquid ? "ml" : "g";
-  const shortUnit = unitOption.label.replace(/\s*\([^)]*\)$/, "").replace(/\s*\([^)]*\)/g, (m) =>
-    m.includes("pcs") ? m : ""
-  ).trim();
+  const shortUnit = unitOption.label
+    .replace(/\s*\([^)]*\)$/, "")
+    .replace(/\s*\([^)]*\)/g, (m) => (m.includes("pcs") ? m : ""))
+    .trim();
   const quantityLabel =
     unitOption.grams === null
       ? `${totalGrams}${unitSuffix}`

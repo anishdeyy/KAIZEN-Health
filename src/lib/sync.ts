@@ -13,7 +13,7 @@ import {
 } from "@/lib/db";
 
 const FOODS_SYNC_TTL_MS = 24 * 60 * 60 * 1000;
-const FOODS_CACHE_VERSION = "v6";
+const FOODS_CACHE_VERSION = "v7";
 
 /**
  * Populates Dexie IndexedDB `foods` strictly with `is_core_offline = true` items
@@ -48,7 +48,7 @@ export async function syncFoodsToIndexedDb(
     try {
       const pageSize = 1000;
       let from = 0;
-      while (loadedFoods.length < 2500) {
+      while (loadedFoods.length < 3500) {
         const res = await supabase
           .from("foods")
           .select(
@@ -90,11 +90,19 @@ export async function syncFoodsToIndexedDb(
   const hasEverydayMenus = loadedFoods.some(
     (f) => f.source === "Curated Shop & Cafe"
   );
+  const hasDrinksSweets = loadedFoods.some(
+    (f) => f.source === "Curated Drinks & Mithai"
+  );
+  const hasRestaurantMenus = loadedFoods.some(
+    (f) => f.source === "Curated Restaurant Menu"
+  );
   if (
     loadedFoods.length === 0 ||
     !hasCuratedOrRegional ||
     !hasSupplements ||
-    !hasEverydayMenus
+    !hasEverydayMenus ||
+    !hasDrinksSweets ||
+    !hasRestaurantMenus
   ) {
     try {
       const res = await fetch("/data/indian_foods.json");
@@ -108,7 +116,7 @@ export async function syncFoodsToIndexedDb(
           );
           const mergedRemote = loadedFoods.map((item) => {
             const match = seedByName.get(item.name.toLowerCase());
-            if (match && match.source === "Curated Shop & Cafe") {
+            if (match && match.source?.startsWith("Curated")) {
               return { ...match, id: item.id };
             }
             return item;
@@ -119,7 +127,7 @@ export async function syncFoodsToIndexedDb(
           const extra = seedFoods.filter(
             (s) => !existingNames.has(s.name.toLowerCase())
           );
-          loadedFoods = [...extra, ...mergedRemote].slice(0, 3000);
+          loadedFoods = [...extra, ...mergedRemote].slice(0, 3500);
         }
       }
     } catch {

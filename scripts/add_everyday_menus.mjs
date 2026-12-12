@@ -1724,23 +1724,45 @@ insert into public.foods (
   region,
   is_core_offline
 )
-values
+select
+  v.name,
+  v.local_names,
+  v.aliases,
+  v.serving_label,
+  v.serving_grams::numeric,
+  v.kcal_100g::numeric,
+  v.protein_100g::numeric,
+  v.carbs_100g::numeric,
+  v.fat_100g::numeric,
+  v.fiber_100g::numeric,
+  v.diet_type,
+  v.source,
+  v.cuisine,
+  v.region,
+  v.is_core_offline::boolean
+from (
+  values
 ${valueLines.join(",\n")}
-on conflict (name) do update set
-  local_names = excluded.local_names,
-  aliases = excluded.aliases,
-  serving_label = excluded.serving_label,
-  serving_grams = excluded.serving_grams,
-  kcal_100g = excluded.kcal_100g,
-  protein_100g = excluded.protein_100g,
-  carbs_100g = excluded.carbs_100g,
-  fat_100g = excluded.fat_100g,
-  fiber_100g = excluded.fiber_100g,
-  diet_type = excluded.diet_type,
-  source = excluded.source,
-  cuisine = excluded.cuisine,
-  region = excluded.region,
-  is_core_offline = true;
+) as v(
+  name,
+  local_names,
+  aliases,
+  serving_label,
+  serving_grams,
+  kcal_100g,
+  protein_100g,
+  carbs_100g,
+  fat_100g,
+  fiber_100g,
+  diet_type,
+  source,
+  cuisine,
+  region,
+  is_core_offline
+)
+where not exists (
+  select 1 from public.foods f where lower(f.name) = lower(v.name)
+);
 `;
 
 fs.writeFileSync(sqlPath, sqlContent, "utf8");

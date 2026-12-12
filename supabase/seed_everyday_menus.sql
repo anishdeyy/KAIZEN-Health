@@ -93,7 +93,24 @@ insert into public.foods (
   region,
   is_core_offline
 )
-values
+select
+  v.name,
+  v.local_names,
+  v.aliases,
+  v.serving_label,
+  v.serving_grams::numeric,
+  v.kcal_100g::numeric,
+  v.protein_100g::numeric,
+  v.carbs_100g::numeric,
+  v.fat_100g::numeric,
+  v.fiber_100g::numeric,
+  v.diet_type,
+  v.source,
+  v.cuisine,
+  v.region,
+  v.is_core_offline::boolean
+from (
+  values
   ('Milk Tea / Regular Chai (With Sugar)', 'dudh cha, regular tea, chai, tapri chai, doodh chai, chaha, tea with milk, cutting chai', 'dudh cha, regular tea, chai, tapri chai, doodh chai, chaha, tea with milk, cutting chai', '1 tea cup', 150, 50, 1.4, 7.2, 1.6, 0, 'veg', 'Curated Shop & Cafe', 'indian', 'Pan-India', true),
   ('Milk Tea / Chai (No Sugar / Sugar-Free)', 'bina cheeni chai, sugarless tea, sugar free chai, dudh cha without sugar, tea without sugar', 'bina cheeni chai, sugarless tea, sugar free chai, dudh cha without sugar, tea without sugar', '1 tea cup', 150, 30, 1.5, 2.4, 1.6, 0, 'veg', 'Curated Shop & Cafe', 'indian', 'Pan-India', true),
   ('Black Tea / Lal Cha (Without Milk, No Sugar)', 'tea without milk, black tea, red tea, lal cha, raw tea, kali chai, plain tea', 'tea without milk, black tea, red tea, lal cha, raw tea, kali chai, plain tea', '1 tea cup', 150, 1.3, 0, 0.3, 0, 0, 'veg', 'Curated Shop & Cafe', 'indian', 'Pan-India', true),
@@ -203,18 +220,23 @@ values
   ('Chocolate Chip Cookie', 'cafe chocochip cookie, bakery cookie, choco chip cookie', 'cafe chocochip cookie, bakery cookie, choco chip cookie', '1 piece', 45, 478, 5.5, 62, 23, 2, 'veg', 'Curated Shop & Cafe', 'western', 'Pan-India', true),
   ('Double Chocolate Brownie', 'chocolate brownie, walnut brownie, cafe brownie', 'chocolate brownie, walnut brownie, cafe brownie', '1 piece', 70, 450, 6, 54, 24, 2.8, 'veg', 'Curated Shop & Cafe', 'western', 'Pan-India', true),
   ('Egg & Cheese Breakfast Sandwich', 'egg cheese sandwich, cafe breakfast sandwich, starbucks egg sandwich', 'egg cheese sandwich, cafe breakfast sandwich, starbucks egg sandwich', '1 piece', 155, 235, 11.5, 23.5, 10.5, 1.5, 'egg', 'Curated Shop & Cafe', 'western', 'Pan-India', true)
-on conflict (name) do update set
-  local_names = excluded.local_names,
-  aliases = excluded.aliases,
-  serving_label = excluded.serving_label,
-  serving_grams = excluded.serving_grams,
-  kcal_100g = excluded.kcal_100g,
-  protein_100g = excluded.protein_100g,
-  carbs_100g = excluded.carbs_100g,
-  fat_100g = excluded.fat_100g,
-  fiber_100g = excluded.fiber_100g,
-  diet_type = excluded.diet_type,
-  source = excluded.source,
-  cuisine = excluded.cuisine,
-  region = excluded.region,
-  is_core_offline = true;
+) as v(
+  name,
+  local_names,
+  aliases,
+  serving_label,
+  serving_grams,
+  kcal_100g,
+  protein_100g,
+  carbs_100g,
+  fat_100g,
+  fiber_100g,
+  diet_type,
+  source,
+  cuisine,
+  region,
+  is_core_offline
+)
+where not exists (
+  select 1 from public.foods f where lower(f.name) = lower(v.name)
+);

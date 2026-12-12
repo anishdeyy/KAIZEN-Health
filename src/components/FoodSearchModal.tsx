@@ -9,6 +9,7 @@ import { saveMealOfflineFirst } from "@/lib/sync";
 import { safeUUID } from "@/lib/uuid";
 import {
   computePortionMacros,
+  formatFoodDisplayName,
   getDefaultUnitId,
   getServingUnitOptions,
   isBeverageFood,
@@ -116,7 +117,7 @@ export function FoodSearchModal({
         user_id: userId,
         log_date: todayDate,
         meal_slot: slot,
-        food_name: selectedFood.name,
+        food_name: formatFoodDisplayName(selectedFood.name),
         quantity_label: computedPortion.quantityLabel,
         kcal: computedPortion.kcal,
         protein_g: computedPortion.protein_g,
@@ -290,7 +291,7 @@ export function FoodSearchModal({
                     )}
                   </div>
                   <h3 className="mt-2 text-lg font-semibold">
-                    {selectedFood.name}
+                    {formatFoodDisplayName(selectedFood.name)}
                   </h3>
                   <p className="mt-1 text-xs text-[var(--text-muted)]">
                     Per 100{isBeverageFood(selectedFood) ? "ml" : "g"}:{" "}

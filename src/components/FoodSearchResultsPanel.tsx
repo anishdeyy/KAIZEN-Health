@@ -11,7 +11,10 @@ import {
   type FoodItem,
 } from "@/lib/db";
 import { mergeRemoteFoodSearch, syncFoodsToIndexedDb } from "@/lib/sync";
-import { formatServingSubtitle } from "@/lib/servingUnits";
+import {
+  formatFoodDisplayName,
+  formatServingSubtitle,
+} from "@/lib/servingUnits";
 
 const DIET_CHIPS: Array<{ id: DietFilter; label: string }> = [
   { id: "all", label: "All Diets" },
@@ -253,7 +256,9 @@ export function FoodSearchResultsPanel({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="truncate text-sm font-medium">{item.name}</p>
+                      <p className="truncate text-sm font-medium">
+                        {formatFoodDisplayName(item.name)}
+                      </p>
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
                       <span className="rounded-md border border-[var(--border-card)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                         {badge}
