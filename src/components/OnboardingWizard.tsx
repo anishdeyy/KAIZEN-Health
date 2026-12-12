@@ -38,6 +38,7 @@ interface OnboardingWizardProps {
   userId: string;
   userEmail: string;
   initialProfile: UserProfileRecord | null;
+  defaultFullName?: string;
 }
 
 const STEP_TITLES = [
@@ -88,6 +89,7 @@ export function OnboardingWizard({
   userId,
   userEmail,
   initialProfile,
+  defaultFullName,
 }: OnboardingWizardProps) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -97,7 +99,7 @@ export function OnboardingWizard({
     initialProfile?.diet_type ?? "veg"
   );
   const [fullName, setFullName] = useState<string>(
-    initialProfile?.full_name ?? ""
+    initialProfile?.full_name || defaultFullName || ""
   );
   const [gender, setGender] = useState<Gender>(
     initialProfile?.gender ?? "male"

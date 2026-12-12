@@ -186,6 +186,16 @@ export async function clearPrivateLocalCache(): Promise<void> {
   if (typeof window === "undefined") return;
   try {
     localStorage.removeItem(ACTIVE_USER_KEY);
+    localStorage.removeItem("kaizen-session-cache-v1");
+    localStorage.removeItem("kaizen-latest-gps-route");
+    localStorage.removeItem("kaizen-hydration-next-at");
+    localStorage.removeItem("kaizen-hydration-reminder-on");
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("kaizen-bodyfat-v1:")) {
+        localStorage.removeItem(k);
+      }
+    }
   } catch {
     // ignore storage failures
   }

@@ -38,11 +38,21 @@ async function OnboardingContent() {
     profile = (fullSelect.data as UserProfileRecord | null) ?? null;
   }
 
+  const metaFullName =
+    typeof user.user_metadata?.full_name === "string" &&
+    user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : typeof user.user_metadata?.name === "string" &&
+          user.user_metadata.name.trim()
+        ? user.user_metadata.name.trim()
+        : "";
+
   return (
     <OnboardingWizard
       userId={user.id}
       userEmail={user.email ?? ""}
       initialProfile={profile}
+      defaultFullName={metaFullName}
     />
   );
 }
