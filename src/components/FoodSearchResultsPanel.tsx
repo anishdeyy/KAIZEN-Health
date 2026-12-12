@@ -15,6 +15,7 @@ import {
   formatFoodDisplayName,
   formatServingSubtitle,
 } from "@/lib/servingUnits";
+import { getUsableProtein } from "@/lib/proteinQuality";
 
 const DIET_CHIPS: Array<{ id: DietFilter; label: string }> = [
   { id: "all", label: "All Diets" },
@@ -243,7 +244,12 @@ export function FoodSearchResultsPanel({
           {displayedResults.map((item) => {
             const servingFactor = (item.serving_grams || 150) / 100;
             const srvKcal = Math.round(item.kcal_100g * servingFactor);
-            const srvProtein = (item.protein_100g * servingFactor).toFixed(1);
+            const rawSrvProtein = item.protein_100g * servingFactor;
+            const usableSrvProtein = getUsableProtein(
+              item.name,
+              rawSrvProtein,
+              item.cuisine
+            );
             const badge = formatSourceBadge(item);
             const aliasHint = findMatchedAlias(item, query);
 
@@ -275,7 +281,8 @@ export function FoodSearchResultsPanel({
                       </p>
                     )}
                     <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      {formatServingSubtitle(item)} · {srvProtein}g protein
+                      {formatServingSubtitle(item)} · {usableSrvProtein}g usable
+                      protein
                     </p>
                   </div>
                   <span className="shrink-0 text-sm font-semibold text-[var(--accent)]">

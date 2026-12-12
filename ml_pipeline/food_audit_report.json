@@ -1,0 +1,26 @@
+{
+  "model": "HistGradientBoostingRegressor + 5-Fold KFold + Atwater Physics",
+  "before_fix": {
+    "total_foods": 2189,
+    "r2": 0.988,
+    "mae_kcal": 7.23,
+    "pct_within_10_consensus": 98.77,
+    "pct_within_10_atwater": 98.63
+  },
+  "after_fix": {
+    "total_foods": 2189,
+    "r2": 0.988,
+    "mae_kcal": 7.23,
+    "pct_within_10_consensus": 98.77,
+    "pct_within_10_atwater": 98.63
+  },
+  "total_auto_repaired": 0,
+  "fix_breakdown": {
+    "mass_overflow": 0,
+    "broken_calorie_label": 0,
+    "omelette_portion_trap": 0,
+    "beverage_katori_label": 0,
+    "biscuit_portion_trap": 0
+  },
+  "repaired_samples": []
+}

@@ -53,6 +53,7 @@ import { InfoTooltip } from "@/components/InfoTooltip";
 import { KaizenLogo } from "@/components/KaizenLogo";
 import { safeUUID } from "@/lib/uuid";
 import { formatFoodDisplayName } from "@/lib/servingUnits";
+import { getUsableProtein } from "@/lib/proteinQuality";
 import {
   clearPrivateLocalCache,
   getDb,
@@ -474,10 +475,13 @@ export function TodayDashboard({
       (acc, m) => ({
         kcal: acc.kcal + Number(m.kcal || 0),
         protein: acc.protein + Number(m.protein_g || 0),
+        usableProtein:
+          acc.usableProtein +
+          getUsableProtein(m.food_name, Number(m.protein_g || 0)),
         carbs: acc.carbs + Number(m.carbs_g || 0),
         fat: acc.fat + Number(m.fat_g || 0),
       }),
-      { kcal: 0, protein: 0, carbs: 0, fat: 0 }
+      { kcal: 0, protein: 0, usableProtein: 0, carbs: 0, fat: 0 }
     );
   }, [meals]);
 
@@ -522,7 +526,7 @@ export function TodayDashboard({
         effectiveBudget,
         consumedKcal,
         proteinTargetG: targets.proteinTargetG,
-        consumedProteinG: totals.protein,
+        consumedProteinG: totals.usableProtein,
         carbsTargetG: targets.carbsTargetG,
         consumedCarbsG: totals.carbs,
         fatTargetG: targets.fatTargetG,
@@ -599,7 +603,7 @@ export function TodayDashboard({
   const questMeal = meals.length >= 1;
   const questWater = waterMl >= waterTargetMl;
   const questMove = steps >= 6000 || workoutSummary.totalSets > 0;
-  const questProtein = totals.protein >= targets.proteinTargetG * 0.85;
+  const questProtein = totals.usableProtein >= targets.proteinTargetG * 0.85;
   const completedCount = [
     questMeal,
     questWater,
@@ -1416,21 +1420,27 @@ export function TodayDashboard({
               {[
                 {
                   label: "Protein",
-                  consumed: totals.protein,
+                  consumed: totals.usableProtein,
+                  rawConsumed: totals.protein,
                   target: targets.proteinTargetG,
                   color: "#F59E0B",
+                  isProtein: true,
                 },
                 {
                   label: "Carbs",
                   consumed: totals.carbs,
+                  rawConsumed: totals.carbs,
                   target: targets.carbsTargetG,
                   color: "#14B8A6",
+                  isProtein: false,
                 },
                 {
                   label: "Fat",
                   consumed: totals.fat,
+                  rawConsumed: totals.fat,
                   target: targets.fatTargetG,
                   color: "#F97316",
+                  isProtein: false,
                 },
               ].map((m) => {
                 const pct = Math.min(
@@ -1441,12 +1451,17 @@ export function TodayDashboard({
                 const diff = Math.round(m.target - m.consumed);
                 return (
                   <div key={m.label} className="space-y-1.5">
-                    <p
-                      className="text-xs font-bold"
-                      style={{ color: over ? "var(--coral)" : m.color }}
-                    >
-                      {m.label}
-                    </p>
+                    <div className="flex items-center gap-1">
+                      <p
+                        className="text-xs font-bold"
+                        style={{ color: over ? "var(--coral)" : m.color }}
+                      >
+                        {m.label}
+                      </p>
+                      {m.isProtein && (
+                        <InfoTooltip text="Protein quality adjusted — eggs, whey, paneer & chicken count 100%, dal ~65%, grains ~50%, biscuits & snacks 0%." />
+                      )}
+                    </div>
                     <p className="text-sm font-extrabold tabular-nums">
                       {Math.round(m.consumed)}g
                       <span className="text-[11px] font-medium text-[var(--text-muted)]">
@@ -1469,6 +1484,7 @@ export function TodayDashboard({
                       }`}
                     >
                       {over ? `${Math.abs(diff)}g over` : `${diff}g left`}
+                      {m.isProtein ? ` · Raw: ${Math.round(m.rawConsumed)}g` : ""}
                     </p>
                   </div>
                 );
@@ -1482,7 +1498,7 @@ export function TodayDashboard({
           const questPct = Math.round((completedCount / 4) * 100);
           const waterConsumedL = (waterMl / 1000).toFixed(1);
           const waterGoalL = (waterTargetMl / 1000).toFixed(0);
-          const proteinConsumedG = Math.round(totals.protein);
+          const proteinConsumedG = Math.round(totals.usableProtein);
           const proteinGoalG = Math.round(targets.proteinTargetG);
 
           const tiles = [
@@ -1587,7 +1603,7 @@ export function TodayDashboard({
                       key={q.key}
                       type="button"
                       onClick={q.onClick}
-                      className={`flex items-center justify-between gap-2 rounded-2xl border p-2.5 text-left transition-colors ${
+                      className={`flex flex-col justify-between gap-2 rounded-2xl border p-3 text-left transition-colors ${
                         q.done
                           ? isCyan
                             ? "border-[#22D3EE]/50 bg-[#22D3EE]/10"
@@ -1597,7 +1613,7 @@ export function TodayDashboard({
                             : "border-[var(--border-card)] bg-[var(--bg-page)]/80 hover:border-[var(--accent)]"
                       }`}
                     >
-                      <div className="flex min-w-0 items-center gap-2">
+                      <div className="flex w-full items-center justify-between gap-1.5">
                         <span
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                             q.done
@@ -1609,26 +1625,27 @@ export function TodayDashboard({
                         >
                           {q.done && <CheckCircle2 className="h-3.5 w-3.5" />}
                         </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-bold">
-                            {q.title}
-                          </p>
-                          <p className="truncate text-[10px] text-[var(--text-muted)]">
-                            {q.progress}
-                          </p>
-                        </div>
+
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                            earned
+                              ? "border-amber-500/40 bg-amber-500/15 text-amber-400"
+                              : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)]"
+                          }`}
+                        >
+                          <span>{earned ? "✓ +10" : "+10"}</span>
+                          <PawCoinIcon size={12} />
+                        </span>
                       </div>
 
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums ${
-                          earned
-                            ? "border-amber-500/40 bg-amber-500/15 text-amber-400"
-                            : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)]"
-                        }`}
-                      >
-                        <span>{earned ? "✓ +10" : "+10"}</span>
-                        <PawCoinIcon size={12} />
-                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold leading-snug">
+                          {q.title}
+                        </p>
+                        <p className="mt-0.5 text-[11px] leading-tight text-[var(--text-muted)]">
+                          {q.progress}
+                        </p>
+                      </div>
                     </button>
                   );
                 })}
@@ -1735,7 +1752,13 @@ export function TodayDashboard({
                                   </p>
                                   <p className="truncate text-[11px] text-[var(--text-muted)]">
                                     {item.quantity_label || "1 serving"} ·{" "}
-                                    {Math.round(Number(item.protein_g))}g Protein
+                                    {Math.round(
+                                      getUsableProtein(
+                                        item.food_name,
+                                        Number(item.protein_g)
+                                      )
+                                    )}
+                                    g usable protein
                                   </p>
                                 </div>
                                 <div className="flex shrink-0 items-center gap-2">

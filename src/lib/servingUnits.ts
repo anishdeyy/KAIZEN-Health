@@ -18,7 +18,7 @@ export function formatFoodDisplayName(name: string): string {
 }
 
 const BEVERAGE_REGEX =
-  /\b(tea|chai|cha|coffee|latte|americano|cappuccino|mocha|matcha|frappuccino|lassi|chaas|buttermilk|milk|shake|juice|soup|sattu\s*drink|water|red\s*bull|monster|sting|hell\s*energy|gatorade|electral|ors|coke|coca-?cola|pepsi|thums\s*up|sprite|limca|7up|mountain\s*dew|fanta|mirinda|appy\s*fizz|lahori|zeera|soda|nimbooz|ginger\s*ale|tonic|maaza|frooti|slice|tropicana|aamras|jaljeera|aam\s*panna|amul\s*kool|daab|ganne\s*ka\s*ras|ras)\b/i;
+  /\b(tea|chai|cha|coffee|latte|americano|cappuccino|mocha|matcha|frappuccino|lassi|chaas|buttermilk|milk|shake|smoothie|juice|soup|sattu\s*drink|water|red\s*bull|monster|sting|hell\s*energy|gatorade|electral|ors|coke|coca-?cola|cola|pepsi|thums\s*up|sprite|limca|7up|mountain\s*dew|fanta|mirinda|appy\s*fizz|lahori|zeera|soda|nimbooz|ginger\s*ale|tonic|maaza|frooti|slice|tropicana|aamras|jaljeera|aam\s*panna|amul\s*kool|daab|ganne\s*ka\s*ras|ras|drink)\b/i;
 
 const NON_BEVERAGE_EXCLUSION_REGEX =
   /\b(cake|paneer|chocolate|barfi|burfi|mithai|halwa|peda|biscuit|biskit|rusk|toastea|cookie|brownie|powder|dry|flakes|cream\s*roll|sandwich|idli|momo|momos|rice|oats)\b/i;
@@ -119,7 +119,13 @@ export function getServingUnitOptions(food: FoodItem): ServingUnitOption[] {
 
   if (isBeverageFood(food)) {
     const options: ServingUnitOption[] = [];
-    if (![80, 150, 250].includes(sg)) {
+    if (![100, 150, 250].includes(sg)) {
+      options.push({
+        id: "serving",
+        label: formatServingSubtitle(food),
+        grams: sg,
+      });
+    } else if (/\b(can|bottle|pack)\b/i.test(food.serving_label || "")) {
       options.push({
         id: "serving",
         label: formatServingSubtitle(food),
@@ -127,9 +133,9 @@ export function getServingUnitOptions(food: FoodItem): ServingUnitOption[] {
       });
     }
     options.push(
-      { id: "cutting_cup", label: "1 cutting cup (80ml)", grams: 80 },
+      { id: "cutting_cup", label: "1 cutting cup (100ml)", grams: 100 },
       { id: "tea_cup", label: "1 tea cup (150ml)", grams: 150 },
-      { id: "mug_glass", label: "1 mug / glass (250ml)", grams: 250 }
+      { id: "mug_glass", label: "1 glass (250ml)", grams: 250 }
     );
     if (sg >= 320 && !options.some((o) => o.grams === sg)) {
       options.push({
@@ -208,8 +214,13 @@ export function getDefaultUnitId(food: FoodItem): string {
   const labelLower = (food.serving_label || "").toLowerCase();
 
   if (isBeverageFood(food)) {
-    if (![80, 150, 250].includes(sg)) return "serving";
-    if (sg <= 95) return "cutting_cup";
+    if (
+      ![100, 150, 250].includes(sg) ||
+      /\b(can|bottle|pack)\b/i.test(food.serving_label || "")
+    ) {
+      return "serving";
+    }
+    if (sg <= 115) return "cutting_cup";
     if (sg <= 190) return "tea_cup";
     return "mug_glass";
   }

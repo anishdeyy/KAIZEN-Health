@@ -37,6 +37,7 @@ import {
   getServingUnitOptions,
   isBeverageFood,
 } from "@/lib/servingUnits";
+import { getUsableProtein } from "@/lib/proteinQuality";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { OfflineStatusPill } from "@/components/OfflineStatusPill";
@@ -446,10 +447,13 @@ export function DiaryView({
       (acc, m) => ({
         kcal: acc.kcal + Number(m.kcal || 0),
         protein: acc.protein + Number(m.protein_g || 0),
+        usableProtein:
+          acc.usableProtein +
+          getUsableProtein(m.food_name, Number(m.protein_g || 0)),
         carbs: acc.carbs + Number(m.carbs_g || 0),
         fat: acc.fat + Number(m.fat_g || 0),
       }),
-      { kcal: 0, protein: 0, carbs: 0, fat: 0 }
+      { kcal: 0, protein: 0, usableProtein: 0, carbs: 0, fat: 0 }
     );
   }, [safeTodayMeals]);
 
@@ -513,8 +517,9 @@ export function DiaryView({
         >
           <p className="mt-2 text-xs font-medium text-[var(--text-primary)]/90">
             Today: {Math.round(totals.kcal)} kcal ·{" "}
-            {Math.round(totals.protein)}g Protein ·{" "}
-            {Math.round(totals.carbs)}g Carbs · {Math.round(totals.fat)}g Fat
+            {Math.round(totals.usableProtein)}g Usable Protein (Raw:{" "}
+            {Math.round(totals.protein)}g) · {Math.round(totals.carbs)}g Carbs ·{" "}
+            {Math.round(totals.fat)}g Fat
           </p>
           {statusMessage && (
             <p
@@ -950,7 +955,11 @@ export function DiaryView({
                             </p>
                             <p className="text-xs text-[var(--text-muted)]">
                               {item.quantity_label || "1 serving"} ·{" "}
-                              {Math.round(Number(item.protein_g))}g Protein ·{" "}
+                              {getUsableProtein(
+                                item.food_name,
+                                Number(item.protein_g)
+                              )}
+                              g usable protein ·{" "}
                               {Math.round(Number(item.carbs_g))}g Carbs ·{" "}
                               {Math.round(Number(item.fat_g))}g Fat
                               {item.synced === 0 ? " · Queued offline" : ""}

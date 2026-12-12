@@ -42,3 +42,5 @@ next-env.d.ts
 
 # etl download cache
 scripts/.cache/
+.venv/
+ml_pipeline/.venv/

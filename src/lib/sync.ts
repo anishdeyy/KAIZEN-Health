@@ -13,7 +13,7 @@ import {
 } from "@/lib/db";
 
 const FOODS_SYNC_TTL_MS = 24 * 60 * 60 * 1000;
-const FOODS_CACHE_VERSION = "v7";
+const FOODS_CACHE_VERSION = "v9";
 
 /**
  * Populates Dexie IndexedDB `foods` strictly with `is_core_offline = true` items
@@ -96,13 +96,17 @@ export async function syncFoodsToIndexedDb(
   const hasRestaurantMenus = loadedFoods.some(
     (f) => f.source === "Curated Restaurant Menu"
   );
+  const hasEggAccuracyFix = loadedFoods.some(
+    (f) => f.name === "Egg Omelette (1 Egg, Home Style)"
+  );
   if (
     loadedFoods.length === 0 ||
     !hasCuratedOrRegional ||
     !hasSupplements ||
     !hasEverydayMenus ||
     !hasDrinksSweets ||
-    !hasRestaurantMenus
+    !hasRestaurantMenus ||
+    !hasEggAccuracyFix
   ) {
     try {
       const res = await fetch("/data/indian_foods.json");
