@@ -49,6 +49,12 @@ interface FoodSearchResultsPanelProps {
   onSelectFood: (food: FoodItem) => void;
   listMaxHeightClass?: string;
   searchRightActions?: React.ReactNode;
+  belowSearchSlot?: React.ReactNode;
+  aboveListSlot?: React.ReactNode;
+  overrideBodySlot?: React.ReactNode;
+  controlledCuisineFilter?: CuisineFilter;
+  hideCuisineChips?: boolean;
+  hideDietChips?: boolean;
 }
 
 export function FoodSearchResultsPanel({
@@ -58,10 +64,19 @@ export function FoodSearchResultsPanel({
   onSelectFood,
   listMaxHeightClass = "max-h-72",
   searchRightActions,
+  belowSearchSlot,
+  aboveListSlot,
+  overrideBodySlot,
+  controlledCuisineFilter,
+  hideCuisineChips = false,
+  hideDietChips = false,
 }: FoodSearchResultsPanelProps) {
   const [query, setQuery] = useState("");
   const [dietFilter, setDietFilter] = useState<DietFilter>(defaultDietFilter);
-  const [cuisineFilter, setCuisineFilter] = useState<CuisineFilter>("all");
+  const [internalCuisineFilter, setInternalCuisineFilter] =
+    useState<CuisineFilter>("all");
+  const cuisineFilter = controlledCuisineFilter ?? internalCuisineFilter;
+  const setCuisineFilter = setInternalCuisineFilter;
   const [results, setResults] = useState<FoodItem[]>([]);
   const [visibleLimit, setVisibleLimit] = useState(6);
   const [loadingLocal, setLoadingLocal] = useState(false);
@@ -142,29 +157,40 @@ export function FoodSearchResultsPanel({
         {searchRightActions}
       </div>
 
-      {/* Cuisine / Catalog Filter Chips */}
-      <div className="flex flex-wrap gap-1.5" aria-label="Cuisine filter">
-        {CUISINE_CHIPS.map((chip) => (
-          <button
-            key={chip.id}
-            type="button"
-            onClick={() => {
-              setCuisineFilter(chip.id);
-              setVisibleLimit(6);
-            }}
-            className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
-              cuisineFilter === chip.id
-                ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                : "border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            {chip.label}
-          </button>
-        ))}
-      </div>
+      {belowSearchSlot}
 
-      {/* Diet Filter Chips */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Cuisine / Catalog Filter Chips */}
+      {!hideCuisineChips && (
+        <div className="flex flex-wrap gap-1.5" aria-label="Cuisine filter">
+          {CUISINE_CHIPS.map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => {
+                setCuisineFilter(chip.id);
+                setVisibleLimit(6);
+              }}
+              className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                cuisineFilter === chip.id
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                  : "border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {aboveListSlot}
+
+      {overrideBodySlot ? (
+        overrideBodySlot
+      ) : (
+        <>
+          {/* Diet Filter Chips */}
+          {!hideDietChips && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5" aria-label="Diet filter">
           {DIET_CHIPS.map((chip) => (
             <button
@@ -185,12 +211,13 @@ export function FoodSearchResultsPanel({
           ))}
         </div>
 
-        {searchingRemote && (
-          <span className="text-[10px] font-medium text-[var(--text-muted)]">
-            Searching 30k+ catalog...
-          </span>
-        )}
-      </div>
+            {searchingRemote && (
+              <span className="text-[10px] font-medium text-[var(--text-muted)]">
+                Searching 30k+ catalog...
+              </span>
+            )}
+          </div>
+          )}
 
       {loadingLocal && results.length === 0 ? (
         <p className="py-8 text-center text-xs text-[var(--text-muted)]">
@@ -266,6 +293,8 @@ export function FoodSearchResultsPanel({
             </li>
           )}
         </ul>
+      )}
+        </>
       )}
     </div>
   );

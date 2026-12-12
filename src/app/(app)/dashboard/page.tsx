@@ -14,6 +14,7 @@ import {
 import {
   computeStrictQuestStreak,
   computeThreeTrackStreaks,
+  isAllFourQuestsCompleted,
   type StreakDayEntry,
   type StrictQuestDayEntry,
 } from "@/lib/streaks";
@@ -209,6 +210,34 @@ async function DashboardContent({
     lastFreezeWeek: initialLastFreezeWeek,
   });
 
+  // 7-day Sunday-Saturday strip for the week containing selectedDate
+  const [sy, sm, sd] = selectedDate.split("-").map(Number);
+  const selectedDow = new Date(Date.UTC(sy, sm - 1, sd)).getUTCDay();
+  const weekSunday = shiftISODateServer(selectedDate, -selectedDow);
+  const weekLetters = ["S", "M", "T", "W", "T", "F", "S"] as const;
+  const weekStripDays = weekLetters.map((letter, idx) => {
+    const d = shiftISODateServer(weekSunday, idx);
+    const sRow = strictDayMap.get(d);
+    const hasLogged = Boolean(
+      sRow && (sRow.mealCount > 0 || sRow.steps > 0 || sRow.strengthSets > 0)
+    );
+    const all4Done = sRow
+      ? isAllFourQuestsCompleted({
+          day: sRow,
+          weightKg: Number(profile.weight_kg) || 70,
+          proteinTargetG: profile.protein_target_g,
+        })
+      : false;
+    return {
+      date: d,
+      letter,
+      hasLogged,
+      all4Done,
+      isToday: d === maxDate,
+      isFuture: d > maxDate,
+    };
+  });
+
   let stepLog: StepLogRecord | null = null;
   const stepQueryWithWater = await supabase
     .from("step_logs")
@@ -264,6 +293,7 @@ async function DashboardContent({
       initialLastFreezeWeek={initialLastFreezeWeek}
       initialPriorStrictStreak={strictStreak.priorStreak}
       initialPawCoins={initialPawCoins}
+      weekStripDays={weekStripDays}
     />
   );
 }

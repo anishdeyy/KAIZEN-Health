@@ -113,6 +113,18 @@ export function DiaryView({
   const [comboNameInput, setComboNameInput] = useState("");
   const [loggingComboId, setLoggingComboId] = useState<string | null>(null);
 
+  // Simplified 4-tab Diary search mode
+  const [diaryTab, setDiaryTab] = useState<
+    "all" | "supplements" | "combos" | "custom"
+  >("all");
+  const [customName, setCustomName] = useState("");
+  const [customPortion, setCustomPortion] = useState("1 serving");
+  const [customKcal, setCustomKcal] = useState("");
+  const [customProtein, setCustomProtein] = useState("");
+  const [customCarbs, setCustomCarbs] = useState("");
+  const [customFat, setCustomFat] = useState("");
+  const [savingCustom, setSavingCustom] = useState(false);
+
   const refreshPendingCount = useCallback(async () => {
     const db = getDb();
     if (!db) return;
@@ -391,6 +403,42 @@ export function DiaryView({
     setSavedCombos((prev) => prev.filter((c) => c.id !== comboId));
   }
 
+  async function handleSaveCustomEntry(slot: MealSlot) {
+    const cleanName = customName.trim();
+    const kcalVal = Number(customKcal) || 0;
+    if (!cleanName || kcalVal < 0) return;
+
+    setSavingCustom(true);
+    try {
+      const saved = await saveMealOfflineFirst(supabase, {
+        id: safeUUID(),
+        user_id: userId,
+        log_date: todayDate,
+        meal_slot: slot,
+        food_name: cleanName,
+        quantity_label: customPortion.trim() || "1 serving",
+        kcal: Math.round(kcalVal),
+        protein_g: Math.max(0, Number(customProtein) || 0),
+        carbs_g: Math.max(0, Number(customCarbs) || 0),
+        fat_g: Math.max(0, Number(customFat) || 0),
+        trust_badge: "ai_estimate",
+        created_at: new Date().toISOString(),
+      });
+      setTodayMeals((prev) => [...prev, saved]);
+      setStatusMessage(
+        `Added ${saved.food_name} (${saved.kcal} kcal) to ${slot}.`
+      );
+      setCustomName("");
+      setCustomKcal("");
+      setCustomProtein("");
+      setCustomCarbs("");
+      setCustomFat("");
+      await refreshPendingCount();
+    } finally {
+      setSavingCustom(false);
+    }
+  }
+
   const totals = useMemo(() => {
     return safeTodayMeals.reduce(
       (acc, m) => ({
@@ -475,58 +523,6 @@ export function DiaryView({
             </p>
           )}
         </PageHeroBanner>
-
-        {/* My Saved Combos ("My Thalis") Horizontal Strip */}
-        {savedCombos.length > 0 && (
-          <section className="mt-4">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                My Saved Combos ({savedCombos.length})
-              </p>
-            </div>
-            <div className="no-scrollbar flex flex-nowrap gap-3 overflow-x-auto pb-1">
-              {savedCombos.map((combo) => (
-                <div
-                  key={combo.id}
-                  className="dm-card flex w-64 shrink-0 flex-col justify-between p-3.5"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="truncate text-sm font-semibold">
-                        {combo.name}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteCombo(combo.id)}
-                        aria-label={`Delete combo ${combo.name}`}
-                        className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--coral)]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      {combo.total_kcal} kcal · {combo.total_protein_g}g Protein
-                      · {combo.items.length} items
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={loggingComboId === combo.id}
-                    onClick={() => void handleLogCombo(combo)}
-                    className="dm-btn-primary mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>
-                      {loggingComboId === combo.id
-                        ? "Adding..."
-                        : `Add to ${combo.default_slot}`}
-                    </span>
-                  </button>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
 
         {/* 2-Column Desktop Bento Grid */}
         <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
@@ -630,7 +626,7 @@ export function DiaryView({
                   </h2>
                   <button
                     type="button"
-                    onClick={() => setModalOpen(true)}
+                    onClick={() => setDiaryTab("custom")}
                     className="text-xs font-semibold text-[var(--accent)] hover:underline"
                   >
                     + Custom Entry
@@ -639,8 +635,13 @@ export function DiaryView({
 
                 <FoodSearchResultsPanel
                   supabase={supabase}
-                  active={true}
+                  active={diaryTab === "all" || diaryTab === "supplements"}
                   defaultDietFilter={userDietType}
+                  controlledCuisineFilter={
+                    diaryTab === "supplements" ? "supplement" : "all"
+                  }
+                  hideCuisineChips={true}
+                  hideDietChips={true}
                   onSelectFood={(item) => {
                     setSelectedFood(item);
                     setUnitId(getDefaultUnitId(item));
@@ -650,13 +651,14 @@ export function DiaryView({
                     );
                   }}
                   listMaxHeightClass="no-scrollbar max-h-[340px] overflow-y-auto overscroll-contain"
-                  searchRightActions={
-                    <div className="flex shrink-0 items-center gap-1.5">
+                  belowSearchSlot={
+                    <div className="grid grid-cols-2 gap-2.5">
                       <VoiceMealControl
                         supabase={supabase}
                         userId={userId}
                         logDate={todayDate}
                         defaultSlot="lunch"
+                        triggerLabel="Voice Log"
                         onMealsAdded={(added) => {
                           setTodayMeals((prev) => [...prev, ...added]);
                           setStatusMessage(
@@ -668,13 +670,185 @@ export function DiaryView({
                       <button
                         type="button"
                         onClick={() => setBarcodeOpen(true)}
-                        title="Scan Packaged Barcode"
-                        aria-label="Scan packaged barcode"
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
+                        className="flex items-center justify-center gap-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)]"
                       >
-                        <ScanBarcode className="h-4 w-4" />
+                        <ScanBarcode className="h-4 w-4 text-[var(--accent)]" />
+                        <span>Scan Barcode</span>
                       </button>
                     </div>
+                  }
+                  aboveListSlot={
+                    <div
+                      role="tablist"
+                      aria-label="Food catalog tabs"
+                      className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-[var(--border-card)] pb-2"
+                    >
+                      {(
+                        [
+                          { id: "all", label: "All" },
+                          { id: "supplements", label: "Supplements" },
+                          {
+                            id: "combos",
+                            label:
+                              savedCombos.length > 0
+                                ? `My Combos (${savedCombos.length})`
+                                : "My Combos",
+                          },
+                          { id: "custom", label: "Custom" },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={diaryTab === tab.id}
+                          onClick={() => setDiaryTab(tab.id)}
+                          className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                            diaryTab === tab.id
+                              ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                              : "border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  }
+                  overrideBodySlot={
+                    diaryTab === "combos" ? (
+                      <div className="no-scrollbar max-h-[340px] space-y-2.5 overflow-y-auto pr-0.5">
+                        {savedCombos.length === 0 ? (
+                          <div className="rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] p-6 text-center">
+                            <p className="text-sm font-semibold">
+                              No saved combos yet
+                            </p>
+                            <p className="mt-1 text-xs text-[var(--text-muted)]">
+                              Add items to Breakfast, Lunch, Snack, or Dinner on
+                              the right, then tap &ldquo;Save as Combo&rdquo; to
+                              reuse that meal in 1 tap.
+                            </p>
+                          </div>
+                        ) : (
+                          savedCombos.map((combo) => (
+                            <div
+                              key={combo.id}
+                              className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3.5 py-3"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold">
+                                  {combo.name}
+                                </p>
+                                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                                  {combo.total_kcal} kcal ·{" "}
+                                  {combo.total_protein_g}g Protein ·{" "}
+                                  {combo.items.length} items
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={loggingComboId === combo.id}
+                                  onClick={() => void handleLogCombo(combo)}
+                                  className="dm-btn-primary inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                  <span>
+                                    {loggingComboId === combo.id
+                                      ? "Adding..."
+                                      : `Add (${combo.default_slot})`}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleDeleteCombo(combo.id)
+                                  }
+                                  aria-label={`Delete combo ${combo.name}`}
+                                  className="rounded-xl p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--coral)]"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    ) : diaryTab === "custom" ? (
+                      <div className="space-y-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-4">
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <input
+                            type="text"
+                            value={customName}
+                            onChange={(e) => setCustomName(e.target.value)}
+                            placeholder="Food name (e.g., Homemade Poha)"
+                            className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={customPortion}
+                            onChange={(e) => setCustomPortion(e.target.value)}
+                            placeholder="Portion (e.g., 1 bowl)"
+                            className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                          <input
+                            type="number"
+                            min={0}
+                            value={customKcal}
+                            onChange={(e) => setCustomKcal(e.target.value)}
+                            placeholder="Calories"
+                            className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.5"
+                            value={customProtein}
+                            onChange={(e) => setCustomProtein(e.target.value)}
+                            placeholder="Protein (g)"
+                            className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.5"
+                            value={customCarbs}
+                            onChange={(e) => setCustomCarbs(e.target.value)}
+                            placeholder="Carbs (g)"
+                            className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.5"
+                            value={customFat}
+                            onChange={(e) => setCustomFat(e.target.value)}
+                            placeholder="Fat (g)"
+                            className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                            Add Custom Food To
+                          </p>
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            {SLOTS.map((s) => (
+                              <button
+                                key={s.id}
+                                type="button"
+                                disabled={savingCustom || !customName.trim()}
+                                onClick={() => void handleSaveCustomEntry(s.id)}
+                                className="dm-btn-primary inline-flex items-center justify-center gap-1 rounded-xl px-2.5 py-2 text-xs disabled:opacity-50"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>{s.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ) : undefined
                   }
                 />
               </div>

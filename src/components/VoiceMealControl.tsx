@@ -76,6 +76,10 @@ interface VoiceMealControlProps {
   onMealsAdded: (saved: OfflineMealLog[]) => void;
   onUseInComposer?: (transcript: string) => void;
   compactButtonClassName?: string;
+  hideTrigger?: boolean;
+  externalOpen?: boolean;
+  onExternalClose?: () => void;
+  triggerLabel?: string;
 }
 
 export function VoiceMealControl({
@@ -86,6 +90,10 @@ export function VoiceMealControl({
   onMealsAdded,
   onUseInComposer,
   compactButtonClassName,
+  hideTrigger = false,
+  externalOpen,
+  onExternalClose,
+  triggerLabel,
 }: VoiceMealControlProps) {
   const supported = useSyncExternalStore(
     () => () => {},
@@ -251,6 +259,7 @@ export function VoiceMealControl({
   function handleClose() {
     stopListening();
     setModalOpen(false);
+    onExternalClose?.();
   }
 
   async function handleConfirmAll() {
@@ -282,26 +291,38 @@ export function VoiceMealControl({
     }
   }
 
+  const isOpen = externalOpen !== undefined ? externalOpen : modalOpen;
+
   return (
     <>
-      <button
-        type="button"
-        onClick={handleOpen}
-        title={
-          supported
-            ? "Voice Add (English / Hindi / Hinglish)"
-            : "Voice unavailable — click to type meal"
-        }
-        aria-label="Voice add food"
-        className={
-          compactButtonClassName ||
-          "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
-        }
-      >
-        {supported ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          onClick={handleOpen}
+          title={
+            supported
+              ? "Voice Add (English / Hindi / Hinglish)"
+              : "Voice unavailable — click to type meal"
+          }
+          aria-label={triggerLabel || "Voice add food"}
+          className={
+            triggerLabel
+              ? compactButtonClassName ||
+                "flex items-center justify-center gap-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)]"
+              : compactButtonClassName ||
+                "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
+          }
+        >
+          {supported ? (
+            <Mic className="h-4 w-4 text-[var(--accent)]" />
+          ) : (
+            <MicOff className="h-4 w-4 text-[var(--accent)]" />
+          )}
+          {triggerLabel && <span>{triggerLabel}</span>}
+        </button>
+      )}
 
-      {modalOpen && (
+      {isOpen && (
         <div
           className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-2 pb-6 sm:items-center sm:p-4"
           onClick={handleClose}

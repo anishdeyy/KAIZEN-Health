@@ -1,25 +1,33 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
-  Camera,
   Dumbbell,
   Home,
   MessageSquare,
+  Plus,
   TrendingUp,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import type { OfflineMealLog } from "@/lib/db";
+import { getDb, type OfflineMealLog } from "@/lib/db";
 import { saveStepsOfflineFirst } from "@/lib/sync";
 import { safeUUID } from "@/lib/uuid";
 import { AiScannerModal } from "@/components/AiScannerModal";
+import { FoodSearchModal } from "@/components/FoodSearchModal";
+import { BarcodeScannerModal } from "@/components/BarcodeScannerModal";
+import { VoiceMealControl } from "@/components/VoiceMealControl";
+import { QuickAddSheet } from "@/components/QuickAddSheet";
 import { useUserSession } from "@/components/UserSessionProvider";
 
 interface BottomNavProps {
   onCameraClick?: () => void;
+  onSearchFoodClick?: () => void;
+  onAddWaterClick?: () => Promise<void> | void;
+  onAddStepsClick?: () => void;
+  onWeightLogged?: (weightKg: number) => void;
   onGlobalMealLogged?: (meal: OfflineMealLog) => void;
 }
 
@@ -39,37 +47,77 @@ function getTodayIST(): string {
 
 export function BottomNav({
   onCameraClick,
+  onSearchFoodClick,
+  onAddWaterClick,
+  onAddStepsClick,
+  onWeightLogged,
   onGlobalMealLogged,
 }: BottomNavProps) {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  const { user: sessionUser } = useUserSession();
+  const { user: sessionUser, profile } = useUserSession();
 
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [foodSearchOpen, setFoodSearchOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [barcodeOpen, setBarcodeOpen] = useState(false);
+
   const [fallbackUserId, setFallbackUserId] = useState<string | null>(null);
   const [todayDate, setTodayDate] = useState<string>("");
+  const [showWalkthrough, setShowWalkthrough] = useState(false);
 
   const activeUserId = sessionUser?.id ?? fallbackUserId;
 
-  async function handleCameraPress() {
-    if (onCameraClick) {
-      onCameraClick();
-      return;
-    }
-
-    if (!activeUserId) {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) {
-        router.push("/login");
-        return;
+  useEffect(() => {
+    if (pathname !== "/dashboard") return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      try {
+        if (!cancelled && !localStorage.getItem("kaizen_walkthrough_done")) {
+          setShowWalkthrough(true);
+        }
+      } catch {
+        // ignore storage errors
       }
-      setFallbackUserId(user.id);
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [pathname]);
+
+  function dismissWalkthrough() {
+    setShowWalkthrough(false);
+    try {
+      localStorage.setItem("kaizen_walkthrough_done", "1");
+    } catch {
+      // ignore storage errors
     }
+  }
+
+  async function ensureSignedInUser(): Promise<string | null> {
+    if (activeUserId) return activeUserId;
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      router.push("/login");
+      return null;
+    }
+    setFallbackUserId(user.id);
+    return user.id;
+  }
+
+  async function handleQuickAddPress() {
+    if (showWalkthrough) {
+      dismissWalkthrough();
+    }
+    const uid = await ensureSignedInUser();
+    if (!uid) return;
     setTodayDate(getTodayIST());
-    setScannerOpen(true);
+    setSheetOpen(true);
   }
 
   async function handleGlobalStepsScanned(newSteps: number) {
@@ -82,6 +130,103 @@ export function BottomNav({
       weight_kg: null,
     });
     router.refresh();
+  }
+
+  async function handleGlobalWater250() {
+    if (onAddWaterClick) {
+      await onAddWaterClick();
+      return;
+    }
+    const uid = await ensureSignedInUser();
+    if (!uid) return;
+    const dateStr = todayDate || getTodayIST();
+
+    let existingId = safeUUID();
+    let existingSteps = 0;
+    let existingWeight: number | null = null;
+    let existingWater = 0;
+
+    const db = getDb();
+    if (db) {
+      const localStep = await db.step_logs
+        .where("[user_id+log_date]")
+        .equals([uid, dateStr])
+        .first();
+      if (localStep) {
+        existingId = localStep.id;
+        existingSteps = Number(localStep.steps || 0);
+        existingWeight = localStep.weight_kg ?? null;
+        existingWater = Number(localStep.water_ml || 0);
+      }
+    }
+
+    if (existingWater === 0) {
+      const { data: remote } = await supabase
+        .from("step_logs")
+        .select("id, steps, weight_kg, water_ml")
+        .eq("user_id", uid)
+        .eq("log_date", dateStr)
+        .maybeSingle();
+      if (remote) {
+        existingId = remote.id;
+        existingSteps = Number(remote.steps || 0);
+        existingWeight =
+          remote.weight_kg !== null && remote.weight_kg !== undefined
+            ? Number(remote.weight_kg)
+            : null;
+        existingWater = Number(remote.water_ml || 0);
+      }
+    }
+
+    await saveStepsOfflineFirst(supabase, {
+      id: existingId,
+      user_id: uid,
+      log_date: dateStr,
+      steps: existingSteps,
+      weight_kg: existingWeight,
+      water_ml: Math.min(10000, existingWater + 250),
+    });
+    router.refresh();
+  }
+
+  async function handleGlobalSaveWeight(
+    weightKg: number,
+    confirmed = false
+  ): Promise<{
+    ok: boolean;
+    requiresConfirmation?: boolean;
+    warning?: string;
+    error?: string;
+  }> {
+    const dateStr = todayDate || getTodayIST();
+    const res = await fetch("/api/weight", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        weightKg,
+        logDate: dateStr,
+        confirmed,
+      }),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      requiresConfirmation?: boolean;
+      warning?: string;
+      error?: string;
+    };
+    if (res.status === 422 && data.requiresConfirmation) {
+      return {
+        ok: false,
+        requiresConfirmation: true,
+        warning: data.warning,
+      };
+    }
+    if (!res.ok) {
+      return { ok: false, error: data.error || "Could not save weight." };
+    }
+    onWeightLogged?.(weightKg);
+    router.refresh();
+    return { ok: true };
   }
 
   return (
@@ -114,17 +259,76 @@ export function BottomNav({
             })}
           </nav>
 
-          <button
-            type="button"
-            onClick={() => void handleCameraPress()}
-            aria-label="Scan meal photo or gallery"
-            title="Scan Meal Photo (Camera / Gallery)"
-            className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-2xl bg-[var(--accent)] text-[var(--accent-fg)] shadow-md transition-transform hover:scale-105 active:scale-95 sm:h-11 sm:w-11 sm:rounded-full"
-          >
-            <Camera className="h-5 w-5" />
-          </button>
+          <div className="relative shrink-0">
+            {showWalkthrough && pathname === "/dashboard" && (
+              <div
+                role="dialog"
+                aria-label="Quick Add walkthrough"
+                className="pointer-events-auto absolute bottom-full right-0 mb-3 w-64 rounded-2xl border-2 border-[var(--accent)] bg-[var(--bg-card)] p-3.5 text-left shadow-2xl sm:w-72"
+              >
+                <p className="text-xs font-medium leading-relaxed text-[var(--text-primary)]">
+                  Tap <strong className="text-[var(--accent)]">+</strong>{" "}
+                  anytime to add a meal, scan a food photo, or log water
+                </p>
+                <div className="mt-2.5 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={dismissWalkthrough}
+                    className="dm-btn-primary rounded-full px-3.5 py-1 text-xs font-bold"
+                  >
+                    Got it
+                  </button>
+                </div>
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-2 right-4 h-3.5 w-3.5 rotate-45 border-b-2 border-r-2 border-[var(--accent)] bg-[var(--bg-card)]"
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleQuickAddPress()}
+              aria-label="Open Quick Add menu"
+              title="Quick Add"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-[var(--accent-fg)] shadow-md transition-transform hover:scale-105 active:scale-95 sm:h-11 sm:w-11 sm:rounded-full"
+            >
+              <Plus className="h-5 w-5" strokeWidth={2.5} />
+            </button>
+          </div>
         </div>
       </div>
+
+      <QuickAddSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        defaultWeightKg={Number(profile?.weight_kg) || 70}
+        onSearchFood={() => {
+          if (onSearchFoodClick) {
+            onSearchFoodClick();
+          } else {
+            setFoodSearchOpen(true);
+          }
+        }}
+        onAiPhotoScan={() => {
+          if (onCameraClick) {
+            onCameraClick();
+          } else {
+            setScannerOpen(true);
+          }
+        }}
+        onVoiceAdd={() => setVoiceOpen(true)}
+        onScanBarcode={() => setBarcodeOpen(true)}
+        onAddWater250={handleGlobalWater250}
+        onSaveWeight={handleGlobalSaveWeight}
+        onAddSteps={() => {
+          if (onAddStepsClick) {
+            onAddStepsClick();
+          } else {
+            router.push("/dashboard?habit=steps#daily-habits");
+          }
+        }}
+      />
 
       {!onCameraClick && activeUserId && (
         <AiScannerModal
@@ -133,7 +337,7 @@ export function BottomNav({
           onClose={() => setScannerOpen(false)}
           supabase={supabase}
           userId={activeUserId}
-          todayDate={todayDate}
+          todayDate={todayDate || getTodayIST()}
           defaultSlot="snack"
           onMealLogged={(meal) => {
             onGlobalMealLogged?.(meal);
@@ -141,6 +345,52 @@ export function BottomNav({
           }}
           onStepsScanned={(steps) => handleGlobalStepsScanned(steps)}
         />
+      )}
+
+      {!onSearchFoodClick && activeUserId && (
+        <FoodSearchModal
+          open={foodSearchOpen}
+          onClose={() => setFoodSearchOpen(false)}
+          supabase={supabase}
+          userId={activeUserId}
+          todayDate={todayDate || getTodayIST()}
+          defaultSlot="snack"
+          userDietType={profile?.diet_type ?? "veg"}
+          onMealLogged={(meal) => {
+            onGlobalMealLogged?.(meal);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {activeUserId && (
+        <>
+          <VoiceMealControl
+            supabase={supabase}
+            userId={activeUserId}
+            logDate={todayDate || getTodayIST()}
+            defaultSlot="snack"
+            hideTrigger={true}
+            externalOpen={voiceOpen}
+            onExternalClose={() => setVoiceOpen(false)}
+            onMealsAdded={(added) => {
+              added.forEach((m) => onGlobalMealLogged?.(m));
+              router.refresh();
+            }}
+          />
+
+          <BarcodeScannerModal
+            open={barcodeOpen}
+            onClose={() => setBarcodeOpen(false)}
+            supabase={supabase}
+            userId={activeUserId}
+            logDate={todayDate || getTodayIST()}
+            onMealAdded={(saved) => {
+              onGlobalMealLogged?.(saved);
+              router.refresh();
+            }}
+          />
+        </>
       )}
     </>
   );
