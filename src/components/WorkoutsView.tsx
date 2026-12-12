@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Goal, TrainingEnv } from "@/lib/nutrition";
+import { useUserSession } from "@/components/UserSessionProvider";
 import { safeUUID } from "@/lib/uuid";
 import {
   getDb,
@@ -326,6 +327,14 @@ export function WorkoutsView({
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const { setTabCache } = useUserSession();
+
+  useEffect(() => {
+    setTabCache("workouts", {
+      selectedDate,
+      workoutCount: todayLogs.length,
+    });
+  }, [setTabCache, selectedDate, todayLogs.length]);
 
   const recommendedSplit = useMemo(
     () =>
@@ -755,7 +764,7 @@ export function WorkoutsView({
             </div>
 
             {/* Exercise List */}
-            <div className="no-scrollbar mt-4 min-h-[540px] flex-1 space-y-2.5 overflow-y-auto pr-1 lg:max-h-[820px]">
+            <div className="no-scrollbar mt-4 max-h-[420px] space-y-2.5 overflow-y-auto overscroll-contain pr-1">
               {loadingExercises ? (
                 <p className="py-10 text-center text-xs text-[var(--text-muted)]">
                   Loading offline exercise catalog...
@@ -1273,7 +1282,7 @@ export function WorkoutsView({
       {/* Start / End Form Preview Modal */}
       {previewExercise && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-2 sm:items-center sm:p-4"
+          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-2 pb-6 sm:items-center sm:p-4"
           onClick={() => setPreviewExercise(null)}
         >
           <div

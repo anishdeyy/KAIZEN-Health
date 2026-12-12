@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { createClient } from "@/lib/supabase/server";
 import { formatAiErrorMessage } from "@/lib/aiError";
+import {
+  checkRateLimit,
+  validateBase64ImagePayload,
+} from "@/lib/apiSecurity";
 
 const MODEL_PRIORITY = [
   "gemini-3.8-flash",
@@ -20,6 +24,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimited = checkRateLimit(user.id, "scan-steps", 20, 60_000);
+    if (rateLimited) return rateLimited;
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
@@ -33,15 +40,14 @@ export async function POST(request: Request) {
       mimeType?: string;
     };
 
-    if (!body.imageBase64) {
-      return NextResponse.json(
-        { error: "Missing imageBase64 payload." },
-        { status: 400 }
-      );
-    }
+    const imgCheck = validateBase64ImagePayload(body.imageBase64);
+    if (!imgCheck.ok) return imgCheck.response;
 
-    const base64Data = body.imageBase64.replace(/^data:[^;]+;base64,/, "");
-    const mimeType = body.mimeType || "image/jpeg";
+    const base64Data = imgCheck.data;
+    const mimeType =
+      typeof body.mimeType === "string" && body.mimeType.startsWith("image/")
+        ? body.mimeType
+        : "image/jpeg";
 
     const ai = new GoogleGenAI({ apiKey });
     const prompt =

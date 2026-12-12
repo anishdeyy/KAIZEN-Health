@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { computeStepBurn, type DietType } from "@/lib/nutrition";
+import { InstantTabFallback } from "@/components/InstantTabFallback";
 import { CoachChat, type CoachChatMessage } from "@/components/CoachChat";
 
 function getTodayDateIST(): string {
@@ -33,23 +34,13 @@ async function CoachContent({
   const { data: profile } = await supabase
     .from("profiles")
     .select(
-      "user_id, diet_type, weight_kg, adaptive_tdee, protein_target_g"
+      "user_id, full_name, diet_type, weight_kg, adaptive_tdee, protein_target_g"
     )
     .eq("user_id", user.id)
     .maybeSingle();
 
   if (!profile) {
     redirect("/onboarding");
-  }
-
-  let initialBudgetMode = false;
-  const budgetRes = await supabase
-    .from("profiles")
-    .select("budget_mode")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (!budgetRes.error && budgetRes.data) {
-    initialBudgetMode = Boolean(budgetRes.data.budget_mode);
   }
 
   const todayDate = getTodayDateIST();
@@ -105,12 +96,20 @@ async function CoachContent({
     profile.protein_target_g - consumedProtein
   );
 
+  const firstName = (
+    profile.full_name?.trim() ||
+    user.email?.split("@")[0] ||
+    "there"
+  )
+    .trim()
+    .split(/\s+/)[0];
+
   return (
     <CoachChat
       userId={user.id}
+      firstName={firstName}
       todayDate={todayDate}
       dietType={(profile.diet_type as DietType) ?? "veg"}
-      initialBudgetMode={initialBudgetMode}
       todayStatus={{
         consumedKcal,
         effectiveBudget,
@@ -132,13 +131,7 @@ export default function CoachPage({
   searchParams: Promise<{ prompt?: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] text-sm text-[var(--text-muted)]">
-          Loading AI Nutrition Coach...
-        </div>
-      }
-    >
+    <Suspense fallback={<InstantTabFallback tab="coach" />}>
       <CoachContent searchParams={searchParams} />
     </Suspense>
   );

@@ -6,7 +6,7 @@ import { useThemeMode } from "@/components/ThemeToggle";
 
 interface PageHeroBannerProps {
   eyebrow: string;
-  title: string;
+  title: ReactNode;
   subtitle: string;
   darkImage: string;
   lightImage: string;

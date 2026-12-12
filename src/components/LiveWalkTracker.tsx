@@ -1,0 +1,349 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MapPin, Navigation, Play, Square } from "lucide-react";
+
+export const LATEST_GPS_ROUTE_KEY = "kaizen-latest-gps-route";
+
+export interface SavedGpsRoute {
+  points: Array<[number, number]>; // Normalized [0..1, 0..1]
+  distanceKm: number;
+  durationSec: number;
+  paceStr: string;
+  steps: number;
+  savedAt: string;
+}
+
+interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+function haversineKm(a: LatLng, b: LatLng): number {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const lat1 = (a.lat * Math.PI) / 180;
+  const lat2 = (b.lat * Math.PI) / 180;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function formatDuration(sec: number): string {
+  const hrs = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function normalizeRoutePoints(pts: LatLng[]): Array<[number, number]> {
+  if (pts.length < 2) return [];
+  const lats = pts.map((p) => p.lat);
+  const lngs = pts.map((p) => p.lng);
+  const minLat = Math.min(...lats);
+  const maxLat = Math.max(...lats);
+  const minLng = Math.min(...lngs);
+  const maxLng = Math.max(...lngs);
+  const spanLat = Math.max(0.00015, maxLat - minLat);
+  const spanLng = Math.max(0.00015, maxLng - minLng);
+
+  return pts.map((p) => [
+    Number(((p.lng - minLng) / spanLng).toFixed(4)),
+    Number((1 - (p.lat - minLat) / spanLat).toFixed(4)),
+  ]);
+}
+
+interface LiveWalkTrackerProps {
+  onStopAndSave: (trackedSteps: number) => void;
+}
+
+export function LiveWalkTracker({ onStopAndSave }: LiveWalkTrackerProps) {
+  const [active, setActive] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [sensorSteps, setSensorSteps] = useState(0);
+  const [distanceKm, setDistanceKm] = useState(0);
+  const [routePts, setRoutePts] = useState<LatLng[]>([]);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
+
+  const watchIdRef = useRef<number | null>(null);
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+  const lastPointRef = useRef<LatLng | null>(null);
+  const lastStepTsRef = useRef<number>(0);
+  const prevMagRef = useRef<number>(9.8);
+  const motionAttachedRef = useRef(false);
+
+  const cleanupSensors = useCallback(() => {
+    if (watchIdRef.current !== null && typeof navigator !== "undefined") {
+      navigator.geolocation?.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    if (wakeLockRef.current) {
+      void wakeLockRef.current.release().catch(() => {});
+      wakeLockRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cleanupSensors();
+    };
+  }, [cleanupSensors]);
+
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [active]);
+
+  useEffect(() => {
+    if (!active || typeof window === "undefined") return;
+
+    function handleMotion(e: DeviceMotionEvent) {
+      const acc = e.accelerationIncludingGravity || e.acceleration;
+      if (!acc) return;
+      const x = Number(acc.x || 0);
+      const y = Number(acc.y || 0);
+      const z = Number(acc.z || 0);
+      const mag = Math.sqrt(x * x + y * y + z * z);
+
+      // Detect cadence peak above ~11.4 m/s^2 with 360ms refractory window
+      const now = Date.now();
+      if (
+        mag > 11.4 &&
+        prevMagRef.current <= 11.4 &&
+        now - lastStepTsRef.current > 360
+      ) {
+        lastStepTsRef.current = now;
+        setSensorSteps((s) => s + 1);
+      }
+      prevMagRef.current = mag;
+    }
+
+    window.addEventListener("devicemotion", handleMotion);
+    motionAttachedRef.current = true;
+    return () => {
+      window.removeEventListener("devicemotion", handleMotion);
+      motionAttachedRef.current = false;
+    };
+  }, [active]);
+
+  const effectiveSteps = Math.max(sensorSteps, Math.round(distanceKm * 1312));
+  const paceStr = useMemo(() => {
+    if (distanceKm < 0.04 || elapsedSec < 10) return "--:--";
+    const minsPerKm = elapsedSec / 60 / distanceKm;
+    const m = Math.floor(minsPerKm);
+    const s = Math.round((minsPerKm - m) * 60);
+    return `${m}:${String(s === 60 ? 59 : s).padStart(2, "0")}/km`;
+  }, [distanceKm, elapsedSec]);
+
+  const normalizedSvg = useMemo(
+    () => normalizeRoutePoints(routePts),
+    [routePts]
+  );
+
+  async function handleStart() {
+    setStatusNote(null);
+    setElapsedSec(0);
+    setSensorSteps(0);
+    setDistanceKm(0);
+    setRoutePts([]);
+    lastPointRef.current = null;
+
+    // Request iOS 13+ motion permission inside direct user gesture if present
+    if (typeof window !== "undefined" && "DeviceMotionEvent" in window) {
+      const DME = DeviceMotionEvent as unknown as {
+        requestPermission?: () => Promise<"granted" | "denied">;
+      };
+      if (typeof DME.requestPermission === "function") {
+        try {
+          await DME.requestPermission();
+        } catch {
+          // Fallback to GPS distance steps cleanly
+        }
+      }
+    }
+
+    // Request Screen Wake Lock if supported
+    if (typeof navigator !== "undefined" && "wakeLock" in navigator) {
+      try {
+        const wl = await (
+          navigator as unknown as {
+            wakeLock: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> };
+          }
+        ).wakeLock.request("screen");
+        wakeLockRef.current = wl;
+      } catch {
+        // Wake lock optional
+      }
+    }
+
+    // Start high-accuracy GPS watch
+    if (typeof navigator !== "undefined" && "geolocation" in navigator) {
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          const pt: LatLng = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          };
+          const prev = lastPointRef.current;
+          if (!prev) {
+            lastPointRef.current = pt;
+            setRoutePts([pt]);
+            return;
+          }
+          const deltaKm = haversineKm(prev, pt);
+          // Filter GPS jitter (<3m) and unrealistic jumps (>250m per tick)
+          if (deltaKm >= 0.003 && deltaKm <= 0.25) {
+            lastPointRef.current = pt;
+            setDistanceKm((d) => d + deltaKm);
+            setRoutePts((arr) => [...arr.slice(-300), pt]);
+          }
+        },
+        (err) => {
+          if (err.code === err.PERMISSION_DENIED) {
+            setStatusNote(
+              "GPS permission denied — counting motion steps while screen stays active."
+            );
+          }
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 2000,
+          timeout: 10000,
+        }
+      );
+    } else {
+      setStatusNote("GPS unavailable — tracking elapsed time & motion.");
+    }
+
+    setActive(true);
+  }
+
+  function handleStopAndSave() {
+    cleanupSensors();
+    setActive(false);
+
+    if (normalizedSvg.length >= 2) {
+      const payload: SavedGpsRoute = {
+        points: normalizedSvg,
+        distanceKm: Number(distanceKm.toFixed(2)),
+        durationSec: elapsedSec,
+        paceStr,
+        steps: effectiveSteps,
+        savedAt: new Date().toISOString(),
+      };
+      try {
+        localStorage.setItem(LATEST_GPS_ROUTE_KEY, JSON.stringify(payload));
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+
+    if (effectiveSteps > 0) {
+      onStopAndSave(effectiveSteps);
+      setStatusNote(
+        `Saved +${effectiveSteps.toLocaleString("en-IN")} tracked steps (${distanceKm.toFixed(2)} km).`
+      );
+    } else {
+      setStatusNote("Session ended (no movement detected).");
+    }
+  }
+
+  return (
+    <div className="mt-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)]/85 p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Navigation className="h-3.5 w-3.5 text-[var(--accent)]" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Live Walk / Run
+          </span>
+        </div>
+
+        {!active ? (
+          <button
+            type="button"
+            onClick={() => void handleStart()}
+            className="dm-btn-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs"
+          >
+            <Play className="h-3 w-3" />
+            <span>Start Live Walk / Run</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleStopAndSave}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--coral)] px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            <Square className="h-3 w-3 fill-current" />
+            <span>Stop &amp; Save</span>
+          </button>
+        )}
+      </div>
+
+      {active && (
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/40 bg-[var(--bg-page)] p-3">
+          <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4">
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Time
+              </p>
+              <p className="text-sm font-bold text-[var(--accent)]">
+                {formatDuration(elapsedSec)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Steps
+              </p>
+              <p className="text-sm font-bold">
+                {effectiveSteps.toLocaleString("en-IN")}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Distance
+              </p>
+              <p className="text-sm font-bold">{distanceKm.toFixed(2)} km</p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Pace
+              </p>
+              <p className="text-sm font-bold">{paceStr}</p>
+            </div>
+          </div>
+
+          <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] p-1">
+            {normalizedSvg.length >= 2 ? (
+              <svg viewBox="0 0 100 100" className="h-full w-full overflow-visible">
+                <polyline
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={normalizedSvg
+                    .map(([x, y]) => `${x * 86 + 7},${y * 86 + 7}`)
+                    .join(" ")}
+                />
+              </svg>
+            ) : (
+              <MapPin className="h-4 w-4 animate-pulse text-[var(--accent)]" />
+            )}
+          </div>
+        </div>
+      )}
+
+      {statusNote && (
+        <p className="mt-2 text-[11px] text-[var(--text-muted)]">{statusNote}</p>
+      )}
+    </div>
+  );
+}

@@ -4,6 +4,10 @@ import { createClient } from "@/lib/supabase/server";
 import { runCoachGraph } from "@/lib/coachGraph";
 import { getCoachChatModel } from "@/lib/llmProvider";
 import { formatAiErrorMessage } from "@/lib/aiError";
+import {
+  checkRateLimit,
+  validateBase64ImagePayload,
+} from "@/lib/apiSecurity";
 
 export async function POST(request: Request) {
   try {
@@ -16,6 +20,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimited = checkRateLimit(user.id, "coach", 25, 60_000);
+    if (rateLimited) return rateLimited;
+
     if (!process.env.GEMINI_API_KEY && !process.env.VLLM_BASE_URL) {
       return NextResponse.json(
         { error: "GEMINI_API_KEY is not configured on the server." },
@@ -27,13 +34,22 @@ export async function POST(request: Request) {
       message?: string;
       imageBase64?: string;
       mimeType?: string;
-      budgetMode?: boolean;
     };
     const rawMsg = (body.message || "").trim();
-    const imageBase64 =
-      typeof body.imageBase64 === "string" && body.imageBase64.length > 0
-        ? body.imageBase64
-        : null;
+    if (rawMsg.length > 2000) {
+      return NextResponse.json(
+        { error: "Message is too long (max 2000 characters)." },
+        { status: 400 }
+      );
+    }
+
+    let imageBase64: string | null = null;
+    if (typeof body.imageBase64 === "string" && body.imageBase64.length > 0) {
+      const imgCheck = validateBase64ImagePayload(body.imageBase64);
+      if (!imgCheck.ok) return imgCheck.response;
+      imageBase64 = imgCheck.data;
+    }
+
     const mimeType =
       typeof body.mimeType === "string" && body.mimeType.startsWith("image/")
         ? body.mimeType
@@ -55,7 +71,6 @@ export async function POST(request: Request) {
       userMessage,
       imageBase64,
       mimeType,
-      budgetMode: Boolean(body.budgetMode),
     });
 
     if (result.error) {

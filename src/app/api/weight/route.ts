@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { validateWeightInput } from "@/lib/weightValidation";
+import { checkRateLimit, validateFiniteNumber } from "@/lib/apiSecurity";
 
 export async function POST(req: Request) {
   try {
@@ -13,6 +14,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimited = checkRateLimit(user.id, "weight", 30, 60_000);
+    if (rateLimited) return rateLimited;
+
     const body = (await req.json()) as {
       weightKg?: number;
       logDate?: string;
@@ -21,7 +25,13 @@ export async function POST(req: Request) {
       confirmed?: boolean;
     };
 
-    const rawWeight = Number(body.weightKg);
+    const rawWeight = validateFiniteNumber(body.weightKg, 30, 250);
+    if (rawWeight === null) {
+      return NextResponse.json(
+        { error: "Weight must be a valid number between 30 and 250 kg." },
+        { status: 400 }
+      );
+    }
     const roundedWeight = Number(rawWeight.toFixed(1));
     const logDate =
       typeof body.logDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.logDate)
@@ -92,8 +102,9 @@ export async function POST(req: Request) {
     if (typeof body.stepLogId === "string" && body.stepLogId.length > 0) {
       upsertPayload.id = body.stepLogId;
     }
-    if (typeof body.steps === "number" && Number.isFinite(body.steps)) {
-      upsertPayload.steps = Math.max(0, Math.round(body.steps));
+    const validSteps = validateFiniteNumber(body.steps, 0, 100000);
+    if (validSteps !== null) {
+      upsertPayload.steps = Math.round(validSteps);
     }
 
     const { data, error } = await supabase

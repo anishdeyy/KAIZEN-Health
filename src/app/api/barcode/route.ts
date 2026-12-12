@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { verifyNutritionItem } from "@/lib/nutritionGuard";
 import type { DietType } from "@/lib/nutrition";
+import { checkRateLimit } from "@/lib/apiSecurity";
 
 interface OpenFoodFactsProduct {
   product_name?: string;
@@ -82,6 +83,9 @@ export async function GET(request: Request) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const rateLimited = checkRateLimit(user.id, "barcode", 30, 60_000);
+    if (rateLimited) return rateLimited;
 
     const { searchParams } = new URL(request.url);
     const rawCode = (searchParams.get("code") || "").trim().replace(/\s+/g, "");

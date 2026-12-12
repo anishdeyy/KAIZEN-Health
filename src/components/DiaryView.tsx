@@ -39,6 +39,7 @@ import { QuantityStepper } from "@/components/QuantityStepper";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { OfflineStatusPill } from "@/components/OfflineStatusPill";
 import { BottomNav } from "@/components/BottomNav";
+import { useUserSession } from "@/components/UserSessionProvider";
 import { FoodSearchModal, type MealSlot } from "@/components/FoodSearchModal";
 import { BarcodeScannerModal } from "@/components/BarcodeScannerModal";
 import { VoiceMealControl } from "@/components/VoiceMealControl";
@@ -75,6 +76,7 @@ export function DiaryView({
   initialYesterdayMeals,
 }: DiaryViewProps) {
   const supabase = useMemo(() => createClient(), []);
+  const { setTabCache } = useUserSession();
 
   const [todayMeals, setTodayMeals] =
     useState<OfflineMealLog[]>(initialTodayMeals);
@@ -159,6 +161,13 @@ export function DiaryView({
     runSync,
     supabase,
   ]);
+
+  useEffect(() => {
+    setTabCache("diary", {
+      todayDate,
+      mealCount: todayMeals.length,
+    });
+  }, [setTabCache, todayDate, todayMeals.length]);
 
   const unitOptions = useMemo(
     () => (selectedFood ? getServingUnitOptions(selectedFood) : []),
@@ -487,9 +496,9 @@ export function DiaryView({
         )}
 
         {/* 2-Column Desktop Bento Grid */}
-        <div className="mt-5 grid grid-cols-1 gap-5 lg:h-[780px] lg:grid-cols-12 lg:items-stretch">
+        <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
           {/* Left Column: Hybrid Food Search + Quick Portion Log */}
-          <section className="dm-card flex flex-col p-5 transition-all duration-200 sm:p-6 lg:col-span-6 lg:h-full lg:overflow-hidden">
+          <section className="dm-card flex flex-col p-5 transition-all duration-200 sm:p-6 lg:col-span-6">
             {selectedFood && computedPortion && activeUnitOption ? (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -607,7 +616,7 @@ export function DiaryView({
                       String(Math.round(item.serving_grams || 150))
                     );
                   }}
-                  listMaxHeightClass="no-scrollbar min-h-[420px] flex-1 overflow-y-auto lg:min-h-0"
+                  listMaxHeightClass="no-scrollbar max-h-[400px] overflow-y-auto overscroll-contain"
                   searchRightActions={
                     <div className="flex shrink-0 items-center gap-1.5">
                       <VoiceMealControl
@@ -642,7 +651,7 @@ export function DiaryView({
           {/* Right Column: Today's 4 Meal Slots */}
           <section
             aria-label="Meals added today"
-            className="no-scrollbar space-y-3 lg:col-span-6 lg:flex lg:h-full lg:flex-col lg:gap-4 lg:space-y-0 lg:overflow-y-auto lg:pr-0.5"
+            className="space-y-3 lg:col-span-6"
           >
             {SLOTS.map((slotObj) => {
               const items = todayMeals.filter(

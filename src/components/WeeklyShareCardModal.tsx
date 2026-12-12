@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, ImagePlus, Layers, Share2, Sparkles, X } from "lucide-react";
-import { FITNESS_QUOTES } from "@/data/fitnessQuotes";
+import { Camera, Download, ImagePlus, Layers, Share2, X } from "lucide-react";
+import {
+  LATEST_GPS_ROUTE_KEY,
+  type SavedGpsRoute,
+} from "@/components/LiveWalkTracker";
 
 export interface WeeklyShareStats {
   firstName: string;
@@ -17,7 +20,6 @@ export interface WeeklyShareStats {
   workoutsCompleted: number;
   totalVolumeKg: number;
   bodyweightReps?: number;
-  // Optional Today's Flex metrics
   todayDateLabel?: string;
   todayKcal?: number;
   todayProtein?: number;
@@ -40,10 +42,24 @@ interface WeeklyShareCardModalProps {
 }
 
 const BUILTIN_BACKDROPS = [
-  { label: "Gym Steel", src: "/images/bg-workouts-dark.jpg" },
   { label: "Summit", src: "/images/bg-progress.jpg" },
-  { label: "Boxing Ring", src: "/images/bg-coach-dark.jpg" },
+  { label: "Track", src: "/images/feature-steps.jpg" },
+  { label: "Fuel", src: "/images/hero-thali.jpg" },
 ] as const;
+
+const FALLBACK_ROUTE: Array<[number, number]> = [
+  [0.12, 0.78],
+  [0.24, 0.62],
+  [0.18, 0.44],
+  [0.36, 0.28],
+  [0.58, 0.22],
+  [0.74, 0.38],
+  [0.86, 0.26],
+  [0.82, 0.56],
+  [0.64, 0.72],
+  [0.44, 0.68],
+  [0.32, 0.84],
+];
 
 function pluralDay(n: number): string {
   return `${n} ${n === 1 ? "Day" : "Days"}`;
@@ -120,6 +136,21 @@ function drawImageCover(
   ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
 }
 
+function readSavedRoute(): SavedGpsRoute | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(LATEST_GPS_ROUTE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedGpsRoute;
+    if (Array.isArray(parsed.points) && parsed.points.length >= 2) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function WeeklyShareCardModal({
   open,
   onClose,
@@ -158,15 +189,13 @@ export function WeeklyShareCardModal({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
+    const savedRoute = readSavedRoute();
+    const routePts = savedRoute?.points ?? FALLBACK_ROUTE;
+
     const isToday = scopeTab === "today";
     const todayStepsVal = stats.todaySteps ?? 0;
     const weeklyStepsVal = stats.weeklyTotalSteps ?? todayStepsVal;
-    const weeklyAvgStepsVal =
-      stats.weeklyAvgSteps ?? Math.round(weeklyStepsVal / 7);
     const displaySteps = isToday ? todayStepsVal : weeklyStepsVal;
-    const stepsSubLabel = isToday
-      ? "steps completed today"
-      : `steps completed · avg ${weeklyAvgStepsVal.toLocaleString("en-IN")} / day`;
     const waterL = isToday
       ? stats.todayWaterLiters ?? stats.avgWaterLiters
       : stats.avgWaterLiters;
@@ -175,121 +204,145 @@ export function WeeklyShareCardModal({
       : stats.avgProtein;
     const kcalVal = isToday ? stats.todayKcal ?? stats.avgKcal : stats.avgKcal;
     const subtitleRange = isToday
-      ? stats.todayDateLabel || "Today's Session"
+      ? stats.todayDateLabel || "Today"
       : stats.dateRangeLabel;
+
+    function drawRouteGraphic(
+      boxX: number,
+      boxY: number,
+      boxW: number,
+      boxH: number
+    ) {
+      if (!ctx || routePts.length < 2) return;
+      ctx.save();
+      ctx.lineWidth = 10;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.shadowColor = "rgba(0,0,0,0.65)";
+      ctx.shadowBlur = 16;
+
+      ctx.beginPath();
+      routePts.forEach(([nx, ny], idx) => {
+        const px = boxX + nx * boxW;
+        const py = boxY + ny * boxH;
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+
+      // Start & end markers
+      const [sx, sy] = routePts[0];
+      const [ex, ey] = routePts[routePts.length - 1];
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(boxX + sx * boxW, boxY + sy * boxH, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#C6F432";
+      ctx.beginPath();
+      ctx.arc(boxX + ex * boxW, boxY + ey * boxH, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     function renderStravaOverlay(transparentMode: boolean) {
       if (!ctx) return;
       if (!transparentMode) {
-        // Vertical readability scrim over photo
-        const scrim = ctx.createLinearGradient(0, 0, 0, 1350);
-        scrim.addColorStop(0, "rgba(11, 11, 12, 0.42)");
-        scrim.addColorStop(0.55, "rgba(11, 11, 12, 0.32)");
-        scrim.addColorStop(1, "rgba(11, 11, 12, 0.86)");
-        ctx.fillStyle = scrim;
-        ctx.fillRect(0, 0, 1080, 1350);
+        const topScrim = ctx.createLinearGradient(0, 0, 0, 480);
+        topScrim.addColorStop(0, "rgba(11, 11, 12, 0.72)");
+        topScrim.addColorStop(1, "rgba(11, 11, 12, 0.0)");
+        ctx.fillStyle = topScrim;
+        ctx.fillRect(0, 0, 1080, 480);
+
+        const bottomScrim = ctx.createLinearGradient(0, 520, 0, 1350);
+        bottomScrim.addColorStop(0, "rgba(11, 11, 12, 0.05)");
+        bottomScrim.addColorStop(0.55, "rgba(11, 11, 12, 0.56)");
+        bottomScrim.addColorStop(1, "rgba(11, 11, 12, 0.88)");
+        ctx.fillStyle = bottomScrim;
+        ctx.fillRect(0, 520, 1080, 830);
       }
 
       ctx.save();
-      ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
+      ctx.shadowColor = "rgba(0, 0, 0, 0.78)";
       ctx.shadowBlur = 18;
       ctx.shadowOffsetY = 3;
-      ctx.textAlign = "center";
+      ctx.textAlign = "left";
 
-      // Top Eyebrow + Name
+      // Clean Top Header: Highlighted Name + Date (zero overlapping watermarks)
       ctx.fillStyle = "#C6F432";
-      ctx.font = "700 28px system-ui, -apple-system, sans-serif";
+      ctx.font = "800 54px system-ui, -apple-system, sans-serif";
+      ctx.fillText(stats.firstName.toUpperCase(), 76, 128);
+
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      ctx.font = "600 28px system-ui, -apple-system, sans-serif";
       ctx.fillText(
-        isToday ? "TODAY'S WORKOUT & FUEL" : "7-DAY WEEKLY REPORT",
-        540,
-        130
+        `${isToday ? "DAILY SESSION" : "7-DAY SUMMARY"} · ${subtitleRange}`,
+        76,
+        176
       );
 
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "700 44px system-ui, -apple-system, sans-serif";
-      ctx.fillText(`${stats.firstName} · ${subtitleRange}`, 540, 190);
+      // Left-aligned minimalist stacked metric pairs (Strava Gen-Z style)
+      const metrics: Array<{
+        label: string;
+        value: string;
+        color?: string;
+      }> = [
+        {
+          label: "Steps",
+          value: displaySteps.toLocaleString("en-IN"),
+          color: "#C6F432",
+        },
+        {
+          label: isToday ? "Calories" : "Avg Calories",
+          value: `${kcalVal.toLocaleString("en-IN")} kcal`,
+        },
+        {
+          label: "Protein",
+          value: `${proteinVal}g / ${stats.proteinGoal}g`,
+        },
+        {
+          label: "Hydration",
+          value: `${waterL} L`,
+          color: "#22D3EE",
+        },
+        {
+          label: "Streak",
+          value: pluralDay(stats.mealStreakDays),
+        },
+      ];
 
-      // Center Hero Stack (Strava minimal floating typography)
-      const startY = 360;
-      const drawHeroMetric = (
-        y: number,
-        label: string,
-        val: string,
-        accent = "#FFFFFF",
-        sub?: string
-      ) => {
-        ctx.fillStyle = "rgba(255,255,255,0.78)";
-        ctx.font = "600 26px system-ui, -apple-system, sans-serif";
-        ctx.fillText(label.toUpperCase(), 540, y);
+      let cursorY = 580;
+      for (const m of metrics) {
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+        ctx.fillText(m.label, 76, cursorY);
 
-        ctx.fillStyle = accent;
-        ctx.font = "800 96px system-ui, -apple-system, sans-serif";
-        ctx.fillText(val, 540, y + 92);
+        ctx.fillStyle = m.color || "#FFFFFF";
+        ctx.font = "800 58px system-ui, -apple-system, sans-serif";
+        ctx.fillText(m.value, 76, cursorY + 58);
+        cursorY += 128;
+      }
 
-        if (sub) {
-          ctx.fillStyle = "rgba(255,255,255,0.82)";
-          ctx.font = "500 26px system-ui, -apple-system, sans-serif";
-          ctx.fillText(sub, 540, y + 132);
-        }
-      };
+      // Minimalist white SVG-style route outline on the right
+      drawRouteGraphic(560, 620, 430, 430);
+      if (savedRoute && savedRoute.distanceKm > 0) {
+        ctx.textAlign = "right";
+        ctx.fillStyle = "rgba(255,255,255,0.82)";
+        ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+        ctx.fillText(
+          `${savedRoute.distanceKm.toFixed(2)} km · ${savedRoute.paceStr}`,
+          990,
+          1095
+        );
+      }
 
-      drawHeroMetric(
-        startY,
-        "Steps Completed",
-        displaySteps.toLocaleString("en-IN"),
-        "#C6F432",
-        stepsSubLabel
-      );
-
-      drawHeroMetric(
-        startY + 230,
-        isToday ? "Calories Today" : "7-Day Avg Calories",
-        `${kcalVal} kcal`,
-        "#FFFFFF"
-      );
-
-      // Two-column minimalist secondary stats
+      // KAIZEN Wordmark cleanly anchored at bottom
       ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(255,255,255,0.78)";
-      ctx.font = "600 24px system-ui, -apple-system, sans-serif";
-      ctx.fillText("HYDRATION", 310, 860);
-      ctx.fillText("PROTEIN", 770, 860);
-
-      ctx.fillStyle = "#22D3EE";
-      ctx.font = "800 62px system-ui, -apple-system, sans-serif";
-      ctx.fillText(`${waterL} L`, 310, 930);
-
-      ctx.fillStyle = "#C6F432";
-      ctx.font = "800 62px system-ui, -apple-system, sans-serif";
-      ctx.fillText(`${proteinVal}g / ${stats.proteinGoal}g`, 770, 930);
-
-      // Minimalist lime progress bar
-      const pct = Math.min(1, proteinVal / Math.max(1, stats.proteinGoal));
-      ctx.fillStyle = "rgba(255,255,255,0.22)";
-      drawRoundedRect(ctx, 240, 1020, 600, 14, 7);
-      ctx.fill();
-      ctx.fillStyle = "#C6F432";
-      drawRoundedRect(ctx, 240, 1020, Math.max(24, 600 * pct), 14, 7);
-      ctx.fill();
-
-      // Streak pill text
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "700 32px system-ui, -apple-system, sans-serif";
-      ctx.fillText(
-        `${pluralDay(stats.mealStreakDays)} Meal Streak · ${pluralDay(
-          stats.waterStreakDays
-        )} 4L Streak`,
-        540,
-        1110
-      );
-
-      // KAIZEN Wordmark
       ctx.fillStyle = "#C6F432";
       ctx.font = "800 44px system-ui, -apple-system, sans-serif";
-      ctx.fillText("KAIZEN", 540, 1245);
-      ctx.fillStyle = "rgba(255,255,255,0.72)";
-      ctx.font = "500 22px system-ui, -apple-system, sans-serif";
-      ctx.fillText("改善 · kaizen.fit", 540, 1282);
+      ctx.fillText("KAIZEN  改善", 540, 1268);
+
       ctx.restore();
     }
 
@@ -332,7 +385,7 @@ export function WeeklyShareCardModal({
         startY,
         tileW,
         tileH,
-        "Meal Streak",
+        "Daily Streak",
         pluralDay(stats.mealStreakDays),
         "Consistent daily tracking",
         "#C6F432"
@@ -345,7 +398,7 @@ export function WeeklyShareCardModal({
         tileH,
         "4L Water Streak",
         pluralDay(stats.waterStreakDays),
-        `${isToday ? "Today" : "7d Avg"}: ${waterL} L`,
+        `${isToday ? "Today" : "Avg"}: ${waterL} L`,
         "#22D3EE"
       );
       drawStatTile(
@@ -354,7 +407,7 @@ export function WeeklyShareCardModal({
         startY + tileH + gap,
         tileW,
         tileH,
-        isToday ? "Calories Today" : "7-Day Avg Calories",
+        isToday ? "Calories Today" : "Avg Calories",
         `${kcalVal}`,
         `Target: ${stats.calorieGoal} kcal/day`,
         "#FFFFFF"
@@ -365,7 +418,7 @@ export function WeeklyShareCardModal({
         startY + tileH + gap,
         tileW,
         tileH,
-        isToday ? "Protein Today" : "7-Day Avg Protein",
+        isToday ? "Protein Today" : "Avg Protein",
         `${proteinVal}g`,
         `Target: ${stats.proteinGoal}g/day`,
         "#C6F432"
@@ -378,7 +431,7 @@ export function WeeklyShareCardModal({
         tileH,
         "Workouts Done",
         `${stats.workoutsCompleted}`,
-        isToday ? "Completed today" : "Strength sessions completed",
+        isToday ? "Completed today" : "Strength sessions",
         "#C6F432"
       );
       drawStatTile(
@@ -389,38 +442,14 @@ export function WeeklyShareCardModal({
         tileH,
         "Steps Completed",
         displaySteps.toLocaleString("en-IN"),
-        isToday
-          ? "steps completed today"
-          : `avg ${weeklyAvgStepsVal.toLocaleString("en-IN")} / day`,
-        "#FFFFFF"
+        isToday ? "steps today" : "total steps",
+        "#C6F432"
       );
-
-      const quote = FITNESS_QUOTES[0]?.text || "Consistency beats intensity.";
-      drawRoundedRect(ctx, 72, 1020, 936, 170, 32);
-      ctx.fillStyle = "#141416";
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#232327";
-      ctx.stroke();
 
       ctx.fillStyle = "#C6F432";
-      ctx.font = "700 22px system-ui, -apple-system, sans-serif";
-      ctx.fillText("DAILY FUEL", 108, 1072);
-
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "italic 34px Georgia, serif";
-      ctx.fillText(`"${quote}"`, 108, 1134, 864);
-
-      ctx.fillStyle = "#9CA3AF";
-      ctx.font = "600 24px system-ui, -apple-system, sans-serif";
-      ctx.fillText(
-        "KAIZEN · 改善 Nutrition, Strength & Daily Progress",
-        72,
-        1280
-      );
+      ctx.font = "800 36px system-ui, -apple-system, sans-serif";
+      ctx.fillText("KAIZEN · 改善", 72, 1265);
     }
-
-    ctx.clearRect(0, 0, 1080, 1350);
 
     if (styleTab === "dark") {
       renderDarkCard();
@@ -429,12 +458,12 @@ export function WeeklyShareCardModal({
     }
 
     if (styleTab === "sticker") {
+      ctx.clearRect(0, 0, 1080, 1350);
       renderStravaOverlay(true);
       setPreviewUrl(canvas.toDataURL("image/png"));
       return;
     }
 
-    // Photo overlay mode
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
@@ -497,8 +526,14 @@ export function WeeklyShareCardModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="dm-card no-scrollbar max-h-[90vh] w-full max-w-md overflow-y-auto p-5">
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 pb-6 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="dm-card no-scrollbar max-h-[90vh] w-full max-w-md overflow-y-auto p-5"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
@@ -516,7 +551,7 @@ export function WeeklyShareCardModal({
           </button>
         </div>
 
-        {/* 3 Style Tabs */}
+        {/* 3 Style Tabs (No Sparkle icon) */}
         <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-1 text-[11px] font-semibold">
           <button
             type="button"
@@ -527,7 +562,7 @@ export function WeeklyShareCardModal({
                 : "text-[var(--text-muted)]"
             }`}
           >
-            <Sparkles className="h-3 w-3" />
+            <Camera className="h-3 w-3" />
             <span>Photo Overlay</span>
           </button>
           <button
@@ -555,7 +590,7 @@ export function WeeklyShareCardModal({
           </button>
         </div>
 
-        {/* Scope Toggle: Today's Flex vs 7-Day Weekly */}
+        {/* Scope Toggle */}
         <div className="mt-2.5 flex items-center justify-between gap-2">
           <div className="inline-flex rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] p-0.5 text-[11px] font-semibold">
             <button
@@ -583,7 +618,7 @@ export function WeeklyShareCardModal({
           </div>
 
           {styleTab === "photo" && (
-            <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-1.5 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)]">
+            <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-1 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)]">
               <ImagePlus className="h-3.5 w-3.5" />
               <span>Upload Photo</span>
               <input
@@ -600,10 +635,10 @@ export function WeeklyShareCardModal({
           <div className="mt-2 flex flex-wrap gap-1.5">
             {BUILTIN_BACKDROPS.map((b) => (
               <button
-                key={b.src}
+                key={b.label}
                 type="button"
                 onClick={() => setBackdropSrc(b.src)}
-                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium ${
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
                   backdropSrc === b.src
                     ? "border-[var(--accent)] text-[var(--accent)]"
                     : "border-[var(--border-card)] text-[var(--text-muted)]"
@@ -617,43 +652,49 @@ export function WeeklyShareCardModal({
 
         <canvas ref={canvasRef} className="hidden" />
 
-        {previewUrl && (
-          <div
-            className="mt-3 overflow-hidden rounded-2xl border border-[var(--border-card)]"
-            style={
-              styleTab === "sticker"
-                ? {
-                    backgroundImage:
-                      "linear-gradient(45deg, #27272a 25%, transparent 25%), linear-gradient(-45deg, #27272a 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #27272a 75%), linear-gradient(-45deg, transparent 75%, #27272a 75%)",
-                    backgroundSize: "16px 16px",
-                    backgroundPosition: "0 0, 0 8px, 8px -8px, -8px 0px",
-                    backgroundColor: "#18181b",
-                  }
-                : undefined
-            }
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+        <div
+          className="mt-3 overflow-hidden rounded-2xl border border-[var(--border-card)]"
+          style={
+            styleTab === "sticker"
+              ? {
+                  backgroundColor: "#141416",
+                  backgroundImage:
+                    "linear-gradient(45deg, #222226 25%, transparent 25%), linear-gradient(-45deg, #222226 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #222226 75%), linear-gradient(-45deg, transparent 75%, #222226 75%)",
+                  backgroundSize: "20px 20px",
+                  backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0",
+                }
+              : undefined
+          }
+        >
+          {previewUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={previewUrl}
-              alt="Shareable progress card preview"
-              className="w-full object-contain"
+              alt="KAIZEN progress share card"
+              className="w-full"
             />
-          </div>
-        )}
+          ) : (
+            <div className="flex aspect-[4/5] items-center justify-center text-xs text-[var(--text-muted)]">
+              Rendering card...
+            </div>
+          )}
+        </div>
 
         <div className="mt-4 grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={handleDownload}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] py-2.5 text-xs font-semibold hover:border-[var(--accent)]"
           >
             <Download className="h-3.5 w-3.5 text-[var(--accent)]" />
-            <span>Download PNG</span>
+            <span>
+              {styleTab === "sticker" ? "Download Sticker" : "Download PNG"}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => void handleShare()}
-            className="dm-btn-primary inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs"
+            className="dm-btn-primary inline-flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs"
           >
             <Share2 className="h-3.5 w-3.5" />
             <span>Share</span>

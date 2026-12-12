@@ -6,8 +6,8 @@ import {
   Loader2,
   Mic,
   MicOff,
+  Search,
   Send,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -169,21 +169,43 @@ export function VoiceMealControl({
     rec.interimResults = true;
 
     rec.onresult = (ev) => {
-      let full = "";
+      let finalChunk = "";
+      let interimChunk = "";
       for (let i = 0; i < ev.results.length; i++) {
-        full += `${ev.results[i][0]?.transcript || ""} `;
+        const res = ev.results[i];
+        const part = (res?.[0]?.transcript || "").trim();
+        if (!part) continue;
+        if (res.isFinal) {
+          finalChunk += `${part} `;
+        } else {
+          interimChunk += `${part} `;
+        }
       }
-      const clean = full.trim();
-      transcriptRef.current = clean;
-      setTranscript(clean);
+      const combined = `${finalChunk}${interimChunk}`.trim();
+      if (combined) {
+        transcriptRef.current = combined;
+        setTranscript(combined);
+      }
     };
 
     rec.onerror = (ev) => {
       setListening(false);
-      if (ev.error === "not-allowed") {
-        setErrorMsg("Microphone permission denied. Type your meal below instead.");
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        setErrorMsg(
+          "Microphone permission blocked. Enable mic access in browser settings or type your meal below."
+        );
+      } else if (ev.error === "no-speech") {
+        setErrorMsg(
+          "No speech detected. Tap Speak Again or type your meal below."
+        );
+      } else if (ev.error === "audio-capture") {
+        setErrorMsg(
+          "No microphone detected on this device. Type your meal below instead."
+        );
       } else if (ev.error !== "aborted") {
-        setErrorMsg("Could not capture speech cleanly. Try again or edit below.");
+        setErrorMsg(
+          "Could not capture speech cleanly. Tap Speak Again or edit below."
+        );
       }
     };
 
@@ -216,7 +238,11 @@ export function VoiceMealControl({
   function handleOpen() {
     setModalOpen(true);
     setDetectedItems([]);
-    setErrorMsg(null);
+    setErrorMsg(
+      supported
+        ? null
+        : "Browser voice input is unavailable here — type your meal below and tap Find Foods."
+    );
     if (supported) {
       startListening(lang);
     }
@@ -260,17 +286,16 @@ export function VoiceMealControl({
     <>
       <button
         type="button"
-        disabled={!supported}
         onClick={handleOpen}
         title={
           supported
             ? "Voice Add (English / Hindi / Hinglish)"
-            : "Voice input requires Chrome, Edge, or Safari"
+            : "Voice unavailable — click to type meal"
         }
         aria-label="Voice add food"
         className={
           compactButtonClassName ||
-          "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--accent)] transition-colors hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+          "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
         }
       >
         {supported ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
@@ -278,7 +303,7 @@ export function VoiceMealControl({
 
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-2 sm:items-center sm:p-4"
+          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-2 pb-6 sm:items-center sm:p-4"
           onClick={handleClose}
         >
           <div
@@ -361,16 +386,17 @@ export function VoiceMealControl({
 
                 <button
                   type="button"
+                  disabled={!supported && !listening}
                   onClick={() =>
                     listening ? stopListening() : startListening(lang)
                   }
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold disabled:opacity-40 ${
                     listening
                       ? "bg-[var(--coral)] text-white"
                       : "border border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--accent)]"
                   }`}
                 >
-                  {listening ? "Stop" : "Speak Again"}
+                  {listening ? "Stop" : supported ? "Speak Again" : "Mic Off"}
                 </button>
               </div>
 
@@ -408,7 +434,7 @@ export function VoiceMealControl({
                   {parsing ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <Search className="h-3.5 w-3.5" />
                   )}
                   <span>{parsing ? "Detecting Foods..." : "Find Foods"}</span>
                 </button>

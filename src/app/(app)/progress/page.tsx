@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { UserProfileRecord } from "@/lib/nutrition";
 import type { BanditStateJson } from "@/lib/bandit";
 import type { OfflineWorkoutLog } from "@/lib/db";
+import { InstantTabFallback } from "@/components/InstantTabFallback";
 import { ProgressView, type DailyAggregate } from "@/components/ProgressView";
 
 function getISTParts() {
@@ -232,13 +233,7 @@ async function ProgressContent() {
 
 export default function ProgressPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] text-sm text-[var(--text-muted)]">
-          Loading Progress &amp; Insights...
-        </div>
-      }
-    >
+    <Suspense fallback={<InstantTabFallback tab="progress" />}>
       <ProgressContent />
     </Suspense>
   );

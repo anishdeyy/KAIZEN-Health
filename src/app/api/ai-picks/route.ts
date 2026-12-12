@@ -5,8 +5,11 @@ import type { BanditStateJson } from "@/lib/bandit";
 import type { DietType } from "@/lib/nutrition";
 import { formatAiErrorMessage } from "@/lib/aiError";
 import {
+  checkRateLimit,
+  validateFiniteNumber,
+} from "@/lib/apiSecurity";
+import {
   estimateCostPer10gProtein,
-  getBudgetPromptGuide,
 } from "@/lib/budgetProtein";
 
 const MODEL_PRIORITY = [
@@ -43,6 +46,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimited = checkRateLimit(user.id, "ai-picks", 20, 60_000);
+    if (rateLimited) return rateLimited;
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
@@ -60,7 +66,6 @@ export async function POST(request: Request) {
       contextHint?: string;
       excludeDishes?: string[];
       refreshNonce?: number;
-      budgetMode?: boolean;
     };
 
     const [profileRes, banditRes] = await Promise.all([
@@ -89,10 +94,22 @@ export async function POST(request: Request) {
       else if (bias < -0.2) skippedArms.push(armId);
     }
 
-    const remKcal = Math.max(150, Math.round(body.remainingKcal ?? 500));
-    const remProtein = Math.max(10, Math.round(body.remainingProteinG ?? 35));
-    const remCarbs = Math.max(0, Math.round(body.remainingCarbsG ?? 50));
-    const remFat = Math.max(0, Math.round(body.remainingFatG ?? 15));
+    const remKcal = Math.max(
+      150,
+      Math.round(validateFiniteNumber(body.remainingKcal, 0, 10000) ?? 500)
+    );
+    const remProtein = Math.max(
+      10,
+      Math.round(validateFiniteNumber(body.remainingProteinG, 0, 500) ?? 35)
+    );
+    const remCarbs = Math.max(
+      0,
+      Math.round(validateFiniteNumber(body.remainingCarbsG, 0, 1200) ?? 50)
+    );
+    const remFat = Math.max(
+      0,
+      Math.round(validateFiniteNumber(body.remainingFatG, 0, 400) ?? 15)
+    );
 
     const excludeList = Array.isArray(body.excludeDishes)
       ? body.excludeDishes
@@ -101,19 +118,11 @@ export async function POST(request: Request) {
           .slice(0, 12)
       : [];
     const nonce = body.refreshNonce ?? Date.now();
-    const budgetMode = Boolean(body.budgetMode);
 
     const prompt = `Generate 3 fresh, practical Indian meal picks matching this exact user profile (variation seed: ${nonce}):
 - Diet rule: ${DIET_RULES[dietType]}
 - Remaining budget: ${remKcal} kcal, ${remProtein}g protein, ${remCarbs}g carbs, ${remFat}g fat
 - Training day today: ${body.isTrainingDay ? "YES (prioritize post-workout protein + clean carbs)" : "NO"}
-- Budget Protein Mode: ${
-      budgetMode
-        ? `ON — Prioritize the cheapest high-protein Indian staples (${getBudgetPromptGuide(
-            dietType
-          )})`
-        : "OFF"
-    }
 - Context: ${body.contextHint || "General high-protein Indian options"}
 - Bandit liked patterns: ${likedArms.join(", ") || "none yet"}
 - Bandit skipped patterns: ${skippedArms.join(", ") || "none yet"}

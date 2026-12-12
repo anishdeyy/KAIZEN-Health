@@ -9,6 +9,7 @@ import {
   Bell,
   BellOff,
   Calendar,
+  CalendarPlus,
   Camera,
   CheckCircle2,
   ChevronDown,
@@ -20,7 +21,6 @@ import {
   Edit3,
   Flame,
   Footprints,
-  IndianRupee,
   LogOut,
   MessageSquare,
   Minus,
@@ -81,6 +81,8 @@ import { ThemeToggle, useThemeMode } from "@/components/ThemeToggle";
 import { OfflineStatusPill } from "@/components/OfflineStatusPill";
 import { BottomNav } from "@/components/BottomNav";
 import { FoodSearchModal, type MealSlot } from "@/components/FoodSearchModal";
+import { LiveWalkTracker } from "@/components/LiveWalkTracker";
+import { useUserSession } from "@/components/UserSessionProvider";
 import {
   AiScannerModal,
   type ScannerTab,
@@ -120,7 +122,6 @@ interface TodayDashboardProps {
   initialStepLog: StepLogRecord | null;
   initialWorkouts: OfflineWorkoutLog[];
   initialStreaks?: ThreeTrackStreaks;
-  initialBudgetMode?: boolean;
   initialLastFreezeWeek?: string | null;
 }
 
@@ -304,13 +305,13 @@ export function TodayDashboard({
   initialStepLog,
   initialWorkouts,
   initialStreaks,
-  initialBudgetMode = false,
   initialLastFreezeWeek = null,
 }: TodayDashboardProps) {
   const isViewingToday = todayDate === maxDate;
   const dateLabel = formatDashboardDateLabel(todayDate, maxDate);
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+  const { setTabCache } = useUserSession();
   const theme = useThemeMode();
   const isLight = theme === "light";
 
@@ -318,7 +319,6 @@ export function TodayDashboard({
   const [workouts, setWorkouts] =
     useState<OfflineWorkoutLog[]>(initialWorkouts);
   const [includeWorkoutBurn, setIncludeWorkoutBurn] = useState(true);
-  const [budgetMode, setBudgetMode] = useState<boolean>(initialBudgetMode);
   const [savedCombos, setSavedCombos] = useState<OfflineSavedCombo[]>([]);
   const [loggingComboId, setLoggingComboId] = useState<string | null>(null);
   const [freezeWeek, setFreezeWeek] = useState<string | null>(
@@ -326,6 +326,8 @@ export function TodayDashboard({
   );
   const [activatingFreeze, setActivatingFreeze] = useState(false);
   const [hydrationReminderOn, setHydrationReminderOn] = useState(false);
+  const [nextReminderAt, setNextReminderAt] = useState<number | null>(null);
+  const [reminderCountdown, setReminderCountdown] = useState<string | null>(null);
   const [reminderNotice, setReminderNotice] = useState<string | null>(null);
   const [currentHourLocal, setCurrentHourLocal] = useState<number>(() =>
     new Date().getHours()
@@ -427,11 +429,17 @@ export function TodayDashboard({
         setWaterMl(Number(mergedStep.water_ml ?? 0));
       }
       try {
-        if (localStorage.getItem("desimacro-budget-mode") === "true") {
-          setBudgetMode(true);
-        }
         if (localStorage.getItem("desimacro-hydration-remind") === "true") {
           setHydrationReminderOn(true);
+          const storedNext = Number(
+            localStorage.getItem("kaizen-hydration-next-at") || 0
+          );
+          const targetTs =
+            storedNext > Date.now()
+              ? storedNext
+              : Date.now() + 2 * 60 * 60 * 1000;
+          setNextReminderAt(targetTs);
+          localStorage.setItem("kaizen-hydration-next-at", String(targetTs));
         }
       } catch {
         // ignore
@@ -537,7 +545,6 @@ export function TodayDashboard({
         consumedCarbsG: totals.carbs,
         fatTargetG: targets.fatTargetG,
         consumedFatG: totals.fat,
-        budgetMode,
       }),
     [
       profile.diet_type,
@@ -546,9 +553,45 @@ export function TodayDashboard({
       consumedKcal,
       targets,
       totals,
-      budgetMode,
     ]
   );
+
+  useEffect(() => {
+    setTabCache("dashboard", {
+      userId,
+      userEmail,
+      todayDate,
+      maxDate,
+      profile,
+      initialMeals: meals,
+      initialStepLog: {
+        id: stepLogId,
+        user_id: userId,
+        log_date: todayDate,
+        steps,
+        weight_kg: weightKg,
+        water_ml: waterMl,
+      },
+      initialWorkouts: workouts,
+      initialStreaks,
+      initialLastFreezeWeek: freezeWeek,
+    });
+  }, [
+    userId,
+    userEmail,
+    todayDate,
+    maxDate,
+    profile,
+    meals,
+    stepLogId,
+    steps,
+    weightKg,
+    waterMl,
+    workouts,
+    initialStreaks,
+    freezeWeek,
+    setTabCache,
+  ]);
 
   const waterTargetMl = computeWaterTargetMl(
     weightKg,
@@ -679,7 +722,6 @@ export function TodayDashboard({
               : "Daily balanced Indian meals",
           excludeDishes,
           refreshNonce: Date.now(),
-          budgetMode,
         }),
       });
       const data = (await res.json()) as {
@@ -740,20 +782,6 @@ export function TodayDashboard({
     }
   }
 
-  async function handleToggleBudgetMode() {
-    const next = !budgetMode;
-    setBudgetMode(next);
-    try {
-      localStorage.setItem("desimacro-budget-mode", String(next));
-    } catch {
-      // ignore
-    }
-    await supabase
-      .from("profiles")
-      .update({ budget_mode: next })
-      .eq("user_id", userId);
-  }
-
   async function handleUseWeeklyFreeze() {
     if (!initialStreaks || activatingFreeze) return;
     setActivatingFreeze(true);
@@ -798,12 +826,37 @@ export function TodayDashboard({
     }
   }
 
+  async function showHydrationNotification(body: string) {
+    if (typeof window === "undefined") return;
+    try {
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg && "showNotification" in reg) {
+          await reg.showNotification("KAIZEN · Hydration Check", {
+            body,
+            icon: "/images/icon-192.png",
+            badge: "/images/icon-192.png",
+          });
+          return;
+        }
+      }
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification("KAIZEN · Hydration Check", { body });
+      }
+    } catch {
+      // Ignore notification delivery errors
+    }
+  }
+
   async function handleToggleHydrationReminder() {
     setReminderNotice(null);
     if (hydrationReminderOn) {
       setHydrationReminderOn(false);
+      setNextReminderAt(null);
+      setReminderCountdown(null);
       try {
         localStorage.setItem("desimacro-hydration-remind", "false");
+        localStorage.removeItem("kaizen-hydration-next-at");
       } catch {
         // ignore
       }
@@ -811,39 +864,131 @@ export function TodayDashboard({
     }
 
     if (typeof window === "undefined" || !("Notification" in window)) {
-      setReminderNotice("Browser notifications are unavailable on this device.");
+      setReminderNotice(
+        "Browser notifications unavailable here — use Add to Phone Calendar (.ics) below."
+      );
       return;
     }
     const perm = await Notification.requestPermission();
     if (perm !== "granted") {
-      setReminderNotice("Enable browser notifications to get 2-hour reminders.");
+      setReminderNotice(
+        "Notifications blocked. Enable permission or tap Add to Phone Calendar (.ics)."
+      );
       return;
     }
+    const nextTs = Date.now() + 2 * 60 * 60 * 1000;
     setHydrationReminderOn(true);
+    setNextReminderAt(nextTs);
     try {
       localStorage.setItem("desimacro-hydration-remind", "true");
+      localStorage.setItem("kaizen-hydration-next-at", String(nextTs));
     } catch {
       // ignore
     }
-    setReminderNotice("2-hour hydration reminders enabled while app is open.");
+    setReminderNotice("2-hour hydration reminders active.");
+  }
+
+  function handleDownloadHydrationIcs() {
+    const hours = [8, 10, 12, 14, 16, 18, 20];
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    const dateStamp = `${y}${m}${d}`;
+
+    const events = hours
+      .map((hr) => {
+        const hh = String(hr).padStart(2, "0");
+        return [
+          "BEGIN:VEVENT",
+          `UID:kaizen-water-${hh}@kaizen.fit`,
+          `DTSTAMP:${dateStamp}T000000Z`,
+          `DTSTART:${dateStamp}T${hh}0000`,
+          `DTEND:${dateStamp}T${hh}0500`,
+          "RRULE:FREQ=DAILY",
+          "SUMMARY:KAIZEN · Drink 1 Glass of Water (250 ml)",
+          `DESCRIPTION:Stay on pace toward your ${(waterTargetMl / 1000).toFixed(1)}L+ daily hydration goal.`,
+          "BEGIN:VALARM",
+          "TRIGGER:-PT0M",
+          "ACTION:DISPLAY",
+          "DESCRIPTION:Time for a glass of water!",
+          "END:VALARM",
+          "END:VEVENT",
+        ].join("\r\n");
+      })
+      .join("\r\n");
+
+    const icsContent = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//KAIZEN//Hydration Reminders//EN",
+      "CALSCALE:GREGORIAN",
+      events,
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "kaizen-water-reminders.ics";
+    a.click();
+    URL.revokeObjectURL(url);
+    setReminderNotice("Downloaded recurring 2h daytime water reminders (.ics).");
   }
 
   useEffect(() => {
-    if (!hydrationReminderOn || !isViewingToday) return;
-    const id = setInterval(() => {
-      if (
-        typeof Notification !== "undefined" &&
-        Notification.permission === "granted" &&
-        waterMl < waterTargetMl
-      ) {
-        const leftL = ((waterTargetMl - waterMl) / 1000).toFixed(1);
-        new Notification("KAIZEN · Hydration Check", {
-          body: `Drink 1 glass of water now (${leftL}L left to hit your 4.0L+ goal).`,
-        });
+    if (!hydrationReminderOn || !isViewingToday) {
+      const resetTimer = setTimeout(() => setReminderCountdown(null), 0);
+      return () => clearTimeout(resetTimer);
+    }
+
+    const updateTimer = () => {
+      const target = nextReminderAt ?? Date.now() + 2 * 60 * 60 * 1000;
+      const diffMs = target - Date.now();
+      if (diffMs <= 0) {
+        if (
+          typeof Notification !== "undefined" &&
+          Notification.permission === "granted" &&
+          waterMl < waterTargetMl
+        ) {
+          const leftL = ((waterTargetMl - waterMl) / 1000).toFixed(1);
+          void showHydrationNotification(
+            `Drink 1 glass of water now (${leftL}L left to hit your 4.0L+ goal).`
+          );
+        }
+        const nextTs = Date.now() + 2 * 60 * 60 * 1000;
+        setNextReminderAt(nextTs);
+        try {
+          localStorage.setItem("kaizen-hydration-next-at", String(nextTs));
+        } catch {
+          // ignore
+        }
+        setReminderCountdown("2h 00m");
+        return;
       }
-    }, 2 * 60 * 60 * 1000);
-    return () => clearInterval(id);
-  }, [hydrationReminderOn, isViewingToday, waterMl, waterTargetMl]);
+
+      const totalMins = Math.max(1, Math.ceil(diffMs / 60_000));
+      const h = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      setReminderCountdown(
+        h > 0 ? `${h}h ${String(mins).padStart(2, "0")}m` : `${mins}m`
+      );
+    };
+
+    const initTimer = setTimeout(updateTimer, 0);
+    const id = setInterval(updateTimer, 30_000);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(id);
+    };
+  }, [
+    hydrationReminderOn,
+    isViewingToday,
+    nextReminderAt,
+    waterMl,
+    waterTargetMl,
+  ]);
 
   async function handleSignOut() {
     await clearPrivateLocalCache();
@@ -886,7 +1031,12 @@ export function TodayDashboard({
       <div className="relative z-10 mx-auto max-w-6xl px-3 pt-4 sm:px-6 sm:pt-6">
         <PageHeroBanner
           eyebrow="Today's Overview"
-          title={`${getGreeting()}, ${displayName}`}
+          title={
+            <>
+              {getGreeting()},{" "}
+              <span className="text-[var(--accent)]">{displayName}</span>
+            </>
+          }
           subtitle="Your daily calories, protein, water, steps & workout at a glance."
           darkImage="/images/hero-thali.jpg"
           lightImage="/images/hero-thali-light.png"
@@ -1016,18 +1166,23 @@ export function TodayDashboard({
 
         {/* 3-Track Streaks + Weekly Streak Freeze */}
         {initialStreaks && (
-          <section className="mt-4 space-y-2.5">
+          <section className="rounded-3xl border-2 border-[var(--accent)]/50 bg-[var(--bg-card)]/95 p-4 shadow-md backdrop-blur-md mt-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)]/90 px-3.5 py-1.5 text-xs font-semibold backdrop-blur-md">
-                  <Flame className="h-3.5 w-3.5 text-[var(--accent)]" />
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--accent)]/50 bg-[var(--accent)]/12 px-3.5 py-1.5 text-xs font-bold text-[var(--accent)]">
+                  <Flame className="h-4 w-4 text-[var(--accent)]" />
                   <span>
                     {initialStreaks.mealStreakDays +
-                      (meals.length > 0 && !initialStreaks.todayMealDone ? 1 : 0)}
-                    d Meals
+                      (meals.length > 0 && !initialStreaks.todayMealDone ? 1 : 0)}{" "}
+                    {initialStreaks.mealStreakDays +
+                      (meals.length > 0 && !initialStreaks.todayMealDone ? 1 : 0) ===
+                    1
+                      ? "Day"
+                      : "Days"}{" "}
+                    Streak
                   </span>
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)]/90 px-3.5 py-1.5 text-xs font-semibold backdrop-blur-md">
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-3.5 py-1.5 text-xs font-semibold">
                   <Droplets className="h-3.5 w-3.5 text-[#22D3EE]" />
                   <span>
                     {initialStreaks.waterStreakDays +
@@ -1037,14 +1192,14 @@ export function TodayDashboard({
                     d 4L Water
                   </span>
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)]/90 px-3.5 py-1.5 text-xs font-semibold backdrop-blur-md">
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-3.5 py-1.5 text-xs font-semibold">
                   <Dumbbell className="h-3.5 w-3.5 text-[var(--accent)]" />
                   <span>{initialStreaks.workoutStreakWeeks}w Workouts</span>
                 </span>
               </div>
 
               {freezeWeek === initialStreaks.currentIsoWeek ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-card)]/90 px-3 py-1 text-[11px] font-semibold text-[var(--accent)]">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-page)] px-3 py-1 text-[11px] font-semibold text-[var(--accent)]">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   <span>Freeze Protected ✓</span>
                 </span>
@@ -1066,6 +1221,10 @@ export function TodayDashboard({
                 )
               )}
             </div>
+
+            <p className="text-[11px] font-medium text-[var(--text-muted)]">
+              Don&apos;t break the chain — missing a day resets your streak to 0.
+            </p>
 
             {isViewingToday &&
               currentHourLocal >= 17 &&
@@ -1503,18 +1662,6 @@ export function TodayDashboard({
                       </span>
                       <button
                         type="button"
-                        onClick={() => void handleToggleBudgetMode()}
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                          budgetMode
-                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                            : "border-[var(--border-card)] bg-[var(--bg-card)]/90 text-[var(--text-muted)] hover:border-[var(--accent)]"
-                        }`}
-                      >
-                        <IndianRupee className="h-3 w-3" />
-                        <span>Budget Mode (₹/10g Protein)</span>
-                      </button>
-                      <button
-                        type="button"
                         disabled={loadingAiPicks}
                         onClick={() => void handleRefreshAiPicks()}
                         className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)]/90 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)] disabled:opacity-50"
@@ -1571,11 +1718,6 @@ export function TodayDashboard({
                             <p className="mt-1 text-xs font-medium text-[var(--accent)]">
                               {pick.proteinG}g Protein · {pick.fatG}g Fat
                             </p>
-                            {budgetMode && pick.costPer10gProtein && (
-                              <span className="mt-1 inline-block rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
-                                ~₹{pick.costPer10gProtein} / 10g Protein
-                              </span>
-                            )}
                           </div>
 
                           <button
@@ -1627,11 +1769,6 @@ export function TodayDashboard({
                               <p className="mt-1 text-xs font-medium text-[var(--accent)]">
                                 {item.proteinG}g Protein · {item.fatG}g Fat
                               </p>
-                              {budgetMode && item.costPer10gProtein && (
-                                <span className="mt-1 inline-block rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
-                                  ~₹{item.costPer10gProtein} / 10g Protein
-                                </span>
-                              )}
                             </div>
 
                             <button
@@ -1866,9 +2003,22 @@ export function TodayDashboard({
                         {hydrationReminderOn ? "Reminders On (2h)" : "Remind Me (2h)"}
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadHydrationIcs}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#22D3EE]"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5 text-[#22D3EE]" />
+                      <span>Add to Phone Calendar (.ics)</span>
+                    </button>
                   </div>
+                  {hydrationReminderOn && reminderCountdown && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-[#22D3EE]">
+                      Next reminder in {reminderCountdown}
+                    </p>
+                  )}
                   {reminderNotice && (
-                    <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                       {reminderNotice}
                     </p>
                   )}
@@ -2296,10 +2446,16 @@ export function TodayDashboard({
                     className="dm-btn-primary ml-auto inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    <span>+{previewAddedSteps.toLocaleString("en-IN")}</span>
+                    <span>{previewAddedSteps.toLocaleString("en-IN")}</span>
                   </button>
                 </div>
               </div>
+
+              <LiveWalkTracker
+                onStopAndSave={(tracked) =>
+                  void persistStepAndWater(steps + tracked, waterMl)
+                }
+              />
 
               <form
                 onSubmit={handleSaveManualSteps}

@@ -8,6 +8,7 @@ import {
   type TrainingEnv,
 } from "@/lib/nutrition";
 import type { OfflineWorkoutLog } from "@/lib/db";
+import { InstantTabFallback } from "@/components/InstantTabFallback";
 import { WorkoutsView } from "@/components/WorkoutsView";
 
 function getTodayDateIST(): string {
@@ -188,13 +189,7 @@ export default function WorkoutsPage({
   searchParams: Promise<{ date?: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] text-sm text-[var(--text-muted)]">
-          Loading Workouts...
-        </div>
-      }
-    >
+    <Suspense fallback={<InstantTabFallback tab="workouts" />}>
       <WorkoutsContent searchParams={searchParams} />
     </Suspense>
   );

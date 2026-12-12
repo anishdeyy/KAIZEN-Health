@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { DietType } from "@/lib/nutrition";
 import type { OfflineMealLog } from "@/lib/db";
+import { InstantTabFallback } from "@/components/InstantTabFallback";
 import { DiaryView } from "@/components/DiaryView";
 
 function getISTDateOffset(daysOffset: number): string {
@@ -88,13 +89,7 @@ async function DiaryContent() {
 
 export default function DiaryPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] text-sm text-[var(--text-muted)]">
-          Loading Food Diary...
-        </div>
-      }
-    >
+    <Suspense fallback={<InstantTabFallback tab="diary" />}>
       <DiaryContent />
     </Suspense>
   );

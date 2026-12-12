@@ -8,6 +8,8 @@ import {
   ArrowLeft,
   Calendar as CalendarIcon,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Droplets,
   Dumbbell,
   Flame,
@@ -20,7 +22,6 @@ import {
   ThumbsDown,
   ThumbsUp,
   TrendingUp,
-  Trophy,
 } from "lucide-react";
 import {
   Bar,
@@ -67,6 +68,7 @@ import { computeBodyweightReps } from "@/lib/workouts";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { ThemeToggle, useThemeMode } from "@/components/ThemeToggle";
 import { BottomNav } from "@/components/BottomNav";
+import { useUserSession } from "@/components/UserSessionProvider";
 
 export interface DailyAggregate {
   date: string;
@@ -94,6 +96,41 @@ interface ProgressViewProps {
   initialBanditState: BanditStateJson;
 }
 
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+function getSouthAsianBmiCategory(bmi: number): {
+  label: string;
+  tone: "good" | "warn" | "alert";
+} {
+  if (bmi < 18.5) return { label: "Underweight", tone: "warn" };
+  if (bmi < 23) return { label: "Healthy (South Asian)", tone: "good" };
+  if (bmi < 25) return { label: "Overweight", tone: "warn" };
+  return { label: "Obese", tone: "alert" };
+}
+
+function estimateDeurenbergBodyFatPct(
+  bmi: number,
+  age: number,
+  gender: string
+): number {
+  const sexFactor = gender.toLowerCase() === "male" ? 1 : 0;
+  const raw = 1.2 * bmi + 0.23 * age - 10.8 * sexFactor - 5.4;
+  return Number(Math.min(60, Math.max(4, raw)).toFixed(1));
+}
+
 function formatShortDay(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   return new Intl.DateTimeFormat("en-US", {
@@ -103,12 +140,14 @@ function formatShortDay(dateStr: string): string {
   }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
-function getMonthGrid(todayDate: string): {
+function getMonthGrid(
+  year: number,
+  month: number
+): {
   monthTitle: string;
   leadingEmpty: number;
   days: string[];
 } {
-  const [year, month] = todayDate.split("-").map(Number);
   const firstDay = new Date(Date.UTC(year, month - 1, 1));
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const leadingEmpty = (firstDay.getUTCDay() + 6) % 7;
@@ -142,8 +181,14 @@ export function ProgressView({
 }: ProgressViewProps) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+  const { setTabCache } = useUserSession();
   const theme = useThemeMode();
   const isLight = theme === "light";
+
+  const [todayYear, todayMonth] = useMemo(
+    () => todayDate.split("-").map(Number),
+    [todayDate]
+  );
 
   const [range, setRange] = useState<"7d" | "30d">("7d");
   const [dataRows, setDataRows] = useState<DailyAggregate[]>(dailyData);
@@ -156,9 +201,19 @@ export function ProgressView({
     const todayWeight = dailyData.find((d) => d.date === todayDate)?.weightKg;
     return String(todayWeight ?? profile.weight_kg ?? 70);
   });
+  const [bodyFatInput, setBodyFatInput] = useState<string>("");
+  const [bodyFatMap, setBodyFatMap] = useState<Record<string, number>>({});
   const [savingWeight, setSavingWeight] = useState(false);
   const [weightSavedMsg, setWeightSavedMsg] = useState<string | null>(null);
   const [weightWarning, setWeightWarning] = useState<string | null>(null);
+
+  // Historical Month & Year Calendar State
+  const [calYear, setCalYear] = useState<number>(todayYear);
+  const [calMonth, setCalMonth] = useState<number>(todayMonth);
+  const [historicalDayMap, setHistoricalDayMap] = useState<
+    Map<string, DailyAggregate>
+  >(() => new Map());
+  const [loadingCalMonth, setLoadingCalMonth] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -240,7 +295,150 @@ export function ProgressView({
   const [loggingPickName, setLoggingPickName] = useState<string | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
 
+  const firstName = (profile.full_name?.trim() || "Champion").split(/\s+/)[0];
   const weightKg = Number(profile.weight_kg) || 70;
+  const heightCm = Number(profile.height_cm) || 170;
+  const rangeLabel = range === "7d" ? "7D" : "30D";
+
+  useEffect(() => {
+    setTabCache("progress", {
+      userId,
+      todayDate,
+      hourOfDayIST,
+      isWeekendTomorrow,
+      profile,
+      dailyData: dataRows,
+      workoutLogs: allWorkouts,
+      todayStepLogId: stepId,
+      initialBanditState: banditState,
+    });
+  }, [
+    userId,
+    todayDate,
+    hourOfDayIST,
+    isWeekendTomorrow,
+    profile,
+    dataRows,
+    allWorkouts,
+    stepId,
+    banditState,
+    setTabCache,
+  ]);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const raw = localStorage.getItem(`kaizen-bodyfat-v1:${userId}`);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Record<string, number>;
+          if (parsed && typeof parsed === "object") {
+            setBodyFatMap(parsed);
+            if (typeof parsed[todayDate] === "number") {
+              setBodyFatInput(String(parsed[todayDate]));
+            }
+          }
+        }
+      } catch {
+        // ignore storage read errors
+      }
+    });
+  }, [userId, todayDate]);
+
+  useEffect(() => {
+    const monthStart = `${calYear}-${String(calMonth).padStart(2, "0")}-01`;
+    const lastDayNum = new Date(Date.UTC(calYear, calMonth, 0)).getUTCDate();
+    const monthEnd = `${calYear}-${String(calMonth).padStart(2, "0")}-${String(
+      lastDayNum
+    ).padStart(2, "0")}`;
+    const earliestLoaded = dataRows[0]?.date ?? todayDate;
+    if (monthStart >= earliestLoaded) return;
+
+    let cancelled = false;
+    async function loadHistoricalMonth() {
+      setLoadingCalMonth(true);
+      try {
+        const [mRes, sRes, wRes] = await Promise.all([
+          supabase
+            .from("meal_logs")
+            .select("log_date, kcal, protein_g, carbs_g, fat_g")
+            .eq("user_id", userId)
+            .gte("log_date", monthStart)
+            .lte("log_date", monthEnd),
+          supabase
+            .from("step_logs")
+            .select("log_date, steps, weight_kg, water_ml")
+            .eq("user_id", userId)
+            .gte("log_date", monthStart)
+            .lte("log_date", monthEnd),
+          supabase
+            .from("workout_logs")
+            .select("log_date, exercise_name, sets, reps, weight_kg, estimated_kcal")
+            .eq("user_id", userId)
+            .gte("log_date", monthStart)
+            .lte("log_date", monthEnd),
+        ]);
+        if (cancelled) return;
+
+        const nextMap = new Map<string, DailyAggregate>();
+        for (let d = 1; d <= lastDayNum; d++) {
+          const ds = `${calYear}-${String(calMonth).padStart(2, "0")}-${String(
+            d
+          ).padStart(2, "0")}`;
+          nextMap.set(ds, {
+            date: ds,
+            kcal: 0,
+            protein: 0,
+            carbs: 0,
+            fat: 0,
+            steps: 0,
+            waterMl: 0,
+            weightKg: null,
+            workoutSets: 0,
+            workoutVolumeKg: 0,
+            workoutBurnKcal: 0,
+          });
+        }
+        for (const m of mRes.data ?? []) {
+          const r = nextMap.get(m.log_date);
+          if (r) {
+            r.kcal += Number(m.kcal || 0);
+            r.protein += Number(m.protein_g || 0);
+            r.carbs += Number(m.carbs_g || 0);
+            r.fat += Number(m.fat_g || 0);
+          }
+        }
+        for (const s of sRes.data ?? []) {
+          const r = nextMap.get(s.log_date);
+          if (r) {
+            r.steps = Number(s.steps || 0);
+            r.weightKg = s.weight_kg !== null ? Number(s.weight_kg) : null;
+            r.waterMl = Number(s.water_ml ?? 0);
+          }
+        }
+        for (const w of wRes.data ?? []) {
+          const r = nextMap.get(w.log_date);
+          if (r) {
+            r.workoutSets += Number(w.sets || 0);
+            r.workoutBurnKcal += Number(w.estimated_kcal || 0);
+          }
+        }
+        setHistoricalDayMap((prev) => {
+          const merged = new Map(prev);
+          for (const [k, v] of nextMap.entries()) {
+            merged.set(k, v);
+          }
+          return merged;
+        });
+      } finally {
+        if (!cancelled) setLoadingCalMonth(false);
+      }
+    }
+
+    void loadHistoricalMonth();
+    return () => {
+      cancelled = true;
+    };
+  }, [calYear, calMonth, dataRows, todayDate, supabase, userId]);
   const targets = useMemo(
     () =>
       computeNutritionTargets({
@@ -255,10 +453,13 @@ export function ProgressView({
     [profile, weightKg]
   );
 
-  const dayMap = useMemo(
-    () => new Map(dataRows.map((r) => [r.date, r])),
-    [dataRows]
-  );
+  const dayMap = useMemo(() => {
+    const merged = new Map(historicalDayMap);
+    for (const r of dataRows) {
+      merged.set(r.date, r);
+    }
+    return merged;
+  }, [historicalDayMap, dataRows]);
 
   const last7Days = useMemo(() => dataRows.slice(-7), [dataRows]);
   const windowDays = useMemo(
@@ -266,33 +467,48 @@ export function ProgressView({
     [dataRows, range]
   );
 
-  // Summary KPIs (strict: days with 0 logged calories do NOT count as adherent)
+  // Summary KPIs dynamically scaled to the active 7D / 30D window
   const kpis = useMemo(() => {
-    const mealLogged7 = last7Days.filter((d) => d.kcal > 0);
-    const activeLogged7 = last7Days.filter(
+    const mealLoggedWin = windowDays.filter((d) => d.kcal > 0);
+    const activeLoggedWin = windowDays.filter(
       (d) => d.kcal > 0 || d.steps > 0 || d.workoutSets > 0
     );
-    const mealDiv = Math.max(1, mealLogged7.length);
-    const stepDiv = Math.max(1, activeLogged7.length);
+    const mealDiv = Math.max(1, mealLoggedWin.length);
+    const stepDiv = Math.max(1, activeLoggedWin.length);
 
     const avgKcal =
-      mealLogged7.length > 0
-        ? Math.round(mealLogged7.reduce((s, d) => s + d.kcal, 0) / mealDiv)
+      mealLoggedWin.length > 0
+        ? Math.round(mealLoggedWin.reduce((s, d) => s + d.kcal, 0) / mealDiv)
         : 0;
     const avgProtein =
-      mealLogged7.length > 0
+      mealLoggedWin.length > 0
         ? Math.round(
-            mealLogged7.reduce((s, d) => s + d.protein, 0) / mealDiv
+            mealLoggedWin.reduce((s, d) => s + d.protein, 0) / mealDiv
           )
         : 0;
     const avgSteps =
-      activeLogged7.length > 0
+      activeLoggedWin.length > 0
         ? Math.round(
-            activeLogged7.reduce((s, d) => s + d.steps, 0) / stepDiv
+            activeLoggedWin.reduce((s, d) => s + d.steps, 0) / stepDiv
           )
         : 0;
 
-    // 7d adherence strictly over meal-logged days; 0% when no logs exist
+    const adherentWin = mealLoggedWin.filter((d) => {
+      const budget =
+        profile.adaptive_tdee +
+        computeStepBurn(weightKg, d.steps) +
+        d.workoutBurnKcal;
+      return d.kcal <= budget * 1.05;
+    }).length;
+    const adherencePct =
+      mealLoggedWin.length > 0
+        ? Math.round((adherentWin / mealLoggedWin.length) * 100)
+        : 0;
+    const adherenceRate =
+      mealLoggedWin.length > 0 ? adherentWin / mealLoggedWin.length : 0;
+
+    // 7d adherence strictly for Today's Calorie Pace ONNX feature
+    const mealLogged7 = last7Days.filter((d) => d.kcal > 0);
     const adherent7 = mealLogged7.filter((d) => {
       const budget =
         profile.adaptive_tdee +
@@ -300,14 +516,10 @@ export function ProgressView({
         d.workoutBurnKcal;
       return d.kcal <= budget * 1.05;
     }).length;
-    const adherencePct7d =
-      mealLogged7.length > 0
-        ? Math.round((adherent7 / mealLogged7.length) * 100)
-        : 0;
     const adherenceRate7d =
       mealLogged7.length > 0 ? adherent7 / mealLogged7.length : 0;
 
-    // Current & best logging streak across fetched window
+    // Current & best daily streak across fetched window
     let currentStreak = 0;
     const rev = [...dataRows].reverse();
     let started = false;
@@ -334,23 +546,24 @@ export function ProgressView({
       }
     }
 
-    // Hydration & Protein consistency (7d)
-    const hasRecentStrength = last7Days.some((d) => d.workoutSets > 0);
+    // Hydration & Protein consistency over active window
+    const hasRecentStrength = windowDays.some((d) => d.workoutSets > 0);
     const waterTarget = computeWaterTargetMl(
       weightKg,
       avgSteps,
       hasRecentStrength
     );
+    const windowDaysDiv = Math.max(1, windowDays.length);
     const avgWaterMl = Math.round(
-      last7Days.reduce((s, d) => s + d.waterMl, 0) / 7
+      windowDays.reduce((s, d) => s + d.waterMl, 0) / windowDaysDiv
     );
-    const proteinHitDays = mealLogged7.filter(
+    const proteinHitDays = mealLoggedWin.filter(
       (d) => d.protein >= targets.proteinTargetG * 0.85
     ).length;
     const proteinAvgCompletionPct =
-      mealLogged7.length > 0
+      mealLoggedWin.length > 0
         ? Math.round(
-            mealLogged7.reduce(
+            mealLoggedWin.reduce(
               (s, d) =>
                 s +
                 Math.min(
@@ -358,59 +571,25 @@ export function ProgressView({
                   (d.protein / Math.max(1, targets.proteinTargetG)) * 100
                 ),
               0
-            ) / mealLogged7.length
+            ) / mealLoggedWin.length
           )
         : 0;
     const proteinThresholdG = Math.round(targets.proteinTargetG * 0.85);
 
-    // Workout KPIs across selected window (7d or 30d)
     const workoutDays = windowDays.filter((d) => d.workoutSets > 0);
     const workoutsCompleted = workoutDays.length;
     const totalVolumeLifted = Math.round(
       windowDays.reduce((s, d) => s + d.workoutVolumeKg, 0)
     );
 
-    // Training Day vs Rest Day Adherence
-    const trainingMealDays = windowDays.filter(
-      (d) => d.workoutSets > 0 && d.kcal > 0
-    );
-    const restMealDays = windowDays.filter(
-      (d) => d.workoutSets === 0 && d.kcal > 0
-    );
-    const avgTrainKcal =
-      trainingMealDays.length > 0
-        ? Math.round(
-            trainingMealDays.reduce((s, d) => s + d.kcal, 0) /
-              trainingMealDays.length
-          )
-        : 0;
-    const avgTrainProtein =
-      trainingMealDays.length > 0
-        ? Math.round(
-            trainingMealDays.reduce((s, d) => s + d.protein, 0) /
-              trainingMealDays.length
-          )
-        : 0;
-    const avgRestKcal =
-      restMealDays.length > 0
-        ? Math.round(
-            restMealDays.reduce((s, d) => s + d.kcal, 0) / restMealDays.length
-          )
-        : 0;
-    const avgRestProtein =
-      restMealDays.length > 0
-        ? Math.round(
-            restMealDays.reduce((s, d) => s + d.protein, 0) /
-              restMealDays.length
-          )
-        : 0;
-
     return {
       avgKcal,
       avgProtein,
       avgSteps,
+      mealLoggedCount: mealLoggedWin.length,
       mealLoggedCount7d: mealLogged7.length,
-      adherencePct7d,
+      adherencePct,
+      adherenceRate,
       adherenceRate7d,
       currentStreak,
       bestStreak,
@@ -421,12 +600,6 @@ export function ProgressView({
       proteinThresholdG,
       workoutsCompleted,
       totalVolumeLifted,
-      avgTrainKcal,
-      avgTrainProtein,
-      avgRestKcal,
-      avgRestProtein,
-      trainDayCount: trainingMealDays.length,
-      restDayCount: restMealDays.length,
     };
   }, [
     last7Days,
@@ -437,66 +610,23 @@ export function ProgressView({
     targets,
   ]);
 
-  // Top Lifts Progressive Overload mini-table
-  const topLifts = useMemo(() => {
-    const byExercise = new Map<
-      string,
-      {
-        name: string;
-        sessions: Array<{ date: string; weight: number; volume: number }>;
-      }
-    >();
-
-    for (const w of allWorkouts) {
-      if (/(stretch|mobility|warm-up|warmup)/i.test(w.exercise_name)) continue;
-      const wt = Number(w.weight_kg || 0);
-      const vol =
-        wt > 0 ? Number(w.sets || 0) * Number(w.reps || 0) * wt : 0;
-      const existing = byExercise.get(w.exercise_id) ?? {
-        name: w.exercise_name,
-        sessions: [],
-      };
-      existing.sessions.push({
-        date: w.log_date,
-        weight: Number(w.weight_kg || 0),
-        volume: vol,
-      });
-      byExercise.set(w.exercise_id, existing);
-    }
-
-    return Array.from(byExercise.values())
-      .map((entry) => {
-        const first = entry.sessions[0];
-        const latest = entry.sessions[entry.sessions.length - 1];
-        const pctChange =
-          first && first.volume > 0 && entry.sessions.length > 1
-            ? Math.round(((latest.volume - first.volume) / first.volume) * 100)
-            : 0;
-        return {
-          name: entry.name,
-          sessions: entry.sessions.length,
-          latestWeight: latest.weight,
-          latestVolume: Math.round(latest.volume),
-          pctChange,
-        };
-      })
-      .sort((a, b) => b.sessions - a.sessions)
-      .slice(0, 4);
-  }, [allWorkouts]);
-
-  const todayStats = dayMap.get(todayDate) ?? {
-    date: todayDate,
-    kcal: 0,
-    protein: 0,
-    carbs: 0,
-    fat: 0,
-    steps: 0,
-    waterMl: 0,
-    weightKg: null,
-    workoutSets: 0,
-    workoutVolumeKg: 0,
-    workoutBurnKcal: 0,
-  };
+  const todayStats = useMemo(
+    () =>
+      dayMap.get(todayDate) ?? {
+        date: todayDate,
+        kcal: 0,
+        protein: 0,
+        carbs: 0,
+        fat: 0,
+        steps: 0,
+        waterMl: 0,
+        weightKg: null,
+        workoutSets: 0,
+        workoutVolumeKg: 0,
+        workoutBurnKcal: 0,
+      },
+    [dayMap, todayDate]
+  );
   const todayStepBurn = computeStepBurn(weightKg, todayStats.steps);
   const todayEffectiveBudget =
     profile.adaptive_tdee + todayStepBurn + todayStats.workoutBurnKcal;
@@ -815,12 +945,38 @@ export function ProgressView({
       }
       if (data.id) setStepId(data.id);
 
+      const parsedBf = Number(bodyFatInput);
+      const hasValidBf =
+        bodyFatInput.trim() !== "" &&
+        Number.isFinite(parsedBf) &&
+        parsedBf >= 4 &&
+        parsedBf <= 60;
+      if (hasValidBf) {
+        const roundedBf = Number(parsedBf.toFixed(1));
+        setBodyFatMap((prev) => {
+          const next = { ...prev, [todayDate]: roundedBf };
+          try {
+            localStorage.setItem(
+              `kaizen-bodyfat-v1:${userId}`,
+              JSON.stringify(next)
+            );
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }
+
       setDataRows((prev) =>
         prev.map((row) =>
           row.date === todayDate ? { ...row, weightKg: roundedWeight } : row
         )
       );
-      setWeightSavedMsg(`Saved ${roundedWeight} kg for today.`);
+      setWeightSavedMsg(
+        hasValidBf
+          ? `Saved ${roundedWeight} kg · ${Number(parsedBf.toFixed(1))}% BF`
+          : `Saved ${roundedWeight} kg for today.`
+      );
     } finally {
       setSavingWeight(false);
     }
@@ -872,7 +1028,95 @@ export function ProgressView({
     [windowDays]
   );
 
-  const monthGrid = useMemo(() => getMonthGrid(todayDate), [todayDate]);
+  const monthGrid = useMemo(
+    () => getMonthGrid(calYear, calMonth),
+    [calYear, calMonth]
+  );
+
+  const isViewingCurrentMonth =
+    calYear === todayYear && calMonth === todayMonth;
+
+  function shiftCalendarMonth(delta: number) {
+    let nextM = calMonth + delta;
+    let nextY = calYear;
+    if (nextM < 1) {
+      nextM = 12;
+      nextY -= 1;
+    } else if (nextM > 12) {
+      nextM = 1;
+      nextY += 1;
+    }
+    if (nextY > todayYear || (nextY === todayYear && nextM > todayMonth)) {
+      return;
+    }
+    setCalYear(nextY);
+    setCalMonth(nextM);
+  }
+
+  const bodyComp = useMemo(() => {
+    const allWeights = dataRows.filter((d) => d.weightKg !== null);
+    const latestW =
+      allWeights.length > 0
+        ? (allWeights[allWeights.length - 1].weightKg as number)
+        : weightKg;
+    const startW =
+      weightPoints.length > 0 ? weightPoints[0].weight : latestW;
+    const endW =
+      weightPoints.length > 0
+        ? weightPoints[weightPoints.length - 1].weight
+        : latestW;
+    const weightDelta = Number((endW - startW).toFixed(1));
+
+    const hMeters = Math.max(1.2, heightCm / 100);
+    const bmi = Number((latestW / (hMeters * hMeters)).toFixed(1));
+    const bmiCategory = getSouthAsianBmiCategory(bmi);
+
+    const bfForDate = (dateStr: string, w: number) => {
+      if (typeof bodyFatMap[dateStr] === "number") return bodyFatMap[dateStr];
+      const b = w / (hMeters * hMeters);
+      return estimateDeurenbergBodyFatPct(b, profile.age, profile.gender);
+    };
+
+    const startBf = bfForDate(
+      weightPoints[0]?.date ?? todayDate,
+      startW
+    );
+    const endBf = bfForDate(
+      weightPoints[weightPoints.length - 1]?.date ?? todayDate,
+      endW
+    );
+    const bfDelta = Number((endBf - startBf).toFixed(1));
+
+    const goalLower = (profile.goal || "").toLowerCase();
+    const weightGoodDir =
+      goalLower === "gain" ? weightDelta >= 0 : weightDelta <= 0;
+    const bfGoodDir = goalLower === "gain" ? bfDelta >= 0 : bfDelta <= 0;
+
+    return {
+      latestW,
+      startW,
+      endW,
+      weightDelta,
+      weightGoodDir,
+      bmi,
+      bmiCategory,
+      startBf,
+      endBf,
+      bfDelta,
+      bfGoodDir,
+      isManualBf: typeof bodyFatMap[todayDate] === "number",
+    };
+  }, [
+    dataRows,
+    weightPoints,
+    weightKg,
+    heightCm,
+    bodyFatMap,
+    profile.age,
+    profile.gender,
+    profile.goal,
+    todayDate,
+  ]);
 
   const threeTrackStreaks = useMemo(
     () =>
@@ -955,9 +1199,14 @@ export function ProgressView({
 
       <div className="relative z-10 mx-auto max-w-6xl px-3 pt-4 sm:px-6 sm:pt-6">
         <PageHeroBanner
-          eyebrow="Food + Strength Analytics"
-          title="Progress & ML Insights"
-          subtitle="Track your weekly calories, protein, weight & strength gains."
+          eyebrow="My Progress"
+          title={
+            <>
+              <span className="text-[var(--accent)]">{firstName}&apos;s</span>{" "}
+              Progress
+            </>
+          }
+          subtitle="Track your calories, protein, body composition, and daily streak."
           darkImage="/images/bg-progress.jpg"
           lightImage="/images/bg-progress.jpg"
           objectPosition="center"
@@ -1015,11 +1264,40 @@ export function ProgressView({
           }
         />
 
-        {/* Summary KPI Strip (Food + Workouts + Weight Logger) */}
-        <section className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {/* Prominent Streak Banner */}
+        <section className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-[var(--accent)]/55 bg-[var(--bg-card)]/95 p-4 shadow-md backdrop-blur-md">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent)]/15 text-[var(--accent)]">
+              <Flame className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-base font-bold">
+                  {kpis.currentStreak}{" "}
+                  {kpis.currentStreak === 1 ? "Day" : "Days"} Streak
+                </span>
+                <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                  Best: {kpis.bestStreak}d
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                Don&apos;t break the chain — missing a day resets your streak to 0.
+              </p>
+            </div>
+          </div>
+
+          <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--bg-page)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
+            {kpis.mealLoggedCount > 0
+              ? `${kpis.adherencePct}% ${rangeLabel} Adherence`
+              : "Add a meal today"}
+          </span>
+        </section>
+
+        {/* Summary KPI Strip (Dynamic 7D / 30D Window) */}
+        <section className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <div className="dm-card p-4 transition-all duration-200 hover:-translate-y-0.5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              7d Avg Calories
+              {rangeLabel} Avg Calories
             </p>
             <p className="mt-1.5 text-2xl font-bold">{kpis.avgKcal}</p>
             <p className="text-[11px] text-[var(--text-muted)]">
@@ -1029,7 +1307,7 @@ export function ProgressView({
 
           <div className="dm-card p-4 transition-all duration-200 hover:-translate-y-0.5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              7d Avg Protein
+              {rangeLabel} Avg Protein
             </p>
             <p className="mt-1.5 text-2xl font-bold text-[var(--accent)]">
               {kpis.avgProtein}g
@@ -1041,21 +1319,7 @@ export function ProgressView({
 
           <div className="dm-card p-4 transition-all duration-200 hover:-translate-y-0.5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Daily Streak
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-[var(--accent)]">
-              {kpis.currentStreak}d
-            </p>
-            <p className="text-[11px] text-[var(--text-muted)]">
-              {kpis.mealLoggedCount7d > 0
-                ? `${kpis.adherencePct7d}% 7d adherence`
-                : "0% · Nothing added yet"}
-            </p>
-          </div>
-
-          <div className="dm-card p-4 transition-all duration-200 hover:-translate-y-0.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Workouts ({range})
+              Workouts ({rangeLabel})
             </p>
             <p className="mt-1.5 text-2xl font-bold">
               {kpis.workoutsCompleted}
@@ -1066,31 +1330,27 @@ export function ProgressView({
           </div>
 
           <div className="dm-card p-4 transition-all duration-200 hover:-translate-y-0.5">
-            <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              <span>Volume ({range})</span>
-              <InfoTooltip text="Volume Lifted = Sets × Reps × Weight (kg). Higher volume over time means you're getting stronger." />
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              {rangeLabel} Avg Steps
             </p>
-            <p className="mt-1.5 text-2xl font-bold text-[var(--accent)]">
-              {kpis.totalVolumeLifted.toLocaleString("en-IN")}
+            <p className="mt-1.5 text-2xl font-bold text-[#22D3EE]">
+              {kpis.avgSteps.toLocaleString("en-IN")}
             </p>
             <p className="text-[11px] text-[var(--text-muted)]">
-              kg lifted
-              {shareStats.bodyweightReps > 0
-                ? ` · +${shareStats.bodyweightReps} bw reps`
-                : ""}
+              daily step pace
             </p>
           </div>
 
           <form
             onSubmit={handleSaveWeight}
-            className="dm-card col-span-2 p-4 sm:col-span-3 lg:col-span-1"
+            className="dm-card col-span-2 p-4 sm:col-span-2 lg:col-span-1"
           >
             <label
               htmlFor="today-weight-kg"
               className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
             >
               <Scale className="h-3 w-3 text-[var(--accent)]" />
-              <span>Today&apos;s Weight</span>
+              <span>Weight &amp; Body Fat %</span>
             </label>
             <div className="mt-1.5 flex items-center gap-1.5">
               <input
@@ -1101,12 +1361,26 @@ export function ProgressView({
                 max={250}
                 value={weightInput}
                 onChange={(e) => setWeightInput(e.target.value)}
+                aria-label="Weight in kg"
                 className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1.5 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+              />
+              <input
+                id="today-bodyfat"
+                type="number"
+                step="0.1"
+                min={4}
+                max={60}
+                value={bodyFatInput}
+                onChange={(e) => setBodyFatInput(e.target.value)}
+                placeholder={`${bodyComp.endBf}%`}
+                aria-label="Optional Body Fat percentage"
+                title="Optional Body Fat %"
+                className="w-20 rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-2 py-1.5 text-xs font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={savingWeight}
-                aria-label="Save weight"
+                aria-label="Save weight and body fat"
                 className="dm-btn-primary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
               >
                 <Check className="h-4 w-4" />
@@ -1435,18 +1709,86 @@ export function ProgressView({
               </div>
             </section>
 
-            {/* 4) Weight Trend Line Chart */}
+            {/* 4) Weight, BMI & Body Fat % Card */}
             <section className="dm-card p-5 transition-all duration-200 hover:-translate-y-0.5 sm:p-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <TrendingUp className="h-4 w-4 text-[var(--accent)]" />
-                  <h2 className="text-base font-semibold">Weight Trend</h2>
+                  <h2 className="text-base font-semibold">
+                    Weight, BMI &amp; Body Fat %
+                  </h2>
                 </div>
-                {weightPoints.length > 0 && (
-                  <span className="text-xs font-semibold text-[var(--accent)]">
-                    Latest: {weightPoints[weightPoints.length - 1].weight} kg
+                <span className="text-xs font-semibold text-[var(--accent)]">
+                  Latest: {bodyComp.latestW} kg
+                </span>
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    BMI (South Asian)
+                  </p>
+                  <p className="mt-0.5 text-lg font-bold">{bodyComp.bmi}</p>
+                  <span
+                    className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      bodyComp.bmiCategory.tone === "good"
+                        ? "bg-emerald-500/15 text-emerald-400"
+                        : bodyComp.bmiCategory.tone === "alert"
+                          ? "bg-[var(--coral)]/15 text-[var(--coral)]"
+                          : "bg-amber-500/15 text-amber-400"
+                    }`}
+                  >
+                    {bodyComp.bmiCategory.label}
                   </span>
-                )}
+                </div>
+
+                <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Weight Trend ({rangeLabel})
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold">
+                    {bodyComp.startW} → {bodyComp.endW} kg
+                  </p>
+                  <p
+                    className={`text-[11px] font-semibold ${
+                      bodyComp.weightDelta === 0
+                        ? "text-[var(--text-muted)]"
+                        : bodyComp.weightGoodDir
+                          ? "text-emerald-400"
+                          : "text-[var(--coral)]"
+                    }`}
+                  >
+                    {bodyComp.weightDelta > 0
+                      ? `↑ +${bodyComp.weightDelta} kg`
+                      : bodyComp.weightDelta < 0
+                        ? `↓ ${bodyComp.weightDelta} kg`
+                        : "Stable (0 kg)"}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Body Fat % {bodyComp.isManualBf ? "(Manual)" : "(Est.)"}
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold">
+                    {bodyComp.startBf}% → {bodyComp.endBf}%
+                  </p>
+                  <p
+                    className={`text-[11px] font-semibold ${
+                      bodyComp.bfDelta === 0
+                        ? "text-[var(--text-muted)]"
+                        : bodyComp.bfGoodDir
+                          ? "text-emerald-400"
+                          : "text-[var(--coral)]"
+                    }`}
+                  >
+                    {bodyComp.bfDelta > 0
+                      ? `↑ +${bodyComp.bfDelta}%`
+                      : bodyComp.bfDelta < 0
+                        ? `↓ ${bodyComp.bfDelta}%`
+                        : "Stable (0%)"}
+                  </p>
+                </div>
               </div>
 
               {weightPoints.length === 0 ? (
@@ -1526,13 +1868,14 @@ export function ProgressView({
               )}
             </section>
 
-            {/* 5) Weekly Hydration & Protein Consistency Card (directly below Weight Trend) */}
+            {/* 5) Hydration & Protein Consistency Card (directly below Weight Trend) */}
             <section className="dm-card p-5 transition-all duration-200 hover:-translate-y-0.5 sm:p-6">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Droplets className="h-4 w-4 text-[#22D3EE]" />
                   <h2 className="text-base font-semibold">
-                    Weekly Hydration &amp; Protein Consistency
+                    {range === "7d" ? "Weekly" : "30-Day"} Hydration &amp;
+                    Protein Consistency
                   </h2>
                 </div>
                 <span className="text-xs font-semibold text-[var(--accent)]">
@@ -1540,10 +1883,10 @@ export function ProgressView({
                 </span>
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-3.5">
                   <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                    7d Avg Water
+                    {rangeLabel} Avg Water
                   </p>
                   <p className="mt-1 text-lg font-bold text-[#22D3EE]">
                     {(kpis.avgWaterMl / 1000).toFixed(2).replace(/\.?0+$/, "")}L
@@ -1561,46 +1904,96 @@ export function ProgressView({
                     {kpis.proteinAvgCompletionPct}% avg
                   </p>
                   <p className="text-[11px] text-[var(--text-muted)]">
-                    {kpis.proteinHitDays}/{kpis.mealLoggedCount7d} days hit
+                    {kpis.proteinHitDays}/{kpis.mealLoggedCount} days hit
                     ≥85% ({kpis.proteinThresholdG}g)
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-3.5">
-                  <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                    Train vs Rest Day
-                  </p>
-                  <p className="mt-1 text-xs font-semibold leading-snug">
-                    {kpis.trainDayCount > 0
-                      ? `Train: ${kpis.avgTrainKcal.toLocaleString("en-IN")} kcal · ${kpis.avgTrainProtein}g Protein`
-                      : "Train: No lifts yet"}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                    Rest:{" "}
-                    {kpis.restDayCount > 0
-                      ? `${kpis.avgRestKcal.toLocaleString("en-IN")} kcal`
-                      : "—"}
                   </p>
                 </div>
               </div>
             </section>
           </div>
 
-          {/* Right 5 cols: Calendar Heatmap + Top Lifts + Deficit Risk + LinUCB Bandit */}
+          {/* Right 5 cols: Historical Calendar Heatmap + Today's Calorie Pace + LinUCB Bandit */}
           <div className="space-y-6 lg:col-span-5">
-            {/* Monthly Progress Calendar Heatmap (Food + Workout Marker) */}
+            {/* Monthly Progress Calendar Heatmap with Historical Month/Year Navigation */}
             <section className="dm-card p-5 transition-all duration-200 hover:-translate-y-0.5 sm:p-6">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CalendarIcon className="h-4 w-4 text-[var(--accent)]" />
                   <h2 className="text-base font-semibold">
                     {monthGrid.monthTitle}
                   </h2>
                 </div>
-                <span className="text-[11px] text-[var(--text-muted)]">
-                  Tap day to view/edit
-                </span>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => shiftCalendarMonth(-1)}
+                    aria-label="Previous month"
+                    className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+
+                  <select
+                    aria-label="Select month"
+                    value={calMonth}
+                    onChange={(e) => {
+                      const m = Number(e.target.value);
+                      if (calYear === todayYear && m > todayMonth) return;
+                      setCalMonth(m);
+                    }}
+                    className="rounded-lg border border-[var(--border-card)] bg-[var(--bg-page)] px-1.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                  >
+                    {MONTH_NAMES.map((name, idx) => {
+                      const mVal = idx + 1;
+                      const disabled =
+                        calYear === todayYear && mVal > todayMonth;
+                      return (
+                        <option key={name} value={mVal} disabled={disabled}>
+                          {name.slice(0, 3)}
+                        </option>
+                      );
+                    })}
+                  </select>
+
+                  <select
+                    aria-label="Select year"
+                    value={calYear}
+                    onChange={(e) => {
+                      const y = Number(e.target.value);
+                      setCalYear(y);
+                      if (y === todayYear && calMonth > todayMonth) {
+                        setCalMonth(todayMonth);
+                      }
+                    }}
+                    className="rounded-lg border border-[var(--border-card)] bg-[var(--bg-page)] px-1.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                  >
+                    {Array.from(
+                      { length: Math.max(3, todayYear - 2023) },
+                      (_, i) => todayYear - i
+                    ).map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    disabled={isViewingCurrentMonth}
+                    onClick={() => shiftCalendarMonth(1)}
+                    aria-label="Next month"
+                    className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] disabled:opacity-35"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
+              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                {loadingCalMonth
+                  ? "Syncing month history..."
+                  : "Tap any day to view or edit meals & workouts"}
+              </p>
 
               <div className="mt-4 grid grid-cols-7 gap-1.5 text-center text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((wd) => (
@@ -1725,92 +2118,25 @@ export function ProgressView({
               </div>
             </section>
 
-            {/* Top Lifts Progressive Overload Mini-Table */}
-            <section className="dm-card p-5 transition-all duration-200 hover:-translate-y-0.5 sm:p-6">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Trophy className="h-4 w-4 text-[var(--accent)]" />
-                  <h2 className="text-base font-semibold">
-                    Top Lifts Progression
-                  </h2>
-                </div>
-                <Link
-                  href="/workouts"
-                  className="text-xs font-semibold text-[var(--accent)] hover:underline"
-                >
-                  Workouts →
-                </Link>
-              </div>
-
-              {topLifts.length === 0 ? (
-                <p className="mt-3 text-xs text-[var(--text-muted)]">
-                  Add strength sets on{" "}
-                  <Link href="/workouts" className="text-[var(--accent)] underline">
-                    /workouts
-                  </Link>{" "}
-                  to track progressive overload across sessions.
-                </p>
-              ) : (
-                <div className="mt-3 divide-y divide-[var(--border-card)]">
-                  {topLifts.map((lift) => (
-                    <div
-                      key={lift.name}
-                      className="flex items-center justify-between gap-2 py-2.5 first:pt-1 last:pb-0 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold capitalize">
-                          {lift.name}
-                        </p>
-                        <p className="text-[11px] text-[var(--text-muted)]">
-                          {lift.sessions} sessions ·{" "}
-                          {lift.latestWeight > 0
-                            ? `${lift.latestWeight} kg`
-                            : "Bodyweight"}{" "}
-                          · {lift.latestVolume} vol
-                        </p>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                          lift.pctChange > 0
-                            ? "border-[var(--accent)] text-[var(--accent)]"
-                            : "border-[var(--border-card)] text-[var(--text-muted)]"
-                        }`}
-                      >
-                        {lift.pctChange > 0
-                          ? `+${lift.pctChange}%`
-                          : `${lift.pctChange}%`}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {/* ML Card 1: Evening Deficit-Breach Risk */}
+            {/* Smart Calorie Pace (LightGBM ONNX under the hood, plain-English UI) */}
             <section className="dm-card p-5 transition-all duration-200 hover:-translate-y-0.5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldAlert className="h-4 w-4 text-[var(--accent)]" />
                   <h2 className="flex items-center gap-1.5 text-base font-semibold">
-                    <span>Evening Deficit-Breach Risk</span>
-                    <InfoTooltip text="Predicts if you might go over your calorie budget tonight based on your eating & step pace." />
+                    <span>Today&apos;s Calorie Pace</span>
+                    <InfoTooltip text="Checks your eating speed and daily steps to help keep dinner comfortable and within your goal." />
                   </h2>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  {onnxRisk && (
-                    <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
-                      LightGBM ONNX
-                      {onnxRisk.rocAuc !== null
-                        ? ` · ROC-AUC ${onnxRisk.rocAuc.toFixed(2)}`
-                        : ""}
-                    </span>
-                  )}
-                  <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${riskBadgeClass}`}
-                  >
-                    {deficitRisk.level} · {deficitRisk.riskPct}%
-                  </span>
-                </div>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${riskBadgeClass}`}
+                >
+                  {deficitRisk.level === "Low"
+                    ? "On Track"
+                    : deficitRisk.level === "Moderate"
+                      ? "Watch Dinner"
+                      : "Tight Margin"}
+                </span>
               </div>
 
               <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[var(--border-card)]">
@@ -1827,13 +2153,18 @@ export function ProgressView({
               </div>
 
               <ul className="mt-3 space-y-1 text-xs text-[var(--text-muted)]">
-                {deficitRisk.factors.map((f) => (
-                  <li key={f}>• {f}</li>
-                ))}
+                <li>
+                  • {Math.round(todayStats.kcal)} of {todayEffectiveBudget}{" "}
+                  kcal daily budget used today
+                </li>
+                <li>
+                  • Extra burn from steps &amp; training: +
+                  {todayStepBurn + todayStats.workoutBurnKcal} kcal
+                </li>
               </ul>
 
               <div className="mt-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-3 text-xs leading-relaxed">
-                <strong className="text-[var(--accent)]">Mitigation: </strong>
+                <strong className="text-[var(--accent)]">Next Step: </strong>
                 {deficitRisk.mitigationTip}
               </div>
             </section>

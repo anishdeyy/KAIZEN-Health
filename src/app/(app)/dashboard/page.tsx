@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { UserProfileRecord } from "@/lib/nutrition";
 import type { OfflineWorkoutLog } from "@/lib/db";
+import { InstantTabFallback } from "@/components/InstantTabFallback";
 import {
   TodayDashboard,
   type MealLogRecord,
@@ -116,15 +117,11 @@ async function DashboardContent({
         .lte("log_date", selectedDate),
       supabase
         .from("profiles")
-        .select("budget_mode, last_freeze_week")
+        .select("last_freeze_week")
         .eq("user_id", user.id)
         .maybeSingle(),
     ]);
 
-  const initialBudgetMode =
-    !extraProfileRes.error && extraProfileRes.data
-      ? Boolean(extraProfileRes.data.budget_mode)
-      : false;
   const initialLastFreezeWeek =
     !extraProfileRes.error && extraProfileRes.data
       ? (extraProfileRes.data.last_freeze_week as string | null) ?? null
@@ -217,7 +214,6 @@ async function DashboardContent({
       initialStepLog={stepLog}
       initialWorkouts={initialWorkouts}
       initialStreaks={initialStreaks}
-      initialBudgetMode={initialBudgetMode}
       initialLastFreezeWeek={initialLastFreezeWeek}
     />
   );
@@ -229,13 +225,7 @@ export default function DashboardPage({
   searchParams: Promise<{ date?: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] text-sm text-[var(--text-muted)]">
-          Loading Today Dashboard...
-        </div>
-      }
-    >
+    <Suspense fallback={<InstantTabFallback tab="dashboard" />}>
       <DashboardContent searchParams={searchParams} />
     </Suspense>
   );

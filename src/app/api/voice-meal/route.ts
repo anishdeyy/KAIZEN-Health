@@ -9,6 +9,7 @@ import {
   type RawAiDishInput,
 } from "@/lib/nutritionGuard";
 import { formatAiErrorMessage } from "@/lib/aiError";
+import { checkRateLimit } from "@/lib/apiSecurity";
 
 type MealSlot = "breakfast" | "lunch" | "snack" | "dinner";
 
@@ -65,6 +66,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimited = checkRateLimit(user.id, "voice-meal", 25, 60_000);
+    if (rateLimited) return rateLimited;
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
@@ -82,6 +86,12 @@ export async function POST(request: Request) {
     if (!transcript) {
       return NextResponse.json(
         { error: "No voice transcript provided." },
+        { status: 400 }
+      );
+    }
+    if (transcript.length > 500) {
+      return NextResponse.json(
+        { error: "Voice transcript is too long (max 500 characters)." },
         { status: 400 }
       );
     }

@@ -248,7 +248,6 @@ export function computeSmartActionPlan(params: {
   consumedCarbsG: number;
   fatTargetG: number;
   consumedFatG: number;
-  budgetMode?: boolean;
 }): SmartActionPlan {
   const {
     dietType,
@@ -261,7 +260,6 @@ export function computeSmartActionPlan(params: {
     consumedCarbsG,
     fatTargetG,
     consumedFatG,
-    budgetMode = false,
   } = params;
 
   const remainingKcal = Math.round(effectiveBudget - consumedKcal);
@@ -310,13 +308,8 @@ export function computeSmartActionPlan(params: {
     return true;
   });
 
-  // Sort by cheapest ₹/10g Protein when budgetMode is active, else ultra-lean/protein density
+  // Sort by ultra-lean & protein density
   const sorted = [...eligible].sort((a, b) => {
-    if (budgetMode) {
-      const aCost = estimateCostPer10gProtein(a.name) ?? 99;
-      const bCost = estimateCostPer10gProtein(b.name) ?? 99;
-      if (aCost !== bCost) return aCost - bCost;
-    }
     if (fatNearLimit && a.isUltraLean !== b.isUltraLean) {
       return a.isUltraLean ? -1 : 1;
     }

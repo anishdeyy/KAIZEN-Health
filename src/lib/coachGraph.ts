@@ -13,7 +13,6 @@ import {
   computeWaterTargetMl,
   type UserProfileRecord,
 } from "@/lib/nutrition";
-import { getBudgetPromptGuide } from "@/lib/budgetProtein";
 import { verifyNutritionItem, type DbFoodCandidate } from "@/lib/nutritionGuard";
 import { getCoachChatModel, getCoachFallbackModel } from "@/lib/llmProvider";
 
@@ -136,7 +135,6 @@ const CoachGraphState = Annotation.Root({
   userMessage: Annotation<string>(),
   imageBase64: Annotation<string | null>(),
   mimeType: Annotation<string>(),
-  budgetMode: Annotation<boolean>(),
   todayDate: Annotation<string>(),
   sevenDaysAgo: Annotation<string>(),
   profile: Annotation<UserProfileRecord | null>(),
@@ -169,7 +167,6 @@ export interface RunCoachGraphInput {
   userMessage: string;
   imageBase64: string | null;
   mimeType: string;
-  budgetMode: boolean;
 }
 
 export interface RunCoachGraphOutput {
@@ -205,7 +202,7 @@ export async function runCoachGraph(
       supabase
         .from("profiles")
         .select(
-          "user_id, full_name, gender, age, height_cm, weight_kg, diet_type, goal, baseline_steps, adaptive_tdee, protein_target_g, training_env, budget_mode"
+          "user_id, full_name, gender, age, height_cm, weight_kg, diet_type, goal, baseline_steps, adaptive_tdee, protein_target_g, training_env"
         )
         .eq("user_id", state.userId)
         .maybeSingle(),
@@ -245,9 +242,7 @@ export async function runCoachGraph(
         .order("log_date", { ascending: true }),
     ]);
 
-    const profile = profileRes.data as
-      | (UserProfileRecord & { budget_mode?: boolean | null })
-      | null;
+    const profile = profileRes.data as UserProfileRecord | null;
     if (!profile) {
       return {
         profile: null,
@@ -407,7 +402,6 @@ export async function runCoachGraph(
     const paceRatio = Math.min(1, Math.max(0.1, (hourIST - 7) / 15));
     const expectedWaterMl = Math.round((waterTargetMl * paceRatio) / 250) * 250;
     const waterDeficitPace = Math.max(0, expectedWaterMl - todayWaterMl);
-    const effectiveBudgetMode = state.budgetMode || Boolean(profile.budget_mode);
 
     const systemPrompt = `You are KAIZEN, a private AI nutrition & strength coach — warm, concise, and evidence-based.
 
@@ -428,13 +422,6 @@ IDENTITY & ANTI-HALLUCINATION RULES:
 
 DIETARY RULE (NON-NEGOTIABLE):
 ${DIET_INSTRUCTION[profile.diet_type]}
-${
-  effectiveBudgetMode
-    ? `\nBUDGET PROTEIN MODE ACTIVE: Prioritize lowest-cost Indian protein staples (~₹/10g Protein): ${getBudgetPromptGuide(
-        profile.diet_type
-      )}. Include approximate ₹ cost per serving when helpful.`
-    : ""
-}
 
 USER PROFILE:
 - Name: ${profile.full_name || firstName} | ${profile.gender}, ${profile.age} yrs | ${profile.height_cm} cm | ${weightKg} kg
@@ -854,7 +841,6 @@ RESPONSE RULES:
     userMessage: input.userMessage,
     imageBase64: input.imageBase64,
     mimeType: input.mimeType,
-    budgetMode: input.budgetMode,
     todayDate,
     sevenDaysAgo,
     profile: null,

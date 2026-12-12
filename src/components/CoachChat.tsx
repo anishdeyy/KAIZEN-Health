@@ -1,28 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import {
-  ArrowLeft,
-  Camera,
   CheckCircle2,
   Droplets,
-  IndianRupee,
   Loader2,
-  MessageSquare,
-  Paperclip,
   Plus,
   Send,
-  Trash2,
+  SquarePen,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { ThemeToggle, useThemeMode } from "@/components/ThemeToggle";
-import { VoiceMealControl } from "@/components/VoiceMealControl";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { BottomNav } from "@/components/BottomNav";
-import { AmbientBackdrop } from "@/components/AmbientBackdrop";
 import { HealthyTipLoader } from "@/components/HealthyTipLoader";
-import { PageHeroBanner } from "@/components/PageHeroBanner";
+import { VoiceMealControl } from "@/components/VoiceMealControl";
+import { KaizenLogo } from "@/components/KaizenLogo";
+import { useUserSession } from "@/components/UserSessionProvider";
 import type { DietType } from "@/lib/nutrition";
 import { getDb, type OfflineMealLog } from "@/lib/db";
 import { flushOfflineQueue, saveMealOfflineFirst } from "@/lib/sync";
@@ -70,9 +64,9 @@ export interface CoachChatMessage {
 
 interface CoachChatProps {
   userId: string;
+  firstName: string;
   todayDate: string;
   dietType: DietType;
-  initialBudgetMode?: boolean;
   todayStatus: {
     consumedKcal: number;
     effectiveBudget: number;
@@ -157,7 +151,7 @@ function MarkdownMessage({ content }: { content: string }) {
   const lines = content.split(/\r?\n/);
 
   return (
-    <div className="space-y-1.5 text-sm leading-relaxed">
+    <div className="space-y-2 text-[15px] leading-relaxed">
       {lines.map((line, idx) => {
         const trimmed = line.trim();
         if (!trimmed) {
@@ -167,7 +161,7 @@ function MarkdownMessage({ content }: { content: string }) {
         if (/^[-*•]\s+/.test(trimmed)) {
           const itemText = trimmed.replace(/^[-*•]\s+/, "");
           return (
-            <div key={idx} className="flex items-start gap-2 pl-1">
+            <div key={idx} className="flex items-start gap-2.5 pl-1">
               <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
               <span>{renderInlineFormatting(itemText)}</span>
             </div>
@@ -208,20 +202,18 @@ const DIET_LABELS: Record<DietType, string> = {
 
 export function CoachChat({
   userId,
+  firstName,
   todayDate,
   dietType,
-  initialBudgetMode = false,
   todayStatus,
   initialMessages,
   initialPrompt = "",
 }: CoachChatProps) {
   const supabase = useMemo(() => createClient(), []);
-  const theme = useThemeMode();
-  const isLight = theme === "light";
+  const { setTabCache } = useUserSession();
 
   const [messages, setMessages] = useState<CoachChatMessage[]>(initialMessages);
   const [liveStatus, setLiveStatus] = useState(todayStatus);
-  const [budgetMode, setBudgetMode] = useState(initialBudgetMode);
   const [input, setInput] = useState(initialPrompt);
   const [attachedImage, setAttachedImage] = useState<{
     base64: string;
@@ -237,8 +229,9 @@ export function CoachChat({
     () => new Set()
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const bottomRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const isOverBudget = liveStatus.remainingKcal < 0;
 
@@ -246,28 +239,31 @@ export function CoachChat({
     "What should I eat next to hit my protein?",
     isOverBudget
       ? "I went over calories today—how do I recover?"
-      : "How am I pacing against my calorie goal today?",
+      : "How am I pacing against my goal today?",
     "High-protein Indian snack under 250 kcal",
-    "Review my last 7 days",
   ];
 
   useEffect(() => {
-    let active = true;
-    async function init() {
-      await flushOfflineQueue(supabase, userId);
-      if (!active) return;
-      try {
-        if (localStorage.getItem("desimacro-budget-mode") === "true") {
-          setBudgetMode(true);
-        }
-      } catch {
-        // ignore
-      }
-    }
-    void init();
-    return () => {
-      active = false;
-    };
+    setTabCache("coach", {
+      userId,
+      firstName,
+      todayDate,
+      dietType,
+      todayStatus: liveStatus,
+      initialMessages: messages.slice(-20),
+    });
+  }, [
+    userId,
+    firstName,
+    todayDate,
+    dietType,
+    liveStatus,
+    messages,
+    setTabCache,
+  ]);
+
+  useEffect(() => {
+    void flushOfflineQueue(supabase, userId);
   }, [supabase, userId]);
 
   useEffect(() => {
@@ -276,23 +272,16 @@ export function CoachChat({
 
   useEffect(() => {
     if (initialPrompt) {
-      inputRef.current?.focus();
+      textareaRef.current?.focus();
     }
   }, [initialPrompt]);
 
-  async function toggleBudgetMode() {
-    const next = !budgetMode;
-    setBudgetMode(next);
-    try {
-      localStorage.setItem("desimacro-budget-mode", String(next));
-    } catch {
-      // ignore
-    }
-    await supabase
-      .from("profiles")
-      .update({ budget_mode: next })
-      .eq("user_id", userId);
-  }
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [input]);
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -365,7 +354,7 @@ export function CoachChat({
     }
   }
 
-  async function handleLogSuggestedMeal(
+  async function handleAddSuggestedMeal(
     msgId: string,
     idx: number,
     meal: CoachSuggestedMeal
@@ -436,7 +425,6 @@ export function CoachChat({
           message: trimmed,
           imageBase64: currentImage?.base64,
           mimeType: currentImage?.mimeType,
-          budgetMode,
         }),
       });
 
@@ -524,7 +512,7 @@ export function CoachChat({
     try {
       const res = await fetch("/api/coach", { method: "DELETE" });
       if (!res.ok) {
-        setErrorMsg("Could not clear chat history.");
+        setErrorMsg("Could not start a new chat.");
         return;
       }
       setMessages([]);
@@ -534,382 +522,315 @@ export function CoachChat({
   }
 
   return (
-    <div className="relative min-h-[100dvh] overflow-x-clip pb-28 text-[var(--text-primary)]">
-      <AmbientBackdrop
-        darkImage="/images/bg-coach-dark.jpg"
-        lightImage="/images/bg-coach-light.jpg"
-      />
+    <div className="flex min-h-[100dvh] flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
+      {/* Minimal Sticky Top Bar (h-14) */}
+      <header className="sticky top-0 z-30 h-14 border-b border-[var(--border-card)] bg-[var(--bg-page)]/92 backdrop-blur-md">
+        <div className="mx-auto flex h-full max-w-3xl items-center justify-between gap-2 px-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
+            <KaizenLogo size="sm" showWordmark={false} />
+            <span className="truncate text-sm font-semibold tracking-tight sm:text-base">
+              <span className="text-[var(--accent)]">KAIZEN</span> Coach
+            </span>
+          </div>
 
-      <div className="relative z-10 mx-auto w-full max-w-5xl px-3 pt-3 sm:px-6 sm:pt-4">
-        <PageHeroBanner
-          compact
-          eyebrow="Private Nutrition & Training Coach"
-          title="AI Nutrition Coach"
-          subtitle="Ask your private AI coach what to eat or train next."
-          darkImage="/images/bg-coach-dark.jpg"
-          lightImage="/images/bg-coach-light.jpg"
-          objectPosition="right center"
-          topLeftSlot={
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)]/90 px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)]"
-              aria-label="Back to Today Dashboard"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Today</span>
-            </Link>
-          }
-          topRightSlot={
-            <>
-              <button
-                type="button"
-                onClick={() => void toggleBudgetMode()}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                  budgetMode
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                    : "border-[var(--border-card)] bg-[var(--bg-page)]/90 text-[var(--text-muted)] hover:border-[var(--accent)]"
-                }`}
-              >
-                <IndianRupee className="h-3 w-3" />
-                <span>Budget Mode</span>
-              </button>
-              <ThemeToggle />
-              {messages.length > 0 && (
-                <button
-                  type="button"
-                  disabled={clearing || streaming}
-                  onClick={() => void handleClearChat()}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)]/90 px-3 py-1.5 text-xs font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--coral)] hover:text-[var(--coral)] disabled:opacity-40"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Clear Chat</span>
-                </button>
-              )}
-            </>
-          }
-        >
-          <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-            {DIET_LABELS[dietType]} ·{" "}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <span
-              className={
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
                 isOverBudget
-                  ? "font-medium text-[var(--coral)]"
-                  : "font-medium text-[var(--accent)]"
-              }
+                  ? "border-[var(--coral)]/50 text-[var(--coral)]"
+                  : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+              }`}
             >
               {isOverBudget
                 ? `${Math.abs(liveStatus.remainingKcal)} kcal over`
-                : `${liveStatus.remainingKcal} kcal left`}
-            </span>{" "}
-            · {liveStatus.remainingProteinG}g protein left
-          </p>
-        </PageHeroBanner>
+                : `${liveStatus.remainingKcal} kcal`}{" "}
+              · {liveStatus.remainingProteinG}g P
+            </span>
 
+            <ThemeToggle />
+
+            {messages.length > 0 && (
+              <button
+                type="button"
+                disabled={clearing || streaming}
+                onClick={() => void handleClearChat()}
+                title="New Chat"
+                aria-label="New chat"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40"
+              >
+                <SquarePen className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Full-Height Scrollable Message Thread */}
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pt-4 pb-44 sm:px-6">
         {errorMsg && (
           <div
             role="alert"
-            className="mt-2.5 rounded-2xl border border-[var(--coral)] bg-[var(--bg-card)] px-4 py-2.5 text-xs text-[var(--coral)]"
+            className="mb-4 rounded-2xl border border-[var(--coral)] bg-[var(--bg-card)] px-4 py-2.5 text-xs text-[var(--coral)]"
           >
             {errorMsg}
           </div>
         )}
 
-        {/* Spacious Chat Thread + Internal Recommendations + Fixed Composer */}
-        <div className="dm-card mt-3 flex flex-col overflow-hidden">
-          <div className="no-scrollbar h-[62vh] min-h-[56vh] space-y-4 overflow-y-auto px-4 py-4 md:h-[66vh]">
-            {messages.length === 0 ? (
-              <div className="flex h-full flex-col items-center justify-center px-2 py-6 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--accent)]">
-                  <MessageSquare className="h-6 w-6" />
-                </div>
-                <h2 className="mt-4 text-lg font-semibold">
-                  Private Indian Nutritionist
-                </h2>
-                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--text-muted)]">
-                  Grounded strictly in your {DIET_LABELS[dietType]} diet, last 7
-                  days of meal, water, step &amp; workout logs. Upload a food
-                  photo or ask Coach to add meals &amp; water directly.
-                </p>
+        {messages.length === 0 ? (
+          <div className="my-auto flex flex-col items-center justify-center py-8 text-center">
+            <KaizenLogo size="md" showWordmark={false} />
+            <h1 className="mt-5 text-2xl font-semibold tracking-tight sm:text-3xl">
+              Hey <span className="text-[var(--accent)]">{firstName}</span>,
+              what are we fueling today?
+            </h1>
+            <p className="mt-2 max-w-md text-xs text-[var(--text-muted)]">
+              {DIET_LABELS[dietType]} nutrition &amp; training coach. Snap a meal
+              photo, speak in Hindi/English, or ask for meal ideas.
+            </p>
 
-                <div className="mt-5 grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
-                  {starterChips.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      disabled={streaming}
-                      onClick={() => void sendPrompt(chip)}
-                      className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)]/90 px-3.5 py-2.5 text-left text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] disabled:opacity-50"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`flex ${
-                    m.role === "user" ? "justify-end" : "justify-start"
-                  }`}
+            <div className="mt-6 flex w-full max-w-xl flex-wrap items-center justify-center gap-2">
+              {starterChips.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  disabled={streaming}
+                  onClick={() => void sendPrompt(chip)}
+                  className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] disabled:opacity-50"
                 >
-                  <div
-                    className={`max-w-[90%] rounded-3xl px-4 py-3 sm:max-w-[82%] sm:px-5 ${
-                      m.role === "user"
-                        ? "bg-[var(--accent)] text-[var(--accent-fg)]"
-                        : "border border-[var(--border-card)] bg-[var(--bg-page)]/90 text-[var(--text-primary)]"
-                    }`}
-                  >
-                    {m.role === "user" ? (
-                      <div className="space-y-2">
-                        {m.imagePreview && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={m.imagePreview}
-                            alt="Uploaded food"
-                            className="max-h-44 rounded-2xl object-cover"
-                          />
-                        )}
-                        <p className="text-sm font-medium">{m.content}</p>
-                      </div>
-                    ) : m.content ? (
-                      <div className="space-y-2.5">
-                        <MarkdownMessage content={m.content} />
-
-                        {/* Server-Confirmed Logged Meals */}
-                        {m.loggedMeals && m.loggedMeals.length > 0 && (
-                          <div className="space-y-1.5 pt-1">
-                            {m.loggedMeals.map((lm) => (
-                              <div
-                                key={lm.id}
-                                className="flex items-center gap-2 rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3 py-2 text-xs font-semibold text-[var(--accent)]"
-                              >
-                                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                                <span>
-                                  Added to{" "}
-                                  <span className="capitalize">
-                                    {lm.meal_slot}
-                                  </span>{" "}
-                                  · {lm.food_name} ({Math.round(lm.kcal)} kcal ·{" "}
-                                  {Math.round(lm.protein_g)}g Protein)
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {/* Server-Confirmed Logged Water */}
-                        {m.loggedWaterMl && m.loggedWaterMl > 0 ? (
-                          <div className="flex items-center gap-2 rounded-2xl border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-400">
-                            <Droplets className="h-4 w-4 shrink-0" />
-                            <span>
-                              Added +{m.loggedWaterMl} ml Water to Hydration
-                            </span>
-                          </div>
-                        ) : null}
-
-                        {/* 1-Tap Log Buttons for Suggested Meals */}
-                        {m.suggestedMeals && m.suggestedMeals.length > 0 && (
-                          <div className="flex flex-wrap gap-2 pt-1">
-                            {m.suggestedMeals.map((sm, idx) => {
-                              const key = `${m.id}-${idx}`;
-                              const isDone = loggedSuggestionKeys.has(key);
-                              const isBusy = loggingSuggestionKey === key;
-                              return (
-                                <button
-                                  key={key}
-                                  type="button"
-                                  disabled={isDone || isBusy}
-                                  onClick={() =>
-                                    void handleLogSuggestedMeal(m.id, idx, sm)
-                                  }
-                                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                    isDone
-                                      ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
-                                      : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--accent)]"
-                                  }`}
-                                >
-                                  {isDone ? (
-                                    <CheckCircle2 className="h-3.5 w-3.5" />
-                                  ) : (
-                                    <Plus className="h-3.5 w-3.5 text-[var(--accent)]" />
-                                  )}
-                                  <span>
-                                    {isDone
-                                      ? `Added ${sm.name}`
-                                      : `Add to ${sm.meal_slot}: ${sm.name} (${sm.kcal} kcal · ${sm.protein_g}g Protein)`}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
+                  {chip}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {messages.map((m) =>
+              m.role === "user" ? (
+                <div key={m.id} className="flex justify-end">
+                  <div className="max-w-[85%] rounded-3xl bg-[var(--bg-elevated)] px-4 py-3 text-[var(--text-primary)] sm:max-w-[75%] sm:px-5">
+                    {m.imagePreview && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={m.imagePreview}
+                        alt="Uploaded food"
+                        className="mb-2 max-h-48 rounded-2xl object-cover"
+                      />
+                    )}
+                    <p className="text-[15px] leading-relaxed">{m.content}</p>
+                  </div>
+                </div>
+              ) : (
+                <div key={m.id} className="flex justify-start">
+                  <div className="w-full max-w-2xl space-y-3">
+                    {m.content ? (
+                      <MarkdownMessage content={m.content} />
                     ) : (
                       <HealthyTipLoader compact label="Coach is thinking..." />
                     )}
+
+                    {/* Server-Confirmed Added Meals */}
+                    {m.loggedMeals && m.loggedMeals.length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        {m.loggedMeals.map((lm) => (
+                          <div
+                            key={lm.id}
+                            className="inline-flex items-center gap-2 rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3.5 py-2 text-xs font-semibold text-[var(--accent)]"
+                          >
+                            <CheckCircle2 className="h-4 w-4 shrink-0" />
+                            <span>
+                              Added to{" "}
+                              <span className="capitalize">{lm.meal_slot}</span>{" "}
+                              · {lm.food_name} ({Math.round(lm.kcal)} kcal ·{" "}
+                              {Math.round(lm.protein_g)}g Protein)
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Server-Confirmed Added Water */}
+                    {m.loggedWaterMl && m.loggedWaterMl > 0 ? (
+                      <div className="inline-flex items-center gap-2 rounded-2xl border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-400">
+                        <Droplets className="h-4 w-4 shrink-0" />
+                        <span>
+                          Added +{m.loggedWaterMl} ml Water to Hydration
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {/* 1-Tap Add Buttons for Suggested Meals */}
+                    {m.suggestedMeals && m.suggestedMeals.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {m.suggestedMeals.map((sm, idx) => {
+                          const key = `${m.id}-${idx}`;
+                          const isDone = loggedSuggestionKeys.has(key);
+                          const isBusy = loggingSuggestionKey === key;
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              disabled={isDone || isBusy}
+                              onClick={() =>
+                                void handleAddSuggestedMeal(m.id, idx, sm)
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                isDone
+                                  ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                                  : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--accent)]"
+                              }`}
+                            >
+                              {isDone ? (
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              ) : (
+                                <Plus className="h-3.5 w-3.5 text-[var(--accent)]" />
+                              )}
+                              <span>
+                                {isDone
+                                  ? `Added ${sm.name}`
+                                  : `Add to ${sm.meal_slot}: ${sm.name} (${sm.kcal} kcal · ${sm.protein_g}g Protein)`}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
-              ))
+              )
             )}
             <div ref={bottomRef} />
           </div>
+        )}
+      </main>
 
-          {/* Internal Quick Chips (when chat has messages) + Attachment + Composer */}
-          <div
-            className={`border-t border-[var(--border-card)] p-3 ${
-              isLight ? "bg-[#FAF6EE]/95" : "bg-[#141416]/95"
-            }`}
+      {/* Sleek Floating Pill Composer Docked Cleanly Above BottomNav */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[76px] z-30 px-3 sm:bottom-[72px] sm:px-6">
+        <div className="pointer-events-auto mx-auto max-w-3xl">
+          {attachedImage && (
+            <div className="mb-2 inline-flex items-center gap-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-2 shadow-lg">
+              <div className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={attachedImage.previewUrl}
+                  alt="Attachment preview"
+                  className="h-12 w-12 rounded-xl object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => setAttachedImage(null)}
+                  aria-label="Remove attached image"
+                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--coral)] text-white"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+              <span className="pr-2 text-xs text-[var(--text-muted)]">
+                Photo attached
+              </span>
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendPrompt(input);
+            }}
+            className="flex items-end gap-1.5 rounded-3xl border border-[var(--border-card)] bg-[var(--bg-card)]/95 p-1.5 shadow-xl backdrop-blur-md"
           >
-            {messages.length > 0 && (
-              <div className="no-scrollbar mb-2.5 flex flex-nowrap gap-1.5 overflow-x-auto">
-                {starterChips.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    disabled={streaming}
-                    onClick={() => void sendPrompt(chip)}
-                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-1 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--text-primary)] disabled:opacity-50"
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
-            )}
-            {attachedImage && (
-              <div className="mb-2.5 flex items-center gap-2.5">
-                <div className="relative">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={attachedImage.previewUrl}
-                    alt="Attachment preview"
-                    className="h-14 w-14 rounded-xl border border-[var(--border-card)] object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setAttachedImage(null)}
-                    aria-label="Remove attached image"
-                    className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--coral)] text-white"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-                <span className="text-xs text-[var(--text-muted)]">
-                  Photo ready — ask Coach to analyze or add it
-                </span>
-              </div>
-            )}
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void sendPrompt(input);
-              }}
-              className="flex w-full items-center gap-1.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-1.5"
+            <label
+              title="Attach meal photo"
+              aria-label="Attach meal photo"
+              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)]"
             >
-              <label
-                title="Attach food photo or nutrition label"
-                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)]"
-              >
-                <Paperclip className="h-4 w-4" />
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={streaming}
-                  onChange={(e) => void handleFileSelect(e)}
-                  className="sr-only"
-                />
-              </label>
-
-              <label
-                title="Take food photo with camera"
-                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)]"
-              >
-                <Camera className="h-4 w-4" />
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  disabled={streaming}
-                  onChange={(e) => void handleFileSelect(e)}
-                  className="sr-only"
-                />
-              </label>
-
-              <VoiceMealControl
-                supabase={supabase}
-                userId={userId}
-                logDate={todayDate}
-                defaultSlot="lunch"
-                compactButtonClassName="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
-                onUseInComposer={(spoken) => setInput(spoken)}
-                onMealsAdded={(added) => {
-                  const totalKcal = added.reduce(
-                    (s, m) => s + Number(m.kcal || 0),
-                    0
-                  );
-                  const totalProt = added.reduce(
-                    (s, m) => s + Number(m.protein_g || 0),
-                    0
-                  );
-                  setLiveStatus((prev) => ({
-                    ...prev,
-                    consumedKcal: prev.consumedKcal + Math.round(totalKcal),
-                    remainingKcal: prev.remainingKcal - Math.round(totalKcal),
-                    remainingProteinG: Math.max(
-                      0,
-                      prev.remainingProteinG - Math.round(totalProt)
-                    ),
-                  }));
-                  setMessages((prev) => [
-                    ...prev,
-                    {
-                      id: safeUUID(),
-                      role: "assistant",
-                      content: `Added ${added.length} voice meal item(s) to today's diary.`,
-                      loggedMeals: added.map((m) => ({
-                        id: m.id,
-                        user_id: m.user_id,
-                        log_date: m.log_date,
-                        meal_slot: m.meal_slot,
-                        food_name: m.food_name,
-                        quantity_label: m.quantity_label || "1 serving",
-                        kcal: m.kcal,
-                        protein_g: m.protein_g,
-                        carbs_g: m.carbs_g,
-                        fat_g: m.fat_g,
-                        trust_badge: m.trust_badge || "ai_grounded",
-                        created_at: m.created_at || new Date().toISOString(),
-                      })),
-                    },
-                  ]);
-                }}
-              />
-
+              <Plus className="h-5 w-5" />
               <input
-                ref={inputRef}
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
+                type="file"
+                accept="image/*"
                 disabled={streaming}
-                placeholder={`Ask about ${DIET_LABELS[dietType]} meals, add food/water, or attach photo...`}
-                className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                onChange={(e) => void handleFileSelect(e)}
+                className="sr-only"
               />
+            </label>
 
-              <button
-                type="submit"
-                disabled={streaming || (!input.trim() && !attachedImage)}
-                aria-label="Send message"
-                className="dm-btn-primary inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-              >
-                {streaming ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-              </button>
-            </form>
-          </div>
+            <VoiceMealControl
+              supabase={supabase}
+              userId={userId}
+              logDate={todayDate}
+              defaultSlot="lunch"
+              compactButtonClassName="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)]"
+              onUseInComposer={(spoken) => setInput(spoken)}
+              onMealsAdded={(added) => {
+                const totalKcal = added.reduce(
+                  (s, m) => s + Number(m.kcal || 0),
+                  0
+                );
+                const totalProt = added.reduce(
+                  (s, m) => s + Number(m.protein_g || 0),
+                  0
+                );
+                setLiveStatus((prev) => ({
+                  ...prev,
+                  consumedKcal: prev.consumedKcal + Math.round(totalKcal),
+                  remainingKcal: prev.remainingKcal - Math.round(totalKcal),
+                  remainingProteinG: Math.max(
+                    0,
+                    prev.remainingProteinG - Math.round(totalProt)
+                  ),
+                }));
+                setMessages((prev) => [
+                  ...prev,
+                  {
+                    id: safeUUID(),
+                    role: "assistant",
+                    content: `Added ${added.length} voice meal item(s) to today's diary.`,
+                    loggedMeals: added.map((m) => ({
+                      id: m.id,
+                      user_id: m.user_id,
+                      log_date: m.log_date,
+                      meal_slot: m.meal_slot,
+                      food_name: m.food_name,
+                      quantity_label: m.quantity_label || "1 serving",
+                      kcal: m.kcal,
+                      protein_g: m.protein_g,
+                      carbs_g: m.carbs_g,
+                      fat_g: m.fat_g,
+                      trust_badge: m.trust_badge || "ai_grounded",
+                      created_at: m.created_at || new Date().toISOString(),
+                    })),
+                  },
+                ]);
+              }}
+            />
+
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void sendPrompt(input);
+                }
+              }}
+              disabled={streaming}
+              placeholder="Ask Coach or add food..."
+              className="no-scrollbar max-h-[120px] min-w-0 flex-1 resize-none bg-transparent px-2 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            />
+
+            <button
+              type="submit"
+              disabled={streaming || (!input.trim() && !attachedImage)}
+              aria-label="Send message"
+              className="dm-btn-primary inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+            >
+              {streaming ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+            </button>
+          </form>
         </div>
       </div>
 
