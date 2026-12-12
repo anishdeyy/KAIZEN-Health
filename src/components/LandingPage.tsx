@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Camera,
   Check,
+  Droplets,
   Dumbbell,
   Flame,
   Footprints,
@@ -16,6 +17,7 @@ import {
   Share2,
   Smartphone,
   Timer,
+  Utensils,
   X,
 } from "lucide-react";
 import { ThemeToggle, useThemeMode } from "@/components/ThemeToggle";
@@ -109,6 +111,75 @@ function RevealBlock({
     </div>
   );
 }
+
+const LIFESTYLE_PHOTO_CARDS = [
+  {
+    id: "snap-plate",
+    darkImage: "/images/lifestyle-thali-scan.png",
+    lightImage: "/images/lifestyle-thali-scan.png",
+    alt: "Camera scanning an Indian thali with rotis, dal, and sabzi",
+    pill: "AI PHOTO SCAN",
+    title: "Snap Your Plate",
+    description:
+      "Point your camera at any thali or home meal and get instant calories & protein in 3 seconds.",
+    icon: Camera,
+  },
+  {
+    id: "real-portions",
+    darkImage: "/images/feature-macros.jpg",
+    lightImage: "/images/feature-macros-light.png",
+    alt: "Dal tadka with rice, roti, and Indian home portions",
+    pill: "REAL PORTIONS",
+    title: "30,000+ Indian & Global Foods",
+    description:
+      "Measured in katoris, rotis, bowls, and scoops—from home dal-chawal to regional favorites and packaged snacks.",
+    icon: Utensils,
+  },
+  {
+    id: "smart-picks",
+    darkImage: "/images/feature-scan.jpg",
+    lightImage: "/images/feature-scan-light.png",
+    alt: "High-protein paneer, eggs, sprouts, and Indian dishes",
+    pill: "SMART PICKS",
+    title: "Protein-First Indian Meals",
+    description:
+      "Daily meal ideas tailored to your Veg, Eggetarian, or Non-Veg kitchen so hitting protein feels effortless.",
+    icon: Flame,
+  },
+  {
+    id: "steps-walk",
+    darkImage: "/images/feature-steps.jpg",
+    lightImage: "/images/feature-steps-light.png",
+    alt: "Outdoor walk tracking daily steps",
+    pill: "LIVE WALK & STEPS",
+    title: "Every Step Counts",
+    description:
+      "Track live walks with GPS, scan step screenshots, and watch your daily calorie target adapt automatically.",
+    icon: Footprints,
+  },
+  {
+    id: "strength-workouts",
+    darkImage: "/images/lifestyle-workout.png",
+    lightImage: "/images/lifestyle-workout.png",
+    alt: "Strength training with weights and exercise tracking",
+    pill: "873 EXERCISES",
+    title: "Home & Gym Strength",
+    description:
+      "Follow smart Push/Pull/Legs splits with a built-in rest timer and muscle recovery tracker.",
+    icon: Dumbbell,
+  },
+  {
+    id: "hydration-streaks",
+    darkImage: "/images/lifestyle-hydration.png",
+    lightImage: "/images/lifestyle-hydration.png",
+    alt: "Daily 4L hydration bottle and habit streak",
+    pill: "DAILY HABITS",
+    title: "4L Daily Hydration & Streaks",
+    description:
+      "Stay on top of 4L water with 2-hour reminders, complete 4 daily quests, and build your 🔥 streak & 🐾 Paw Coins.",
+    icon: Droplets,
+  },
+] as const;
 
 const STATS = [
   {
@@ -415,7 +486,7 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
             </div>
           </section>
 
-          {/* 2. ADDICTIVE DAILY LIFESTYLE BENTO GRID (4 EXCITING CARDS) */}
+          {/* 2. 6-CARD VISUAL LIFESTYLE GRID */}
           <section
             id="features"
             className="dm-card px-6 py-14 sm:px-10 sm:py-20"
@@ -428,12 +499,101 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
                     <span>Built For Everyday Life</span>
                   </div>
                   <h2 className="mt-2.5 text-3xl font-bold tracking-tight sm:text-5xl">
+                    Built for real daily life, not spreadsheets
+                  </h2>
+                </div>
+                <p className="max-w-md text-sm leading-relaxed text-[var(--text-muted)]">
+                  From hot rotis and evening walks to strength sets and 4L
+                  hydration—everything works together cleanly in seconds.
+                </p>
+              </div>
+            </RevealBlock>
+
+            <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {LIFESTYLE_PHOTO_CARDS.map((card, index) => {
+                const Icon = card.icon;
+                const cardSrc = isLight ? card.lightImage : card.darkImage;
+                return (
+                  <RevealBlock key={card.id} delayMs={index * 70}>
+                    <article className="group relative aspect-[3/4] overflow-hidden rounded-3xl border border-[var(--border-card)] bg-[var(--bg-card)] shadow-sm">
+                      <SafePhoto
+                        key={cardSrc}
+                        src={cardSrc}
+                        alt={card.alt}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0"
+                        style={{
+                          background: isLight
+                            ? "linear-gradient(to top, rgba(244,237,224,0.95) 0%, rgba(244,237,224,0.22) 48%, rgba(244,237,224,0.08) 100%)"
+                            : "linear-gradient(to top, rgba(11,11,12,0.94) 0%, rgba(11,11,12,0.42) 48%, rgba(11,11,12,0.16) 100%)",
+                        }}
+                      />
+
+                      <div className="absolute inset-x-4 top-4 flex items-center justify-between">
+                        <span
+                          className={`rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] backdrop-blur-sm ${
+                            isLight
+                              ? "border-[#14213D]/20 bg-[#FAF6EE]/92 text-[#14213D]"
+                              : "border-white/15 bg-[#141416]/90 text-white"
+                          }`}
+                        >
+                          {card.pill}
+                        </span>
+                        <span
+                          className={`flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-sm ${
+                            isLight
+                              ? "border-[#14213D]/20 bg-[#FAF6EE]/92 text-[#FF6B5B]"
+                              : "border-white/15 bg-[#141416]/90 text-[#C6F432]"
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </span>
+                      </div>
+
+                      <div
+                        className={`absolute inset-x-4 bottom-4 rounded-2xl border p-4 backdrop-blur-md ${
+                          isLight
+                            ? "border-[#14213D]/15 bg-[#FAF6EE]/92 text-[#14213D]"
+                            : "border-white/15 bg-[#141416]/90 text-white"
+                        }`}
+                      >
+                        <h3 className="text-lg font-bold tracking-tight">
+                          {card.title}
+                        </h3>
+                        <p
+                          className={`mt-1.5 text-xs leading-relaxed ${
+                            isLight ? "text-[#14213D]/80" : "text-white/75"
+                          }`}
+                        >
+                          {card.description}
+                        </p>
+                      </div>
+                    </article>
+                  </RevealBlock>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 3. ADDICTIVE DAILY LIFESTYLE UI SHOWCASE (4 EXCITING CARDS) */}
+          <section className="dm-card px-6 py-14 sm:px-10 sm:py-20">
+            <RevealBlock>
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                <div>
+                  <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[var(--accent)]">
+                    <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                    <span>Inside The App</span>
+                  </div>
+                  <h2 className="mt-2.5 text-3xl font-bold tracking-tight sm:text-5xl">
                     Four ways KAIZEN keeps you hooked
                   </h2>
                 </div>
                 <p className="max-w-md text-sm leading-relaxed text-[var(--text-muted)]">
-                  No tedious weighing scales or confusing nutrition charts—just
-                  fast tools that fit right into busy Indian mornings and late
+                  No tedious weighing scales or confusing charts—just fast
+                  daily tools that fit right into busy Indian mornings and late
                   workouts.
                 </p>
               </div>
