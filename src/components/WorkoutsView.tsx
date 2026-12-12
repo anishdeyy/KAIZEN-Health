@@ -560,7 +560,7 @@ export function WorkoutsView({
   const isViewingToday = selectedDate === maxDate;
 
   return (
-    <div className="relative min-h-screen pb-32 text-[var(--text-primary)]">
+    <div className="relative min-h-screen pb-24 text-[var(--text-primary)]">
       <AmbientBackdrop
         darkImage="/images/bg-workouts-dark.jpg"
         lightImage="/images/bg-workouts-light.jpg"

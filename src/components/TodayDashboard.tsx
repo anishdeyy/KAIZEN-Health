@@ -1022,7 +1022,7 @@ export function TodayDashboard({
     : "rounded-3xl border border-[#145C44] bg-gradient-to-br from-[#0A3A2A] to-[#0D1E18] p-5 sm:p-6 transition-all duration-200 hover:-translate-y-0.5";
 
   return (
-    <div className="relative min-h-screen pb-32 text-[var(--text-primary)]">
+    <div className="relative min-h-screen pb-24 text-[var(--text-primary)]">
       <AmbientBackdrop
         darkImage="/images/hero-thali.jpg"
         lightImage="/images/hero-thali-light.png"

@@ -383,7 +383,7 @@ export function DiaryView({
   }, [todayMeals]);
 
   return (
-    <div className="relative min-h-screen overflow-x-clip pb-32 text-[var(--text-primary)]">
+    <div className="relative min-h-screen overflow-x-clip pb-24 text-[var(--text-primary)]">
       <AmbientBackdrop
         darkImage="/images/feature-scan.jpg"
         lightImage="/images/feature-scan-light.png"
