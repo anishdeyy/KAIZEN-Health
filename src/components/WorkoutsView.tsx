@@ -413,17 +413,24 @@ export function WorkoutsView({
   const { setTabCache } = useUserSession();
 
   useEffect(() => {
-    try {
-      const savedNote = localStorage.getItem(
-        `kaizen-workout-motivation-${userId}`
-      );
-      if (savedNote && savedNote.trim()) {
-        setMotivationNote(savedNote);
-        setMotivationDraft(savedNote);
+    let active = true;
+    const timer = setTimeout(() => {
+      try {
+        const savedNote = localStorage.getItem(
+          `kaizen-workout-motivation-${userId}`
+        );
+        if (active && savedNote && savedNote.trim()) {
+          setMotivationNote(savedNote);
+          setMotivationDraft(savedNote);
+        }
+      } catch {
+        // ignore storage errors
       }
-    } catch {
-      // ignore storage errors
-    }
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [userId]);
 
   function handleSaveMotivation(e: React.FormEvent) {
