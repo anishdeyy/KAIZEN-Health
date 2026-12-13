@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Search, Utensils } from "lucide-react";
+import { CheckCircle2, Heart, Search, Utensils } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   findMatchedAlias,
@@ -10,7 +10,12 @@ import {
   type DietFilter,
   type FoodItem,
 } from "@/lib/db";
-import { mergeRemoteFoodSearch, syncFoodsToIndexedDb } from "@/lib/sync";
+import {
+  mergeRemoteFoodSearch,
+  syncFoodsToIndexedDb,
+  syncUserCustomFoods,
+  toggleFavoriteFoodOfflineFirst,
+} from "@/lib/sync";
 import {
   formatFoodDisplayName,
   formatServingSubtitle,
@@ -34,6 +39,7 @@ const CUISINE_CHIPS: Array<{ id: CuisineFilter; label: string }> = [
 ];
 
 export function formatSourceBadge(item: FoodItem): string {
+  if (item.is_custom) return "MY FOOD";
   const src = (item.source || "").toLowerCase();
   if (item.cuisine === "supplement" || src.includes("supplement")) {
     return "Supplement";
@@ -49,7 +55,9 @@ export function formatSourceBadge(item: FoodItem): string {
 
 interface FoodSearchResultsPanelProps {
   supabase: SupabaseClient;
+  userId?: string;
   active?: boolean;
+  myFoodsOnly?: boolean;
   defaultDietFilter: DietFilter;
   onSelectFood: (food: FoodItem) => void;
   listMaxHeightClass?: string;
@@ -65,7 +73,9 @@ interface FoodSearchResultsPanelProps {
 
 export function FoodSearchResultsPanel({
   supabase,
+  userId,
   active = true,
+  myFoodsOnly = false,
   defaultDietFilter,
   onSelectFood,
   listMaxHeightClass = "max-h-72",
@@ -103,17 +113,21 @@ export function FoodSearchResultsPanel({
     async function runHybridSearch() {
       setLoadingLocal(true);
       await syncFoodsToIndexedDb(supabase);
+      if (userId) {
+        await syncUserCustomFoods(supabase, userId);
+      }
       const localHits = await searchFoodsOffline(
         query,
         dietFilter,
         30,
-        cuisineFilter
+        cuisineFilter,
+        { userId, myFoodsOnly }
       );
       if (!mounted) return;
       setResults(localHits);
       setLoadingLocal(false);
 
-      if (query.trim().length >= 2) {
+      if (!myFoodsOnly && query.trim().length >= 2) {
         setSearchingRemote(true);
         remoteTimer = setTimeout(async () => {
           try {
@@ -143,7 +157,21 @@ export function FoodSearchResultsPanel({
       mounted = false;
       if (remoteTimer) clearTimeout(remoteTimer);
     };
-  }, [active, query, dietFilter, cuisineFilter, supabase, refreshTrigger]);
+  }, [active, query, dietFilter, cuisineFilter, supabase, refreshTrigger, userId, myFoodsOnly]);
+
+  async function handleToggleFavorite(e: React.MouseEvent, item: FoodItem) {
+    e.stopPropagation();
+    if (!userId) return;
+    const nowFav = await toggleFavoriteFoodOfflineFirst(supabase, userId, item);
+    setResults((prev) => {
+      const updated = prev.map((r) =>
+        r.name.toLowerCase() === item.name.toLowerCase()
+          ? { ...r, is_favorite: nowFav, is_custom: nowFav }
+          : r
+      );
+      return myFoodsOnly ? updated.filter((r) => r.is_favorite || r.is_custom) : updated;
+    });
+  }
 
   return (
     <div className="flex flex-col space-y-2.5">
@@ -157,7 +185,7 @@ export function FoodSearchResultsPanel({
               setQuery(e.target.value);
               setVisibleLimit(6);
             }}
-            placeholder="Search luchi, vada pav, dal, amul, whey, oats..."
+            placeholder="Search roti, dal, paneer, egg, oats..."
             className="w-full rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] py-3 pl-10 pr-4 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
@@ -220,7 +248,7 @@ export function FoodSearchResultsPanel({
 
             {searchingRemote && (
               <span className="text-[10px] font-medium text-[var(--text-muted)]">
-                Searching 30k+ catalog...
+                Searching...
               </span>
             )}
           </div>
@@ -233,10 +261,13 @@ export function FoodSearchResultsPanel({
       ) : results.length === 0 ? (
         <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-6 text-center">
           <Utensils className="mx-auto h-6 w-6 text-[var(--text-muted)]" />
-          <p className="mt-2 text-sm font-medium">No matching dishes found</p>
+          <p className="mt-2 text-sm font-medium">
+            {myFoodsOnly ? "No saved foods yet" : "No matching dishes found"}
+          </p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Try switching cuisine filter to All, searching another regional name,
-            or adding a Custom Entry.
+            {myFoodsOnly
+              ? "Tap the heart on any dish or create a Custom Entry to save it here."
+              : "Try another spelling (e.g. roti, gobhi, dal) or add a Custom Entry."}
           </p>
         </div>
       ) : (
@@ -254,43 +285,74 @@ export function FoodSearchResultsPanel({
             );
             const badge = formatSourceBadge(item);
             const aliasHint = findMatchedAlias(item, query);
+            const isFav = Boolean(item.is_favorite || item.is_custom);
 
             return (
-              <li key={`${item.id}-${item.name}`}>
+              <li
+                key={`${item.id}-${item.name}`}
+                className="flex items-center justify-between gap-2 px-3 py-2.5 transition-colors hover:bg-[var(--bg-elevated)]"
+              >
                 <button
                   type="button"
                   onClick={() => onSelectFood(item)}
-                  className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-elevated)]"
+                  className="min-w-0 flex-1 text-left"
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="truncate text-sm font-medium">
-                        {formatFoodDisplayName(item.name)}
-                      </p>
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                      <span className="rounded-md border border-[var(--border-card)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                        {badge}
-                      </span>
-                      {item.region && item.region !== "Pan-India" && (
-                        <span className="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[9px] font-medium text-[var(--accent)]">
-                          {item.region}
-                        </span>
-                      )}
-                    </div>
-                    {aliasHint && (
-                      <p className="mt-0.5 truncate text-[11px] font-medium text-[var(--accent)]">
-                        Matches: {aliasHint}
-                      </p>
-                    )}
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      {formatServingSubtitle(item)} · {usableSrvProtein}g usable
-                      protein
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="truncate text-sm font-medium">
+                      {formatFoodDisplayName(item.name)}
                     </p>
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                    <span
+                      className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
+                        item.is_custom
+                          ? "border-[var(--accent)]/50 bg-[var(--accent)]/15 text-[var(--accent)]"
+                          : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)]"
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                    {item.region && item.region !== "Pan-India" && (
+                      <span className="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[9px] font-medium text-[var(--accent)]">
+                        {item.region}
+                      </span>
+                    )}
                   </div>
-                  <span className="shrink-0 text-sm font-semibold text-[var(--accent)]">
+                  {aliasHint && (
+                    <p className="mt-0.5 truncate text-[11px] font-medium text-[var(--accent)]">
+                      Matches: {aliasHint}
+                    </p>
+                  )}
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    {formatServingSubtitle(item)} · {usableSrvProtein}g usable
+                    protein
+                  </p>
+                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-sm font-semibold tabular-nums text-[var(--accent)]">
                     {srvKcal} kcal
                   </span>
-                </button>
+                  {userId && (
+                    <button
+                      type="button"
+                      onClick={(e) => void handleToggleFavorite(e, item)}
+                      aria-label={
+                        isFav
+                          ? `Remove ${item.name} from My Foods`
+                          : `Save ${item.name} to My Foods`
+                      }
+                      className={`rounded-lg p-1.5 transition-colors ${
+                        isFav
+                          ? "text-[var(--coral)]"
+                          : "text-[var(--text-muted)] hover:text-[var(--coral)]"
+                      }`}
+                    >
+                      <Heart
+                        className="h-3.5 w-3.5"
+                        fill={isFav ? "currentColor" : "none"}
+                      />
+                    </button>
+                  )}
+                </div>
               </li>
             );
           })}

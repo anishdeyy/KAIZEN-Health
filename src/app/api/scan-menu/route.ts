@@ -69,9 +69,10 @@ function normalizeDietType(raw: string | undefined, dishName: string): DietType 
 
 function sanitizeExtractedDish(raw: RawExtractedDish): ScannedMenuDish | null {
   const cleanName = String(raw.name || "")
+    .replace(/<[^>]*>/g, "")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 90);
+    .slice(0, 100);
   if (cleanName.length < 2) return null;
 
   let p = clamp(Number(raw.protein_100g ?? 0), 0, 100);

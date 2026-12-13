@@ -17,7 +17,6 @@ import { saveStepsOfflineFirst } from "@/lib/sync";
 import { safeUUID } from "@/lib/uuid";
 import { AiScannerModal } from "@/components/AiScannerModal";
 import { FoodSearchModal } from "@/components/FoodSearchModal";
-import { BarcodeScannerModal } from "@/components/BarcodeScannerModal";
 import { VoiceMealControl } from "@/components/VoiceMealControl";
 import { QuickAddSheet } from "@/components/QuickAddSheet";
 import { useUserSession } from "@/components/UserSessionProvider";
@@ -62,7 +61,6 @@ export function BottomNav({
   const [scannerOpen, setScannerOpen] = useState(false);
   const [foodSearchOpen, setFoodSearchOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [barcodeOpen, setBarcodeOpen] = useState(false);
 
   const [fallbackUserId, setFallbackUserId] = useState<string | null>(null);
   const [todayDate, setTodayDate] = useState<string>("");
@@ -318,7 +316,7 @@ export function BottomNav({
           }
         }}
         onVoiceAdd={() => setVoiceOpen(true)}
-        onScanBarcode={() => setBarcodeOpen(true)}
+        onOpenDiary={() => router.push("/diary")}
         onAddWater250={handleGlobalWater250}
         onSaveWeight={handleGlobalSaveWeight}
         onAddSteps={() => {
@@ -364,33 +362,19 @@ export function BottomNav({
       )}
 
       {activeUserId && (
-        <>
-          <VoiceMealControl
-            supabase={supabase}
-            userId={activeUserId}
-            logDate={todayDate || getTodayIST()}
-            defaultSlot="snack"
-            hideTrigger={true}
-            externalOpen={voiceOpen}
-            onExternalClose={() => setVoiceOpen(false)}
-            onMealsAdded={(added) => {
-              added.forEach((m) => onGlobalMealLogged?.(m));
-              router.refresh();
-            }}
-          />
-
-          <BarcodeScannerModal
-            open={barcodeOpen}
-            onClose={() => setBarcodeOpen(false)}
-            supabase={supabase}
-            userId={activeUserId}
-            logDate={todayDate || getTodayIST()}
-            onMealAdded={(saved) => {
-              onGlobalMealLogged?.(saved);
-              router.refresh();
-            }}
-          />
-        </>
+        <VoiceMealControl
+          supabase={supabase}
+          userId={activeUserId}
+          logDate={todayDate || getTodayIST()}
+          defaultSlot="snack"
+          hideTrigger={true}
+          externalOpen={voiceOpen}
+          onExternalClose={() => setVoiceOpen(false)}
+          onMealsAdded={(added) => {
+            added.forEach((m) => onGlobalMealLogged?.(m));
+            router.refresh();
+          }}
+        />
       )}
     </>
   );

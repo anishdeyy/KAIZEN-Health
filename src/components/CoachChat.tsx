@@ -50,6 +50,21 @@ interface CoachSuggestedMeal {
   fat_g: number;
 }
 
+interface CoachSavedCustomFood {
+  id: string;
+  user_id: string;
+  name: string;
+  serving_label: string;
+  serving_grams: number;
+  kcal_100g: number;
+  protein_100g: number;
+  carbs_100g: number;
+  fat_100g: number;
+  diet_type: DietType;
+  source: string;
+  created_at: string;
+}
+
 export interface CoachChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -57,6 +72,7 @@ export interface CoachChatMessage {
   created_at?: string;
   imagePreview?: string;
   loggedMeals?: CoachLoggedMeal[];
+  savedCustomFoods?: CoachSavedCustomFood[];
   loggedWaterMl?: number;
   suggestedMeals?: CoachSuggestedMeal[];
 }
@@ -375,10 +391,36 @@ export function CoachChat({
 
   async function syncCoachMetaToDexie(meta: {
     loggedMeals?: CoachLoggedMeal[];
+    savedCustomFoods?: CoachSavedCustomFood[];
     loggedWaterMl?: number;
     newTodayWaterMl?: number;
   }) {
     const db = getDb();
+    if (meta.savedCustomFoods && meta.savedCustomFoods.length > 0 && db) {
+      for (const cf of meta.savedCustomFoods) {
+        await db.custom_foods.put({
+          id: cf.id,
+          user_id: userId,
+          name: cf.name,
+          local_names: cf.name.toLowerCase(),
+          aliases: cf.name.toLowerCase(),
+          serving_label: cf.serving_label,
+          serving_grams: cf.serving_grams,
+          kcal_100g: cf.kcal_100g,
+          protein_100g: cf.protein_100g,
+          carbs_100g: cf.carbs_100g,
+          fat_100g: cf.fat_100g,
+          fiber_100g: 0,
+          diet_type: cf.diet_type,
+          cuisine: "indian",
+          source: cf.source || "My Food",
+          is_favorite: true,
+          created_at: cf.created_at,
+          synced: 1,
+          deleted: 0,
+        });
+      }
+    }
     if (meta.loggedMeals && meta.loggedMeals.length > 0) {
       let addedKcal = 0;
       let addedProtein = 0;
@@ -543,6 +585,7 @@ export function CoachChat({
           try {
             const parsedMeta = JSON.parse(rawMeta) as {
               loggedMeals?: CoachLoggedMeal[];
+              savedCustomFoods?: CoachSavedCustomFood[];
               loggedWaterMl?: number;
               newTodayWaterMl?: number;
               suggestedMeals?: CoachSuggestedMeal[];
@@ -555,6 +598,7 @@ export function CoachChat({
                       ...m,
                       content: cleanText,
                       loggedMeals: parsedMeta.loggedMeals,
+                      savedCustomFoods: parsedMeta.savedCustomFoods,
                       loggedWaterMl: parsedMeta.loggedWaterMl,
                       suggestedMeals: parsedMeta.suggestedMeals,
                     }
@@ -807,6 +851,23 @@ export function CoachChat({
                         </span>
                       </div>
                     ) : null}
+
+                    {/* Server-Confirmed Saved to My Foods */}
+                    {m.savedCustomFoods && m.savedCustomFoods.length > 0 && (
+                      <div className="flex flex-col gap-1.5">
+                        {m.savedCustomFoods.map((cf) => (
+                          <div
+                            key={cf.id}
+                            className="inline-flex items-center gap-2 rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3.5 py-2 text-xs font-semibold text-[var(--accent)]"
+                          >
+                            <CheckCircle2 className="h-4 w-4 shrink-0" />
+                            <span>
+                              Saved {cf.name} to My Foods &amp; Search
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {/* 1-Tap Add Buttons for Suggested Meals */}
                     {m.suggestedMeals && m.suggestedMeals.length > 0 && (

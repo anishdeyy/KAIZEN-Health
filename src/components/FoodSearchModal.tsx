@@ -5,7 +5,7 @@ import { CheckCircle2, Plus, X } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DietType } from "@/lib/nutrition";
 import type { FoodItem, OfflineMealLog } from "@/lib/db";
-import { saveMealOfflineFirst } from "@/lib/sync";
+import { saveCustomFoodOfflineFirst, saveMealOfflineFirst } from "@/lib/sync";
 import { safeUUID } from "@/lib/uuid";
 import {
   computePortionMacros,
@@ -50,7 +50,7 @@ export function FoodSearchModal({
   userDietType,
   onMealLogged,
 }: FoodSearchModalProps) {
-  const [tab, setTab] = useState<"search" | "manual">("search");
+  const [tab, setTab] = useState<"search" | "my_foods" | "manual">("search");
   const [slotOverride, setSlotOverride] = useState<MealSlot | null>(null);
   const slot = slotOverride ?? defaultSlot;
 
@@ -69,6 +69,7 @@ export function FoodSearchModal({
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [savedToast, setSavedToast] = useState<string | null>(null);
 
   function handleCloseModal() {
     setSlotOverride(null);
@@ -136,44 +137,77 @@ export function FoodSearchModal({
     }
   }
 
-  async function handleLogManual(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = manualName.trim();
+  async function persistCustomDish(alsoLogToMeal: boolean) {
+    const trimmed = manualName.replace(/<[^>]*>/g, "").trim().slice(0, 100);
     const kcal = Number(manualKcal);
     if (!trimmed || !Number.isFinite(kcal) || kcal < 0) {
       setErrorMsg("Enter a food name and valid calorie amount.");
       return;
     }
 
+    const p = Number(Number(manualProtein || 0).toFixed(1));
+    const c = Number(Number(manualCarbs || 0).toFixed(1));
+    const f = Number(Number(manualFat || 0).toFixed(1));
+    const qtyLabel = manualQty.replace(/<[^>]*>/g, "").trim() || "1 serving";
+
     setSaving(true);
     setErrorMsg(null);
+    setSavedToast(null);
     try {
-      const saved = await saveMealOfflineFirst(supabase, {
-        id: safeUUID(),
-        user_id: userId,
-        log_date: todayDate,
-        meal_slot: slot,
-        food_name: trimmed,
-        quantity_label: manualQty.trim() || "1 serving",
+      await saveCustomFoodOfflineFirst(supabase, {
+        userId,
+        name: trimmed,
+        servingLabel: qtyLabel,
+        servingGrams: 100,
         kcal: Math.round(kcal),
-        protein_g: Number(Number(manualProtein || 0).toFixed(1)),
-        carbs_g: Number(Number(manualCarbs || 0).toFixed(1)),
-        fat_g: Number(Number(manualFat || 0).toFixed(1)),
-        trust_badge: "manual",
-        created_at: new Date().toISOString(),
+        proteinG: p,
+        carbsG: c,
+        fatG: f,
+        dietType: userDietType,
+        source: "My Food",
       });
-      onMealLogged(saved);
-      setManualName("");
-      setManualKcal("");
-      setManualProtein("");
-      setManualCarbs("");
-      setManualFat("");
-      handleCloseModal();
+
+      if (alsoLogToMeal) {
+        const saved = await saveMealOfflineFirst(supabase, {
+          id: safeUUID(),
+          user_id: userId,
+          log_date: todayDate,
+          meal_slot: slot,
+          food_name: trimmed,
+          quantity_label: qtyLabel,
+          kcal: Math.round(kcal),
+          protein_g: p,
+          carbs_g: c,
+          fat_g: f,
+          trust_badge: "manual",
+          created_at: new Date().toISOString(),
+        });
+        onMealLogged(saved);
+        setManualName("");
+        setManualKcal("");
+        setManualProtein("");
+        setManualCarbs("");
+        setManualFat("");
+        handleCloseModal();
+      } else {
+        setManualName("");
+        setManualKcal("");
+        setManualProtein("");
+        setManualCarbs("");
+        setManualFat("");
+        setSavedToast(`Saved "${trimmed}" to My Foods!`);
+        setTab("my_foods");
+      }
     } catch {
       setErrorMsg("Unable to save custom meal.");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleLogManual(e: React.FormEvent) {
+    e.preventDefault();
+    await persistCustomDish(true);
   }
 
   return (
@@ -187,7 +221,7 @@ export function FoodSearchModal({
         <div className="flex items-center justify-between border-b border-[var(--border-card)] px-5 py-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--accent)]">
-              Offline Indian Food DB
+              Add Food
             </p>
             <h2
               id="food-search-title"
@@ -231,6 +265,7 @@ export function FoodSearchModal({
               onClick={() => {
                 setTab("search");
                 setErrorMsg(null);
+                setSavedToast(null);
               }}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 tab === "search"
@@ -238,13 +273,30 @@ export function FoodSearchModal({
                   : "border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)]"
               }`}
             >
-              Search Indian Foods
+              Search
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab("my_foods");
+                setSelectedFood(null);
+                setErrorMsg(null);
+                setSavedToast(null);
+              }}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                tab === "my_foods"
+                  ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                  : "border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)]"
+              }`}
+            >
+              My Foods
             </button>
             <button
               type="button"
               onClick={() => {
                 setTab("manual");
                 setErrorMsg(null);
+                setSavedToast(null);
               }}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 tab === "manual"
@@ -252,10 +304,19 @@ export function FoodSearchModal({
                   : "border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)]"
               }`}
             >
-              Custom Entry
+              + Create
             </button>
           </div>
         </div>
+
+        {savedToast && (
+          <div
+            role="status"
+            className="mx-5 mt-3 rounded-2xl border border-[var(--accent)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--accent)]"
+          >
+            {savedToast}
+          </div>
+        )}
 
         {errorMsg && (
           <div
@@ -267,7 +328,7 @@ export function FoodSearchModal({
         )}
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
-          {tab === "search" ? (
+          {tab === "search" || tab === "my_foods" ? (
             selectedFood && computedPortion && activeUnitOption ? (
               <div className="space-y-4">
                 <button
@@ -398,7 +459,11 @@ export function FoodSearchModal({
             ) : (
               <FoodSearchResultsPanel
                 supabase={supabase}
+                userId={userId}
                 active={open}
+                myFoodsOnly={tab === "my_foods"}
+                hideCuisineChips={true}
+                hideDietChips={true}
                 defaultDietFilter={userDietType}
                 onSelectFood={handleSelectFood}
                 listMaxHeightClass="max-h-72"
@@ -518,14 +583,28 @@ export function FoodSearchModal({
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="dm-btn-primary mt-2 flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3 text-sm"
-              >
-                <Plus className="h-4 w-4" />
-                <span>{saving ? "Saving..." : "Add Custom Meal"}</span>
-              </button>
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="dm-btn-primary flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xs font-semibold"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>
+                    {saving
+                      ? "Saving..."
+                      : `Add to ${slot.charAt(0).toUpperCase() + slot.slice(1)}`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void persistCustomDish(false)}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] px-4 py-3 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-50"
+                >
+                  <span>Save to My Foods only</span>
+                </button>
+              </div>
             </form>
           )}
         </div>

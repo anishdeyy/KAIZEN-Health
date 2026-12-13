@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  BookOpen,
   Camera,
   Check,
   ChevronRight,
@@ -9,7 +10,6 @@ import {
   Footprints,
   Mic,
   Scale,
-  ScanBarcode,
   Search,
   X,
 } from "lucide-react";
@@ -20,7 +20,7 @@ interface QuickAddSheetProps {
   onSearchFood: () => void;
   onAiPhotoScan: () => void;
   onVoiceAdd: () => void;
-  onScanBarcode: () => void;
+  onOpenDiary: () => void;
   onAddWater250: () => Promise<void> | void;
   onSaveWeight: (
     weightKg: number,
@@ -41,7 +41,7 @@ export function QuickAddSheet({
   onSearchFood,
   onAiPhotoScan,
   onVoiceAdd,
-  onScanBarcode,
+  onOpenDiary,
   onAddWater250,
   onSaveWeight,
   onAddSteps,
@@ -131,12 +131,12 @@ export function QuickAddSheet({
       },
     },
     {
-      label: "Scan Barcode",
-      sub: "Packaged & whey",
-      icon: ScanBarcode,
+      label: "Food Diary & Menu",
+      sub: "My Foods & menu scan",
+      icon: BookOpen,
       onClick: () => {
         onClose();
-        onScanBarcode();
+        onOpenDiary();
       },
     },
   ];

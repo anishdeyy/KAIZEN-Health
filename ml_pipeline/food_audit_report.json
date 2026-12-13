@@ -1,18 +1,18 @@
 {
   "model": "HistGradientBoostingRegressor + 5-Fold KFold + Atwater Physics",
   "before_fix": {
-    "total_foods": 2566,
-    "r2": 0.9762,
-    "mae_kcal": 7.44,
-    "pct_within_10_consensus": 98.56,
-    "pct_within_10_atwater": 98.83
+    "total_foods": 2579,
+    "r2": 0.9789,
+    "mae_kcal": 7.2,
+    "pct_within_10_consensus": 98.41,
+    "pct_within_10_atwater": 98.84
   },
   "after_fix": {
-    "total_foods": 2566,
-    "r2": 0.9762,
-    "mae_kcal": 7.44,
-    "pct_within_10_consensus": 98.56,
-    "pct_within_10_atwater": 98.83
+    "total_foods": 2579,
+    "r2": 0.9789,
+    "mae_kcal": 7.2,
+    "pct_within_10_consensus": 98.41,
+    "pct_within_10_atwater": 98.84
   },
   "total_auto_repaired": 0,
   "fix_breakdown": {

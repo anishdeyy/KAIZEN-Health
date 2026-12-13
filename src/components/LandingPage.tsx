@@ -13,7 +13,6 @@ import {
   Menu,
   MessageSquare,
   Mic,
-  ScanBarcode,
   Share2,
   Smartphone,
   Timer,
@@ -158,7 +157,7 @@ const STATS = [
   },
   {
     value: "3 sec",
-    label: "Photo, Voice & Barcode Logging",
+    label: "Photo, Voice & Menu Scanning",
   },
   {
     value: "₹0",
@@ -174,7 +173,7 @@ const COMPARISON_ROWS = [
     paid: "Limited",
   },
   {
-    feature: "AI Photo Scan, Voice & Barcode Scanner",
+    feature: "AI Photo Scan, Voice & Menu Scanner",
     kaizen: "Free Forever",
     kaizenCheck: true,
     paid: "₹6,000+/yr Paywall",
@@ -401,8 +400,8 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
                   }`}
                 >
                   Snap a photo of your plate, speak in Hindi or English, or scan
-                  any barcode. Track Indian &amp; global meals, 4L hydration,
-                  workouts, and daily streaks—100% free with zero ads.
+                  a restaurant menu. Track Indian &amp; global meals, 4L
+                  hydration, workouts, and daily streaks—100% free with zero ads.
                 </p>
 
                 <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -616,11 +615,11 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
                         </div>
                       </div>
                       <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3.5 py-2.5">
-                        <ScanBarcode className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                        <Camera className="h-4 w-4 shrink-0 text-[var(--accent)]" />
                         <div className="min-w-0">
-                          <p className="text-xs font-bold">Barcode Scanner</p>
+                          <p className="text-xs font-bold">Menu Photo Scanner</p>
                           <p className="truncate text-[11px] text-[var(--text-muted)]">
-                            Instant nutrition for packaged foods
+                            Snap any menu to save dishes fast
                           </p>
                         </div>
                       </div>

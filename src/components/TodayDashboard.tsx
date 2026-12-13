@@ -71,7 +71,9 @@ import {
   saveMealOfflineFirst,
   saveStepsOfflineFirst,
   syncFoodsToIndexedDb,
+  updateMealOfflineFirst,
 } from "@/lib/sync";
+import { scaleLoggedMeal } from "@/lib/mealScaling";
 import type { ThreeTrackStreaks } from "@/lib/streaks";
 import {
   evaluateAndAwardDailyQuests,
@@ -735,6 +737,24 @@ export function TodayDashboard({
     } finally {
       setDeletingMealId(null);
     }
+  }
+
+  async function handleScaleMeal(meal: MealLogRecord, delta: -1 | 1) {
+    const res = scaleLoggedMeal(meal, delta);
+    if (res.action === "delete") {
+      await handleDeleteMeal(meal.id);
+      return;
+    }
+    setMeals((prev) =>
+      prev.map((m) => (m.id === meal.id ? res.updatedMeal : m))
+    );
+    await updateMealOfflineFirst(supabase, {
+      ...res.updatedMeal,
+      created_at: res.updatedMeal.created_at ?? new Date().toISOString(),
+      synced: 0,
+      deleted: 0,
+    });
+    await refreshPendingCount();
   }
 
   async function handleRefreshAiPicks() {
@@ -1497,7 +1517,10 @@ export function TodayDashboard({
         {(() => {
           const questPct = Math.round((completedCount / 4) * 100);
           const waterConsumedL = (waterMl / 1000).toFixed(1);
-          const waterGoalL = (waterTargetMl / 1000).toFixed(0);
+          const waterTargetNum = waterTargetMl / 1000;
+          const waterGoalL = Number.isInteger(waterTargetNum)
+            ? waterTargetNum.toFixed(0)
+            : waterTargetNum.toFixed(1);
           const proteinConsumedG = Math.round(totals.usableProtein);
           const proteinGoalG = Math.round(targets.proteinTargetG);
 
@@ -1512,7 +1535,7 @@ export function TodayDashboard({
             },
             {
               key: "water" as const,
-              title: "4L Water",
+              title: `${waterGoalL}L Water`,
               progress: questWater
                 ? `${waterConsumedL}/${waterGoalL}L ✓`
                 : `${waterConsumedL}/${waterGoalL}L (+250ml)`,
@@ -1694,9 +1717,11 @@ export function TodayDashboard({
                     const slotKcal = Math.round(
                       slotMeals.reduce((sum, m) => sum + Number(m.kcal || 0), 0)
                     );
-                    const slotProtein = Math.round(
+                    const slotUsableProtein = Math.round(
                       slotMeals.reduce(
-                        (sum, m) => sum + Number(m.protein_g || 0),
+                        (sum, m) =>
+                          sum +
+                          getUsableProtein(m.food_name, Number(m.protein_g || 0)),
                         0
                       )
                     );
@@ -1723,7 +1748,7 @@ export function TodayDashboard({
                               </div>
                               <p className="truncate text-[11px] text-[var(--text-muted)]">
                                 {slotMeals.length > 0
-                                  ? `${slotMeals.length} item${slotMeals.length === 1 ? "" : "s"} · ${slotProtein}g Protein`
+                                  ? `${slotMeals.length} item${slotMeals.length === 1 ? "" : "s"} · ${slotUsableProtein}g usable protein`
                                   : subtitle}
                               </p>
                             </div>
@@ -1751,17 +1776,35 @@ export function TodayDashboard({
                                     {formatFoodDisplayName(item.food_name)}
                                   </p>
                                   <p className="truncate text-[11px] text-[var(--text-muted)]">
-                                    {item.quantity_label || "1 serving"} ·{" "}
-                                    {Math.round(
-                                      getUsableProtein(
-                                        item.food_name,
-                                        Number(item.protein_g)
-                                      )
-                                    )}
-                                    g usable protein
+                                    {`${item.quantity_label || "1 serving"} · ${getUsableProtein(
+                                      item.food_name,
+                                      Number(item.protein_g)
+                                    )}g usable protein`}
                                   </p>
                                 </div>
-                                <div className="flex shrink-0 items-center gap-2">
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <div className="inline-flex items-center rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)]">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleScaleMeal(item, -1)
+                                      }
+                                      aria-label={`Decrease ${item.food_name} serving`}
+                                      className="px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--coral)]"
+                                    >
+                                      <Minus className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleScaleMeal(item, 1)
+                                      }
+                                      aria-label={`Increase ${item.food_name} serving`}
+                                      className="border-l border-[var(--border-card)] px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--accent)]"
+                                    >
+                                      <Plus className="h-3 w-3" />
+                                    </button>
+                                  </div>
                                   <span className="font-semibold tabular-nums">
                                     {Math.round(Number(item.kcal))} kcal
                                   </span>

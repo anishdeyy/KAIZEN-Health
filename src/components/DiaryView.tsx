@@ -8,12 +8,12 @@ import {
   Camera,
   CheckCircle2,
   Copy,
+  Minus,
   Plus,
-  ScanBarcode,
   Trash2,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import type { DietType } from "@/lib/nutrition";
+import { computeNutritionTargets, type DietType } from "@/lib/nutrition";
 import { safeUUID } from "@/lib/uuid";
 import {
   getDb,
@@ -28,9 +28,12 @@ import {
   flushOfflineQueue,
   loadSavedCombos,
   saveComboOfflineFirst,
+  saveCustomFoodOfflineFirst,
   saveMealOfflineFirst,
   syncFoodsToIndexedDb,
+  updateMealOfflineFirst,
 } from "@/lib/sync";
+import { scaleLoggedMeal } from "@/lib/mealScaling";
 import {
   computePortionMacros,
   formatFoodDisplayName,
@@ -45,7 +48,6 @@ import { OfflineStatusPill } from "@/components/OfflineStatusPill";
 import { BottomNav } from "@/components/BottomNav";
 import { useUserSession } from "@/components/UserSessionProvider";
 import { FoodSearchModal, type MealSlot } from "@/components/FoodSearchModal";
-import { BarcodeScannerModal } from "@/components/BarcodeScannerModal";
 import { VoiceMealControl } from "@/components/VoiceMealControl";
 import { AmbientBackdrop } from "@/components/AmbientBackdrop";
 import { PageHeroBanner } from "@/components/PageHeroBanner";
@@ -80,7 +82,7 @@ export function DiaryView({
   initialYesterdayMeals = [],
 }: DiaryViewProps) {
   const supabase = useMemo(() => createClient(), []);
-  const { setTabCache } = useUserSession();
+  const { profile, setTabCache } = useUserSession();
 
   const [todayMeals, setTodayMeals] = useState<OfflineMealLog[]>(() =>
     Array.isArray(initialTodayMeals) ? initialTodayMeals : []
@@ -109,7 +111,6 @@ export function DiaryView({
   const [syncing, setSyncing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [barcodeOpen, setBarcodeOpen] = useState(false);
   const [scanningMenu, setScanningMenu] = useState(false);
   const [menuRefreshTick, setMenuRefreshTick] = useState(0);
   const menuFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -122,7 +123,7 @@ export function DiaryView({
 
   // Simplified 4-tab Diary search mode
   const [diaryTab, setDiaryTab] = useState<
-    "all" | "supplements" | "combos" | "custom"
+    "all" | "my_foods" | "combos" | "supplements" | "custom"
   >("all");
   const [customName, setCustomName] = useState("");
   const [customPortion, setCustomPortion] = useState("1 serving");
@@ -341,6 +342,19 @@ export function DiaryView({
     await refreshPendingCount();
   }
 
+  async function handleScaleMeal(meal: OfflineMealLog, delta: -1 | 1) {
+    const res = scaleLoggedMeal(meal, delta);
+    if (res.action === "delete") {
+      await handleDeleteMeal(meal.id);
+      return;
+    }
+    setTodayMeals((prev) =>
+      prev.map((m) => (m.id === meal.id ? res.updatedMeal : m))
+    );
+    await updateMealOfflineFirst(supabase, res.updatedMeal);
+    await refreshPendingCount();
+  }
+
   async function handleSaveSlotAsCombo(slotId: MealSlot, items: OfflineMealLog[]) {
     const cleanName = comboNameInput.trim();
     if (!cleanName || items.length === 0) return;
@@ -410,37 +424,63 @@ export function DiaryView({
     setSavedCombos((prev) => prev.filter((c) => c.id !== comboId));
   }
 
-  async function handleSaveCustomEntry(slot: MealSlot) {
-    const cleanName = customName.trim();
+  async function handleSaveCustomEntry(slot: MealSlot | null) {
+    const cleanName = customName.replace(/<[^>]*>/g, "").trim().slice(0, 100);
     const kcalVal = Number(customKcal) || 0;
     if (!cleanName || kcalVal < 0) return;
 
+    const cleanPortion =
+      customPortion.replace(/<[^>]*>/g, "").trim().slice(0, 50) || "1 serving";
+    const proteinVal = Math.max(0, Number(customProtein) || 0);
+    const carbsVal = Math.max(0, Number(customCarbs) || 0);
+    const fatVal = Math.max(0, Number(customFat) || 0);
+
     setSavingCustom(true);
     try {
-      const saved = await saveMealOfflineFirst(supabase, {
-        id: safeUUID(),
-        user_id: userId,
-        log_date: todayDate,
-        meal_slot: slot,
-        food_name: cleanName,
-        quantity_label: customPortion.trim() || "1 serving",
+      await saveCustomFoodOfflineFirst(supabase, {
+        userId,
+        name: cleanName,
+        servingLabel: cleanPortion,
+        servingGrams: 100,
         kcal: Math.round(kcalVal),
-        protein_g: Math.max(0, Number(customProtein) || 0),
-        carbs_g: Math.max(0, Number(customCarbs) || 0),
-        fat_g: Math.max(0, Number(customFat) || 0),
-        trust_badge: "ai_estimate",
-        created_at: new Date().toISOString(),
+        proteinG: proteinVal,
+        carbsG: carbsVal,
+        fatG: fatVal,
+        dietType: userDietType,
+        source: "My Food",
       });
-      setTodayMeals((prev) => [...prev, saved]);
-      setStatusMessage(
-        `Added ${saved.food_name} (${saved.kcal} kcal) to ${slot}.`
-      );
+      setMenuRefreshTick((t) => t + 1);
+
+      if (slot) {
+        const saved = await saveMealOfflineFirst(supabase, {
+          id: safeUUID(),
+          user_id: userId,
+          log_date: todayDate,
+          meal_slot: slot,
+          food_name: cleanName,
+          quantity_label: cleanPortion,
+          kcal: Math.round(kcalVal),
+          protein_g: proteinVal,
+          carbs_g: carbsVal,
+          fat_g: fatVal,
+          trust_badge: "ai_estimate",
+          created_at: new Date().toISOString(),
+        });
+        setTodayMeals((prev) => [...prev, saved]);
+        setStatusMessage(
+          `Saved "${cleanName}" to My Foods & added (${saved.kcal} kcal) to ${slot}.`
+        );
+        await refreshPendingCount();
+      } else {
+        setDiaryTab("my_foods");
+        setStatusMessage(`Saved "${cleanName}" to My Foods & search!`);
+      }
+
       setCustomName("");
       setCustomKcal("");
       setCustomProtein("");
       setCustomCarbs("");
       setCustomFat("");
-      await refreshPendingCount();
     } finally {
       setSavingCustom(false);
     }
@@ -461,6 +501,52 @@ export function DiaryView({
     );
   }, [safeTodayMeals]);
 
+  const smartReminderText = useMemo(() => {
+    const baseKcal =
+      profile?.adaptive_tdee ??
+      (profile
+        ? computeNutritionTargets({
+            gender: profile.gender,
+            age: profile.age,
+            heightCm: Number(profile.height_cm),
+            weightKg: Number(profile.weight_kg),
+            baselineSteps: profile.baseline_steps,
+            goal: profile.goal,
+            dietType: profile.diet_type,
+          }).dailyCalorieGoal
+        : 2000);
+    const proteinGoal =
+      profile?.protein_target_g ??
+      (profile
+        ? computeNutritionTargets({
+            gender: profile.gender,
+            age: profile.age,
+            heightCm: Number(profile.height_cm),
+            weightKg: Number(profile.weight_kg),
+            baselineSteps: profile.baseline_steps,
+            goal: profile.goal,
+            dietType: profile.diet_type,
+          }).proteinTargetG
+        : 120);
+
+    const remKcal = Math.round(baseKcal - totals.kcal);
+    const remProtein = Math.max(0, Math.round(proteinGoal - totals.usableProtein));
+    const dietIdea =
+      userDietType === "non_veg"
+        ? "grilled chicken or 3 boiled eggs"
+        : userDietType === "egg"
+          ? "paneer bhurji or 2 boiled eggs"
+          : "paneer bhurji or soya chunks";
+
+    if (remKcal < 0) {
+      return `${Math.abs(remKcal)} kcal over budget — keep dinner light with cucumber raita or dal soup`;
+    }
+    if (remProtein > 20) {
+      return `${remProtein}g protein · ${remKcal} kcal left — try ${dietIdea} next`;
+    }
+    return `Protein on track · ${remKcal} kcal left for balanced meals today`;
+  }, [profile, totals.kcal, totals.usableProtein, userDietType]);
+
   return (
     <div className="relative min-h-screen overflow-x-clip pb-28 text-[var(--text-primary)]">
       <AmbientBackdrop
@@ -470,9 +556,9 @@ export function DiaryView({
 
       <div className="relative z-10 mx-auto max-w-6xl px-3 pt-4 sm:px-6 sm:pt-7">
         <PageHeroBanner
-          eyebrow="30,000+ Multi-Cuisine, Regional & Supplement Catalog"
+          eyebrow=""
           title="Food Diary"
-          subtitle="Add Indian meals, regional dishes, packaged foods & daily supplements."
+          subtitle=""
           darkImage="/images/feature-scan.jpg"
           lightImage="/images/feature-scan-light.png"
           objectPosition="right center"
@@ -519,12 +605,10 @@ export function DiaryView({
             ) : undefined
           }
         >
-          <p className="mt-2 text-xs font-medium text-[var(--text-primary)]/90">
-            Today: {Math.round(totals.kcal)} kcal ·{" "}
-            {Math.round(totals.usableProtein)}g Usable Protein (Raw:{" "}
-            {Math.round(totals.protein)}g) · {Math.round(totals.carbs)}g Carbs ·{" "}
-            {Math.round(totals.fat)}g Fat
-          </p>
+          <div className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-card)]/90 px-3 py-1 text-xs font-medium text-[var(--text-primary)]">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
+            <span className="truncate">{smartReminderText}</span>
+          </div>
           {statusMessage && (
             <p
               role="status"
@@ -646,87 +730,24 @@ export function DiaryView({
                   <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     Quick Search &amp; Add
                   </h2>
-                  <div className="flex items-center gap-3">
-                    <input
-                      ref={menuFileInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (!file) return;
-                        setScanningMenu(true);
-                        setStatusMessage("Reading menu photo...");
-                        try {
-                          const fd = new FormData();
-                          fd.append("image", file);
-                          const res = await fetch("/api/scan-menu", {
-                            method: "POST",
-                            body: fd,
-                          });
-                          const data = (await res.json()) as {
-                            dishes?: FoodItem[];
-                            addedCount?: number;
-                            error?: string;
-                          };
-                          if (!res.ok || !Array.isArray(data.dishes)) {
-                            setStatusMessage(
-                              data.error || "Could not read menu photo."
-                            );
-                            return;
-                          }
-                          const db = getDb();
-                          if (db && data.dishes.length > 0) {
-                            const existing = await db.foods.toArray();
-                            const existingNames = new Set(
-                              existing.map((f) => f.name.toLowerCase())
-                            );
-                            const baseId = -Math.floor(Date.now() % 1000000) - 200000;
-                            const newEntries: FoodItem[] = data.dishes
-                              .filter((d) => !existingNames.has(d.name.toLowerCase()))
-                              .map((d, idx) => ({
-                                ...d,
-                                id: baseId - idx,
-                              }));
-                            if (newEntries.length > 0) {
-                              await db.foods.bulkPut(newEntries);
-                            }
-                          }
-                          setDiaryTab("all");
-                          setMenuRefreshTick((t) => t + 1);
-                          setStatusMessage(
-                            `Added ${data.dishes.length} dishes from menu!`
-                          );
-                        } catch {
-                          setStatusMessage("Menu scan failed. Please try again.");
-                        } finally {
-                          setScanningMenu(false);
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      disabled={scanningMenu}
-                      onClick={() => menuFileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] disabled:opacity-60"
-                    >
-                      <Camera className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      <span>{scanningMenu ? "Scanning..." : "Scan Menu"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDiaryTab("custom")}
-                      className="text-xs font-semibold text-[var(--accent)] hover:underline"
-                    >
-                      + Custom Entry
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDiaryTab("custom")}
+                    className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                  >
+                    + Custom Entry
+                  </button>
                 </div>
 
                 <FoodSearchResultsPanel
                   supabase={supabase}
-                  active={diaryTab === "all" || diaryTab === "supplements"}
+                  userId={userId}
+                  myFoodsOnly={diaryTab === "my_foods"}
+                  active={
+                    diaryTab === "all" ||
+                    diaryTab === "my_foods" ||
+                    diaryTab === "supplements"
+                  }
                   refreshTrigger={menuRefreshTick}
                   defaultDietFilter={userDietType}
                   controlledCuisineFilter={
@@ -759,34 +780,107 @@ export function DiaryView({
                           void refreshPendingCount();
                         }}
                       />
-                      <button
-                        type="button"
-                        onClick={() => setBarcodeOpen(true)}
-                        className="flex items-center justify-center gap-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)]"
-                      >
-                        <ScanBarcode className="h-4 w-4 text-[var(--accent)]" />
-                        <span>Scan Barcode</span>
-                      </button>
+                      <div>
+                        <input
+                          ref={menuFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (!file) return;
+                            setScanningMenu(true);
+                            setStatusMessage("Reading menu photo...");
+                            try {
+                              const fd = new FormData();
+                              fd.append("image", file);
+                              const res = await fetch("/api/scan-menu", {
+                                method: "POST",
+                                body: fd,
+                              });
+                              const data = (await res.json()) as {
+                                dishes?: FoodItem[];
+                                addedCount?: number;
+                                error?: string;
+                              };
+                              if (!res.ok || !Array.isArray(data.dishes)) {
+                                setStatusMessage(
+                                  data.error || "Could not read menu photo."
+                                );
+                                return;
+                              }
+                              const db = getDb();
+                              if (db && data.dishes.length > 0) {
+                                const nowIso = new Date().toISOString();
+                                await db.custom_foods.bulkPut(
+                                  data.dishes.map((d) => ({
+                                    id: safeUUID(),
+                                    user_id: userId,
+                                    name: d.name,
+                                    local_names: d.local_names,
+                                    aliases: d.aliases ?? d.local_names,
+                                    serving_label: d.serving_label,
+                                    serving_grams: d.serving_grams,
+                                    kcal_100g: d.kcal_100g,
+                                    protein_100g: d.protein_100g,
+                                    carbs_100g: d.carbs_100g,
+                                    fat_100g: d.fat_100g,
+                                    fiber_100g: d.fiber_100g ?? 0,
+                                    diet_type: d.diet_type,
+                                    cuisine: d.cuisine || "regional",
+                                    source: "Scanned Menu",
+                                    is_favorite: true,
+                                    created_at: nowIso,
+                                    synced: 1 as const,
+                                    deleted: 0 as const,
+                                  }))
+                                );
+                              }
+                              setDiaryTab("all");
+                              setMenuRefreshTick((t) => t + 1);
+                              setStatusMessage(
+                                `Added ${data.dishes.length} dishes from menu!`
+                              );
+                            } catch {
+                              setStatusMessage(
+                                "Menu scan failed. Please try again."
+                              );
+                            } finally {
+                              setScanningMenu(false);
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={scanningMenu}
+                          onClick={() => menuFileInputRef.current?.click()}
+                          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] disabled:opacity-60"
+                        >
+                          <Camera className="h-4 w-4 text-[var(--accent)]" />
+                          <span>{scanningMenu ? "Scanning..." : "Scan Menu"}</span>
+                        </button>
+                      </div>
                     </div>
                   }
                   aboveListSlot={
                     <div
                       role="tablist"
                       aria-label="Food catalog tabs"
-                      className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-[var(--border-card)] pb-2"
+                      className="grid grid-cols-4 gap-1 border-b border-[var(--border-card)] pb-2"
                     >
                       {(
                         [
                           { id: "all", label: "All" },
-                          { id: "supplements", label: "Supplements" },
+                          { id: "my_foods", label: "My Foods" },
                           {
                             id: "combos",
                             label:
                               savedCombos.length > 0
-                                ? `My Combos (${savedCombos.length})`
-                                : "My Combos",
+                                ? `Combos (${savedCombos.length})`
+                                : "Combos",
                           },
-                          { id: "custom", label: "Custom" },
+                          { id: "supplements", label: "Supplements" },
                         ] as const
                       ).map((tab) => (
                         <button
@@ -795,7 +889,7 @@ export function DiaryView({
                           role="tab"
                           aria-selected={diaryTab === tab.id}
                           onClick={() => setDiaryTab(tab.id)}
-                          className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                          className={`truncate rounded-full px-2 py-1.5 text-center text-[11px] font-semibold transition-colors ${
                             diaryTab === tab.id
                               ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                               : "border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -815,9 +909,8 @@ export function DiaryView({
                               No saved combos yet
                             </p>
                             <p className="mt-1 text-xs text-[var(--text-muted)]">
-                              Add items to Breakfast, Lunch, Snack, or Dinner on
-                              the right, then tap &ldquo;Save as Combo&rdquo; to
-                              reuse that meal in 1 tap.
+                              Add items to any meal below, then tap &ldquo;Save
+                              as Combo&rdquo; to reuse that meal in 1 tap.
                             </p>
                           </div>
                         ) : (
@@ -938,6 +1031,14 @@ export function DiaryView({
                               </button>
                             ))}
                           </div>
+                          <button
+                            type="button"
+                            disabled={savingCustom || !customName.trim()}
+                            onClick={() => void handleSaveCustomEntry(null)}
+                            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-50"
+                          >
+                            <span>Save to My Foods only</span>
+                          </button>
                         </div>
                       </div>
                     ) : undefined
@@ -958,6 +1059,14 @@ export function DiaryView({
               );
               const slotKcal = Math.round(
                 items.reduce((sum, m) => sum + Number(m.kcal || 0), 0)
+              );
+              const slotUsableProtein = Math.round(
+                items.reduce(
+                  (sum, m) =>
+                    sum +
+                    getUsableProtein(m.food_name, Number(m.protein_g || 0)),
+                  0
+                )
               );
               return (
                 <div
@@ -983,7 +1092,9 @@ export function DiaryView({
                         </button>
                       )}
                       <span className="text-xs font-semibold text-[var(--accent)]">
-                        {slotKcal} kcal
+                        {items.length > 0
+                          ? `${slotKcal} kcal · ${slotUsableProtein}g usable protein`
+                          : "0 kcal"}
                       </span>
                     </div>
                   </div>
@@ -1028,19 +1139,35 @@ export function DiaryView({
                               {formatFoodDisplayName(item.food_name)}
                             </p>
                             <p className="text-xs text-[var(--text-muted)]">
-                              {item.quantity_label || "1 serving"} ·{" "}
-                              {getUsableProtein(
+                              {`${item.quantity_label || "1 serving"} · ${getUsableProtein(
                                 item.food_name,
                                 Number(item.protein_g)
-                              )}
-                              g usable protein ·{" "}
-                              {Math.round(Number(item.carbs_g))}g Carbs ·{" "}
-                              {Math.round(Number(item.fat_g))}g Fat
+                              )}g usable protein · ${Math.round(
+                                Number(item.carbs_g)
+                              )}g Carbs · ${Math.round(Number(item.fat_g))}g Fat`}
                               {item.synced === 0 ? " · Queued offline" : ""}
                             </p>
                           </div>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <span className="text-sm font-semibold">
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <div className="inline-flex items-center rounded-lg border border-[var(--border-card)] bg-[var(--bg-page)]">
+                              <button
+                                type="button"
+                                onClick={() => void handleScaleMeal(item, -1)}
+                                aria-label={`Decrease ${item.food_name} serving`}
+                                className="px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--coral)]"
+                              >
+                                <Minus className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleScaleMeal(item, 1)}
+                                aria-label={`Increase ${item.food_name} serving`}
+                                className="border-l border-[var(--border-card)] px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--accent)]"
+                              >
+                                <Plus className="h-3 w-3" />
+                              </button>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums">
                               {Math.round(Number(item.kcal))} kcal
                             </span>
                             <button
@@ -1075,21 +1202,6 @@ export function DiaryView({
         userDietType={userDietType}
         onMealLogged={(saved) => {
           setTodayMeals((prev) => [...prev, saved]);
-          void refreshPendingCount();
-        }}
-      />
-
-      <BarcodeScannerModal
-        open={barcodeOpen}
-        onClose={() => setBarcodeOpen(false)}
-        supabase={supabase}
-        userId={userId}
-        logDate={todayDate}
-        onMealAdded={(saved) => {
-          setTodayMeals((prev) => [...prev, saved]);
-          setStatusMessage(
-            `Added ${saved.food_name} (${saved.quantity_label}) to ${saved.meal_slot}.`
-          );
           void refreshPendingCount();
         }}
       />

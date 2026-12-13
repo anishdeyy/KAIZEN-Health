@@ -303,11 +303,14 @@ export function AiScannerModal({
         <div className="flex items-center justify-between border-b border-[var(--border-card)] px-5 py-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--accent)]">
-              5-Layer Guarded Gemini Vision
+              AI Meal Scanner
             </p>
             <h2 id="ai-scanner-title" className="text-lg font-semibold">
-              AI Photo &amp; Step Scanner
+              AI Meal Scanner
             </h2>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              Snap your plate for instant calories &amp; protein
+            </p>
           </div>
 
           <button
@@ -429,7 +432,7 @@ export function AiScannerModal({
                 </label>
               </div>
               <p className="text-center text-[10px] text-[var(--text-muted)]">
-                Auto-compressed · Verified Indian nutrition
+                Snap your plate for instant calories &amp; protein
               </p>
 
               {scanning && (

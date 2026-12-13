@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Activity,
   ArrowLeft,
   Calendar,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Dumbbell,
+  Edit3,
   Flame,
   Info,
   MessageSquare,
@@ -54,7 +55,6 @@ import { BottomNav } from "@/components/BottomNav";
 import { PageHeroBanner } from "@/components/PageHeroBanner";
 import { DynamicQuoteFooter } from "@/components/DynamicQuoteFooter";
 import { WeeklyShareCardModal } from "@/components/WeeklyShareCardModal";
-import { InfoTooltip } from "@/components/InfoTooltip";
 
 interface WorkoutsViewProps {
   userId: string;
@@ -87,22 +87,7 @@ const MUSCLE_CHIPS = [
   { id: "cardio", label: "Cardio" },
 ] as const;
 
-const RECOVERY_GROUPS = [
-  { id: "chest", label: "Chest" },
-  { id: "back", label: "Back" },
-  { id: "legs", label: "Legs" },
-  { id: "shoulders", label: "Shoulders" },
-  { id: "arms", label: "Arms" },
-  { id: "core", label: "Core" },
-] as const;
-
-function normalizeMuscleKey(m: string): string {
-  const lower = m.toLowerCase();
-  if (lower === "upper legs" || lower === "lower legs") return "legs";
-  if (lower === "upper arms" || lower === "lower arms") return "arms";
-  if (lower === "waist") return "core";
-  return lower;
-}
+const DEFAULT_MOTIVATION = "Show up daily — build a lean, strong body";
 
 const EQUIPMENT_CHIPS = [
   { id: "all", label: "All Gear" },
@@ -421,7 +406,40 @@ export function WorkoutsView({
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [savedToast, setSavedToast] = useState<string | null>(null);
+  const [motivationNote, setMotivationNote] = useState<string>(DEFAULT_MOTIVATION);
+  const [editingMotivation, setEditingMotivation] = useState(false);
+  const [motivationDraft, setMotivationDraft] = useState<string>(DEFAULT_MOTIVATION);
   const { setTabCache } = useUserSession();
+
+  useEffect(() => {
+    try {
+      const savedNote = localStorage.getItem(
+        `kaizen-workout-motivation-${userId}`
+      );
+      if (savedNote && savedNote.trim()) {
+        setMotivationNote(savedNote);
+        setMotivationDraft(savedNote);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [userId]);
+
+  function handleSaveMotivation(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned =
+      motivationDraft.replace(/<[^>]*>/g, "").trim().slice(0, 140) ||
+      DEFAULT_MOTIVATION;
+    setMotivationNote(cleaned);
+    setMotivationDraft(cleaned);
+    setEditingMotivation(false);
+    try {
+      localStorage.setItem(`kaizen-workout-motivation-${userId}`, cleaned);
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   useEffect(() => {
     setTabCache("workouts", {
@@ -596,7 +614,16 @@ export function WorkoutsView({
         created_at: new Date().toISOString(),
       });
       setTodayLogs((prev) => [...prev, saved]);
+      const savedTitle = activeExercise.name;
       setActiveExercise(null);
+      setSavedToast(
+        `Saved ${savedTitle} (${numSets} set${numSets === 1 ? "" : "s"} × ${numReps} reps)!`
+      );
+      setTimeout(() => {
+        setSavedToast((cur) =>
+          cur && cur.includes(savedTitle) ? null : cur
+        );
+      }, 3200);
       await refreshPending();
     } finally {
       setSaving(false);
@@ -610,12 +637,6 @@ export function WorkoutsView({
   }
 
   const [recentLogs, setRecentLogs] = useState<OfflineWorkoutLog[]>(recent48hLogs);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 60000);
-    return () => clearInterval(id);
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -639,52 +660,26 @@ export function WorkoutsView({
     };
   }, [userId, recent48hLogs]);
 
-  const recoveryStatusMap = useMemo(() => {
-    const safeRecent = Array.isArray(recentLogs) ? recentLogs : [];
-    const combined = [...safeRecent, ...safeTodayLogs];
-    const latestByMuscle = new Map<string, number>();
+  const weeklyWorkoutDays = useMemo(() => {
+    const combined = [...(Array.isArray(recentLogs) ? recentLogs : []), ...safeTodayLogs];
+    const uniqueDays = new Set(
+      combined.filter((w) => w.deleted !== 1).map((w) => w.log_date)
+    );
+    return Math.min(7, uniqueDays.size);
+  }, [recentLogs, safeTodayLogs]);
 
-    for (const log of combined) {
-      if (/(stretch|mobility|warm-up|warmup)/i.test(log.exercise_name)) {
-        continue;
-      }
-      if (Number(log.sets || 0) <= 0) continue;
-      const key = normalizeMuscleKey(log.muscle_group);
-      const ts = log.created_at
-        ? new Date(log.created_at).getTime()
-        : new Date(`${log.log_date}T12:00:00Z`).getTime();
-      if (!Number.isFinite(ts)) continue;
-      const prev = latestByMuscle.get(key) ?? 0;
-      if (ts > prev) latestByMuscle.set(key, ts);
+  function openExercisePopupByName(moveName: string) {
+    const q = moveName.toLowerCase();
+    const match = exercises.find((ex) => ex.name.toLowerCase().includes(q));
+    if (match) {
+      setActiveExercise(match);
+      setShowExtraWeightInput(false);
+      setWeightKgInput(match.equipment === "body weight" ? "0" : "20");
+    } else {
+      setMuscleFilter("all");
+      setSearch(moveName);
     }
-
-    const result = new Map<
-      string,
-      { state: "recovering" | "partial" | "fresh"; hoursLeft: number }
-    >();
-    for (const g of RECOVERY_GROUPS) {
-      const lastTs = latestByMuscle.get(g.id);
-      if (!lastTs) {
-        result.set(g.id, { state: "fresh", hoursLeft: 0 });
-        continue;
-      }
-      const elapsedHours = Math.max(0, (nowMs - lastTs) / (1000 * 60 * 60));
-      if (elapsedHours < 24) {
-        result.set(g.id, {
-          state: "recovering",
-          hoursLeft: Math.max(1, Math.ceil(48 - elapsedHours)),
-        });
-      } else if (elapsedHours < 48) {
-        result.set(g.id, {
-          state: "partial",
-          hoursLeft: Math.max(1, Math.ceil(48 - elapsedHours)),
-        });
-      } else {
-        result.set(g.id, { state: "fresh", hoursLeft: 0 });
-      }
-    }
-    return result;
-  }, [recentLogs, safeTodayLogs, nowMs]);
+  }
   const isViewingToday = selectedDate === maxDate;
 
   return (
@@ -695,12 +690,20 @@ export function WorkoutsView({
       />
 
       <div className="relative z-10 mx-auto max-w-6xl px-3 pt-4 sm:px-6 sm:pt-6">
+        {savedToast && (
+          <div
+            role="status"
+            className="fixed left-1/2 top-4 z-[110] flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--accent)] bg-[var(--bg-card)] px-4 py-2 text-xs font-bold text-[var(--accent)] shadow-2xl"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{savedToast}</span>
+          </div>
+        )}
+
         <PageHeroBanner
-          eyebrow={`${
-            trainingEnv === "gym" ? "Gym Mode" : "Home Bodyweight Mode"
-          } · ${exercises.length || 880} Offline Exercises`}
-          title="Strength & Progressive Overload"
-          subtitle="Follow your strength split, add sets & track muscle recovery."
+          eyebrow=""
+          title="Workouts"
+          subtitle=""
           darkImage="/images/bg-workouts-dark.jpg"
           lightImage="/images/bg-workouts-light.jpg"
           objectPosition="right center"
@@ -777,12 +780,9 @@ export function WorkoutsView({
           }
         >
           <p className="mt-2 text-xs font-medium text-[var(--text-primary)]/90">
-            {sessionStats.totalSets} sets ·{" "}
-            {sessionStats.totalVolume.toLocaleString("en-IN")} kg lifted
-            {sessionStats.bodyweightReps > 0
-              ? ` + ${sessionStats.bodyweightReps} bodyweight reps`
-              : ""}{" "}
-            · +{sessionStats.totalBurn} kcal estimated burn
+            Today&apos;s Focus: {recommendedSplit.sampleMoves.join(" · ")} ·{" "}
+            {sessionStats.totalSets} set{sessionStats.totalSets === 1 ? "" : "s"} · +
+            {sessionStats.totalBurn} kcal
           </p>
         </PageHeroBanner>
 
@@ -791,13 +791,13 @@ export function WorkoutsView({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                Recommended Split Today (48h Recovery Aware)
+                Today&apos;s Focus
               </span>
               <h2 className="mt-1 text-lg font-semibold">
                 {recommendedSplit.splitName}
               </h2>
               <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                {recommendedSplit.rationale}
+                Try now: {recommendedSplit.sampleMoves.join(", ")}
               </p>
             </div>
 
@@ -839,9 +839,6 @@ export function WorkoutsView({
           <section className="dm-card flex flex-col p-5 sm:p-6 lg:col-span-7">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-semibold">Exercise Library</h2>
-              <span className="text-xs text-[var(--text-muted)]">
-                {exercises.length} offline
-              </span>
             </div>
 
             <div className="relative mt-3">
@@ -1049,166 +1046,8 @@ export function WorkoutsView({
             </div>
           </section>
 
-          {/* Right: Sticky 4-Card Stack (Logged, Rest Timer, 48h Recovery, Post-Workout Fuel Sync) */}
+          {/* Right: Sticky Stack (Logged, Rest Timer, Your Why & Momentum, Post-Workout Fuel Sync) */}
           <div className="space-y-4 lg:sticky lg:top-6 lg:col-span-5 lg:self-start">
-            {activeExercise && (
-              <form
-                onSubmit={handleLogExercise}
-                className="dm-card border-[var(--accent)] p-5 sm:p-6"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                      Add Exercise Sets
-                    </span>
-                    <h2 className="mt-0.5 text-base font-semibold capitalize">
-                      {activeExercise.name}
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveExercise(null)}
-                    className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  >
-                    Cancel
-                  </button>
-                </div>
-
-                {(() => {
-                  const badge = getProgressiveOverloadLabel(
-                    activeExercise.id,
-                    Number(sets) || 3,
-                    Number(reps) || 10,
-                    Number(weightKgInput) || 0,
-                    historyPriorLogs
-                  );
-                  return badge ? (
-                    <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--bg-page)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
-                      <Trophy className="h-3.5 w-3.5" />
-                      <span>{badge}</span>
-                    </div>
-                  ) : null;
-                })()}
-
-                <div className="mt-4 grid grid-cols-3 gap-2.5">
-                  <div>
-                    <label
-                      htmlFor="w-sets"
-                      className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]"
-                    >
-                      Sets
-                    </label>
-                    <input
-                      id="w-sets"
-                      type="number"
-                      min={1}
-                      max={20}
-                      value={sets}
-                      onChange={(e) => setSets(e.target.value)}
-                      className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-sm font-semibold focus:border-[var(--accent)] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="w-reps"
-                      className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]"
-                    >
-                      Reps
-                    </label>
-                    <input
-                      id="w-reps"
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={reps}
-                      onChange={(e) => setReps(e.target.value)}
-                      className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-sm font-semibold focus:border-[var(--accent)] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    {(() => {
-                      const isBodyweightOnly =
-                        activeExercise.equipment.toLowerCase() ===
-                          "body weight" &&
-                        !activeExercise.name
-                          .toLowerCase()
-                          .startsWith("weighted");
-                      const isWeightedCallisthenics = activeExercise.name
-                        .toLowerCase()
-                        .includes("weighted");
-
-                      if (isBodyweightOnly && !showExtraWeightInput) {
-                        return (
-                          <div className="flex h-full flex-col justify-between">
-                            <span className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
-                              Resistance
-                            </span>
-                            <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-center text-xs font-semibold text-[var(--accent)]">
-                              Bodyweight
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setShowExtraWeightInput(true)}
-                              className="mt-1 text-left text-[10px] font-medium text-[var(--text-muted)] underline decoration-dotted hover:text-[var(--text-primary)]"
-                            >
-                              + Add extra weight (backpack/vest)
-                            </button>
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <>
-                          <label
-                            htmlFor="w-kg"
-                            className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]"
-                          >
-                            {isWeightedCallisthenics || isBodyweightOnly
-                              ? "Extra Weight (kg)"
-                              : "Weight (kg)"}
-                          </label>
-                          <input
-                            id="w-kg"
-                            type="number"
-                            min={0}
-                            max={400}
-                            step="0.5"
-                            value={weightKgInput}
-                            onChange={(e) => setWeightKgInput(e.target.value)}
-                            className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-sm font-semibold focus:border-[var(--accent)] focus:outline-none"
-                          />
-                          {isWeightedCallisthenics && (
-                            <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-                              Belt / vest / backpack only
-                            </p>
-                          )}
-                        </>
-                      );
-                    })()}
-                  </div>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between text-xs text-[var(--text-muted)]">
-                  <span className="inline-flex items-center gap-1">
-                    <Flame className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    ~
-                    {estimateWorkoutKcal(
-                      Number(sets) || 3,
-                      activeExercise.equipment
-                    )}{" "}
-                    kcal burn
-                  </span>
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="dm-btn-primary rounded-xl px-5 py-2.5 text-xs"
-                  >
-                    {saving ? "Saving..." : "Save Exercise"}
-                  </button>
-                </div>
-              </form>
-            )}
-
             {/* Logged Workout Summary List */}
             <section className="dm-card p-5 sm:p-6">
               <div className="flex items-center justify-between">
@@ -1254,7 +1093,8 @@ export function WorkoutsView({
                               )}
                           </div>
                           <p className="text-xs text-[var(--text-muted)]">
-                            {item.sets} sets × {item.reps} reps
+                            {item.sets} set{item.sets === 1 ? "" : "s"} ×{" "}
+                            {item.reps} reps
                             {Number(item.weight_kg) > 0
                               ? ` @ ${item.weight_kg} kg`
                               : " (Bodyweight)"}{" "}
@@ -1280,60 +1120,82 @@ export function WorkoutsView({
             {/* Card 2: Built-in Rest Timer */}
             <RestTimerCard />
 
-            {/* Card 3: 48-Hour Muscle Recovery Status */}
+            {/* Card 3: Your Why & Weekly Momentum */}
             <section className="dm-card p-5">
-              <div className="flex flex-wrap items-center justify-between gap-1">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <Activity className="h-4 w-4 text-[var(--accent)]" />
+                  <Flame className="h-4 w-4 text-[var(--accent)]" />
                   <h2 className="text-sm font-semibold">
-                    48-Hour Muscle Recovery
+                    Your Why &amp; Weekly Momentum
                   </h2>
-                  <InfoTooltip text="Shows which muscle groups need rest based on real hours since your last working sets (stretches excluded)." />
                 </div>
-                <span className="text-[10px] text-[var(--text-muted)]">
-                  Based on real hours since last working sets (stretches excluded)
+                <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent)] tabular-nums">
+                  {weeklyWorkoutDays} / 4 days this week
                 </span>
               </div>
 
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                {RECOVERY_GROUPS.map((g) => {
-                  const status = recoveryStatusMap.get(g.id) ?? {
-                    state: "fresh",
-                    hoursLeft: 0,
-                  };
-                  const cardTone =
-                    status.state === "recovering"
-                      ? "border-[var(--coral)]/40 bg-[var(--coral)]/10"
-                      : status.state === "partial"
-                        ? "border-amber-500/40 bg-amber-500/10"
-                        : "border-[var(--border-card)] bg-[var(--bg-page)]";
-                  const badgeTone =
-                    status.state === "recovering"
-                      ? "text-[var(--coral)]"
-                      : status.state === "partial"
-                        ? "text-amber-500"
-                        : "text-[var(--accent)]";
-                  const badgeText =
-                    status.state === "recovering"
-                      ? `RECOVERING · ${status.hoursLeft}h left`
-                      : status.state === "partial"
-                        ? `PARTIAL · ${status.hoursLeft}h left`
-                        : "FRESH";
-
-                  return (
-                    <div
-                      key={g.id}
-                      className={`flex flex-col gap-0.5 rounded-xl border px-3 py-2 text-xs ${cardTone}`}
+              {editingMotivation ? (
+                <form onSubmit={handleSaveMotivation} className="mt-3 space-y-2">
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={motivationDraft}
+                    onChange={(e) => setMotivationDraft(e.target.value)}
+                    placeholder="Why do you train? e.g. Build strength & stamina"
+                    className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingMotivation(false)}
+                      className="rounded-xl px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
-                      <span className="font-medium">{g.label}</span>
-                      <span
-                        className={`text-[10px] font-semibold uppercase tracking-wider ${badgeTone}`}
-                      >
-                        {badgeText}
-                      </span>
-                    </div>
-                  );
-                })}
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="dm-btn-primary rounded-xl px-3.5 py-1.5 text-xs"
+                    >
+                      Save Note
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="mt-3 flex items-start justify-between gap-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)]/80 px-3.5 py-2.5">
+                  <p className="text-xs italic leading-relaxed text-[var(--text-primary)]">
+                    &ldquo;{motivationNote}&rdquo;
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMotivationDraft(motivationNote);
+                      setEditingMotivation(true);
+                    }}
+                    aria-label="Edit personal motivation"
+                    className="shrink-0 rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--accent)]"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <div className="mt-3">
+                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  1-Tap Start Today&apos;s Exercises
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {recommendedSplit.sampleMoves.map((move) => (
+                    <button
+                      key={move}
+                      type="button"
+                      onClick={() => openExercisePopupByName(move)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-1 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                    >
+                      <Plus className="h-3 w-3 text-[var(--accent)]" />
+                      <span>{move}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </section>
 
@@ -1408,6 +1270,179 @@ export function WorkoutsView({
 
         <DynamicQuoteFooter pageContext="workouts" />
       </div>
+
+      {/* Exercise Add Pop-up Modal / Bottom Sheet */}
+      {activeExercise && (
+        <div
+          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-2 pb-4 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setActiveExercise(null)}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="workout-popup-title"
+            onSubmit={handleLogExercise}
+            onClick={(e) => e.stopPropagation()}
+            className="dm-card w-full max-w-md border border-[var(--accent)]/60 p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                  Add Exercise Sets
+                </span>
+                <h2
+                  id="workout-popup-title"
+                  className="mt-0.5 text-lg font-semibold capitalize"
+                >
+                  {activeExercise.name}
+                </h2>
+                <p className="text-xs capitalize text-[var(--text-muted)]">
+                  {activeExercise.muscle_group} · {activeExercise.equipment}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveExercise(null)}
+                aria-label="Close workout modal"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {(() => {
+              const badge = getProgressiveOverloadLabel(
+                activeExercise.id,
+                Number(sets) || 3,
+                Number(reps) || 10,
+                Number(weightKgInput) || 0,
+                historyPriorLogs
+              );
+              return badge ? (
+                <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--bg-page)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
+                  <Trophy className="h-3.5 w-3.5" />
+                  <span>{badge}</span>
+                </div>
+              ) : null;
+            })()}
+
+            <div className="mt-4 grid grid-cols-3 gap-2.5">
+              <div>
+                <label
+                  htmlFor="w-sets"
+                  className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]"
+                >
+                  Sets
+                </label>
+                <input
+                  id="w-sets"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={sets}
+                  onChange={(e) => setSets(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-sm font-semibold focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="w-reps"
+                  className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]"
+                >
+                  Reps
+                </label>
+                <input
+                  id="w-reps"
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={reps}
+                  onChange={(e) => setReps(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-sm font-semibold focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+              <div>
+                {(() => {
+                  const isBodyweightOnly =
+                    activeExercise.equipment.toLowerCase() === "body weight" &&
+                    !activeExercise.name.toLowerCase().startsWith("weighted");
+                  const isWeightedCallisthenics = activeExercise.name
+                    .toLowerCase()
+                    .includes("weighted");
+
+                  if (isBodyweightOnly && !showExtraWeightInput) {
+                    return (
+                      <div className="flex h-full flex-col justify-between">
+                        <span className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
+                          Resistance
+                        </span>
+                        <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-center text-xs font-semibold text-[var(--accent)]">
+                          Bodyweight
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowExtraWeightInput(true)}
+                          className="mt-1 text-left text-[10px] font-medium text-[var(--text-muted)] underline decoration-dotted hover:text-[var(--text-primary)]"
+                        >
+                          + Extra weight
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <>
+                      <label
+                        htmlFor="w-kg"
+                        className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]"
+                      >
+                        {isWeightedCallisthenics || isBodyweightOnly
+                          ? "Extra Weight (kg)"
+                          : "Weight (kg)"}
+                      </label>
+                      <input
+                        id="w-kg"
+                        type="number"
+                        min={0}
+                        max={400}
+                        step="0.5"
+                        value={weightKgInput}
+                        onChange={(e) => setWeightKgInput(e.target.value)}
+                        className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-sm font-semibold focus:border-[var(--accent)] focus:outline-none"
+                      />
+                      {isWeightedCallisthenics && (
+                        <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+                          Belt / vest / backpack only
+                        </p>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center justify-between text-xs text-[var(--text-muted)]">
+              <span className="inline-flex items-center gap-1">
+                <Flame className="h-3.5 w-3.5 text-[var(--accent)]" />
+                ~
+                {estimateWorkoutKcal(
+                  Number(sets) || 3,
+                  activeExercise.equipment
+                )}{" "}
+                kcal burn
+              </span>
+              <button
+                type="submit"
+                disabled={saving}
+                className="dm-btn-primary inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-bold"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{saving ? "Saving..." : "Save Set"}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Start / End Form Preview Modal */}
       {previewExercise && (

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { safeUUID } from "@/lib/uuid";
 import {
   ensureActiveUserCache,
   getDb,
@@ -6,6 +7,7 @@ import {
   type CuisineFilter,
   type DietFilter,
   type FoodItem,
+  type OfflineCustomFood,
   type OfflineMealLog,
   type OfflineSavedCombo,
   type OfflineStepLog,
@@ -13,7 +15,15 @@ import {
 } from "@/lib/db";
 
 const FOODS_SYNC_TTL_MS = 24 * 60 * 60 * 1000;
-const FOODS_CACHE_VERSION = "v10";
+const FOODS_CACHE_VERSION = "v11";
+
+function sanitizeText(raw: string, maxLen = 100): string {
+  return String(raw || "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
 
 /**
  * Populates Dexie IndexedDB `foods` strictly with `is_core_offline = true` items
@@ -102,6 +112,9 @@ export async function syncFoodsToIndexedDb(
   const hasQsrAndMcdonalds = loadedFoods.some(
     (f) => f.source === "McDonald's India Official"
   );
+  const hasHinglishCleanup = loadedFoods.some(
+    (f) => f.source === "Curated Hinglish"
+  );
   if (
     loadedFoods.length === 0 ||
     !hasCuratedOrRegional ||
@@ -110,7 +123,8 @@ export async function syncFoodsToIndexedDb(
     !hasDrinksSweets ||
     !hasRestaurantMenus ||
     !hasEggAccuracyFix ||
-    !hasQsrAndMcdonalds
+    !hasQsrAndMcdonalds ||
+    !hasHinglishCleanup
   ) {
     try {
       const res = await fetch("/data/indian_foods.json");
@@ -143,45 +157,7 @@ export async function syncFoodsToIndexedDb(
     }
   }
 
-  // Also merge any user-scanned private menu dishes from public.user_custom_foods
-  if (typeof navigator === "undefined" || navigator.onLine) {
-    try {
-      const { data: customRows, error: customErr } = await supabase
-        .from("user_custom_foods")
-        .select(
-          "name, local_names, aliases, serving_label, serving_grams, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, diet_type, cuisine, source"
-        )
-        .limit(300);
-      if (!customErr && customRows && customRows.length > 0) {
-        const existingLower = new Set(loadedFoods.map((f) => f.name.toLowerCase()));
-        customRows.forEach((row, idx) => {
-          const name = String(row.name || "").trim();
-          if (!name || existingLower.has(name.toLowerCase())) return;
-          existingLower.add(name.toLowerCase());
-          loadedFoods.push({
-            id: -100000 - idx,
-            name,
-            local_names: (row.local_names as string | null) ?? null,
-            aliases: (row.aliases as string | null) ?? undefined,
-            serving_label: String(row.serving_label || "1 serving"),
-            serving_grams: Number(row.serving_grams || 100),
-            kcal_100g: Number(row.kcal_100g || 0),
-            protein_100g: Number(row.protein_100g || 0),
-            carbs_100g: Number(row.carbs_100g || 0),
-            fat_100g: Number(row.fat_100g || 0),
-            fiber_100g: Number(row.fiber_100g || 0),
-            diet_type: (row.diet_type as FoodItem["diet_type"]) || "veg",
-            source: String(row.source || "Scanned Menu"),
-            cuisine: String(row.cuisine || "regional"),
-            is_core_offline: true,
-          });
-        });
-      }
-    } catch {
-      // Ignore if table not migrated yet or offline
-    }
-  }
-
+  // Note: user_custom_foods are loaded into db.custom_foods per user via syncUserCustomFoods()
   if (loadedFoods.length > 0) {
     await db.transaction("rw", db.foods, db.meta, async () => {
       await db.foods.clear();
@@ -199,6 +175,73 @@ export async function syncFoodsToIndexedDb(
   }
 
   return existingCount;
+}
+
+async function recordRetryOrDrop(
+  db: NonNullable<ReturnType<typeof getDb>>,
+  table: "meal_logs" | "step_logs" | "workout_logs",
+  ids: string[],
+  errMsg: string
+) {
+  if (ids.length === 0) return;
+  try {
+    const meta = await db.meta.get("sync_retry_counts");
+    const counts: Record<string, number> = meta
+      ? (JSON.parse(meta.value) as Record<string, number>)
+      : {};
+    const dropIds: string[] = [];
+    for (const id of ids) {
+      const next = (counts[id] || 0) + 1;
+      if (next >= 3) {
+        dropIds.push(id);
+        delete counts[id];
+      } else {
+        counts[id] = next;
+      }
+    }
+    await db.meta.put({
+      key: "sync_retry_counts",
+      value: JSON.stringify(counts),
+    });
+    if (dropIds.length > 0) {
+      console.warn(
+        `[KAIZEN sync] Dropping ${dropIds.length} malformed ${table} item(s) after 3 retries:`,
+        errMsg
+      );
+      if (table === "meal_logs") await db.meal_logs.bulkDelete(dropIds);
+      if (table === "step_logs") await db.step_logs.bulkDelete(dropIds);
+      if (table === "workout_logs") await db.workout_logs.bulkDelete(dropIds);
+    }
+  } catch {
+    // ignore metadata failure
+  }
+}
+
+async function clearRetryIds(
+  db: NonNullable<ReturnType<typeof getDb>>,
+  ids: string[]
+) {
+  if (ids.length === 0) return;
+  try {
+    const meta = await db.meta.get("sync_retry_counts");
+    if (!meta) return;
+    const counts = JSON.parse(meta.value) as Record<string, number>;
+    let changed = false;
+    for (const id of ids) {
+      if (id in counts) {
+        delete counts[id];
+        changed = true;
+      }
+    }
+    if (changed) {
+      await db.meta.put({
+        key: "sync_retry_counts",
+        value: JSON.stringify(counts),
+      });
+    }
+  } catch {
+    // ignore
+  }
 }
 
 /**
@@ -237,14 +280,17 @@ export async function flushOfflineQueue(
       .eq("user_id", userId);
     if (!error) {
       await db.meal_logs.bulkDelete(deleteIds);
+      await clearRetryIds(db, deleteIds);
       mealsSynced += deleteIds.length;
+    } else {
+      await recordRetryOrDrop(db, "meal_logs", deleteIds, error.message);
     }
   }
 
   if (toUpsert.length > 0) {
     const payload = toUpsert.map((m) => ({
       id: m.id,
-      user_id: m.user_id,
+      user_id: userId,
       log_date: m.log_date,
       meal_slot: m.meal_slot,
       food_name: m.food_name,
@@ -265,7 +311,18 @@ export async function flushOfflineQueue(
       await db.meal_logs.bulkPut(
         toUpsert.map((m) => ({ ...m, synced: 1 as const }))
       );
+      await clearRetryIds(
+        db,
+        toUpsert.map((m) => m.id)
+      );
       mealsSynced += toUpsert.length;
+    } else {
+      await recordRetryOrDrop(
+        db,
+        "meal_logs",
+        toUpsert.map((m) => m.id),
+        error.message
+      );
     }
   }
 
@@ -278,7 +335,7 @@ export async function flushOfflineQueue(
   if (pendingSteps.length > 0) {
     const payload = pendingSteps.map((s) => ({
       id: s.id,
-      user_id: s.user_id,
+      user_id: userId,
       log_date: s.log_date,
       steps: s.steps,
       weight_kg: s.weight_kg,
@@ -292,7 +349,7 @@ export async function flushOfflineQueue(
     if (error && error.message.toLowerCase().includes("water_ml")) {
       const fallbackPayload = pendingSteps.map((s) => ({
         id: s.id,
-        user_id: s.user_id,
+        user_id: userId,
         log_date: s.log_date,
         steps: s.steps,
         weight_kg: s.weight_kg,
@@ -306,7 +363,18 @@ export async function flushOfflineQueue(
       await db.step_logs.bulkPut(
         pendingSteps.map((s) => ({ ...s, synced: 1 as const }))
       );
+      await clearRetryIds(
+        db,
+        pendingSteps.map((s) => s.id)
+      );
       stepsSynced += pendingSteps.length;
+    } else {
+      await recordRetryOrDrop(
+        db,
+        "step_logs",
+        pendingSteps.map((s) => s.id),
+        error.message
+      );
     }
   }
 
@@ -328,14 +396,17 @@ export async function flushOfflineQueue(
       .eq("user_id", userId);
     if (!error) {
       await db.workout_logs.bulkDelete(deleteIds);
+      await clearRetryIds(db, deleteIds);
       workoutsSynced += deleteIds.length;
+    } else {
+      await recordRetryOrDrop(db, "workout_logs", deleteIds, error.message);
     }
   }
 
   if (wToUpsert.length > 0) {
     const payload = wToUpsert.map((w) => ({
       id: w.id,
-      user_id: w.user_id,
+      user_id: userId,
       log_date: w.log_date,
       exercise_id: w.exercise_id,
       exercise_name: w.exercise_name,
@@ -356,7 +427,18 @@ export async function flushOfflineQueue(
       await db.workout_logs.bulkPut(
         wToUpsert.map((w) => ({ ...w, synced: 1 as const }))
       );
+      await clearRetryIds(
+        db,
+        wToUpsert.map((w) => w.id)
+      );
       workoutsSynced += wToUpsert.length;
+    } else {
+      await recordRetryOrDrop(
+        db,
+        "workout_logs",
+        wToUpsert.map((w) => w.id),
+        error.message
+      );
     }
   }
 
@@ -601,6 +683,47 @@ export async function saveMealOfflineFirst(
     }
   }
 
+  return localRow;
+}
+
+export async function updateMealOfflineFirst(
+  supabase: SupabaseClient,
+  meal: OfflineMealLog
+): Promise<OfflineMealLog> {
+  await ensureActiveUserCache(meal.user_id);
+  const db = getDb();
+  const localRow: OfflineMealLog = {
+    ...meal,
+    synced: 0,
+    deleted: 0,
+  };
+  if (db) {
+    await db.meal_logs.put(localRow);
+  }
+
+  if (typeof navigator === "undefined" || navigator.onLine) {
+    try {
+      const { error } = await supabase
+        .from("meal_logs")
+        .update({
+          quantity_label: meal.quantity_label,
+          kcal: meal.kcal,
+          protein_g: meal.protein_g,
+          carbs_g: meal.carbs_g,
+          fat_g: meal.fat_g,
+        })
+        .eq("id", meal.id)
+        .eq("user_id", meal.user_id);
+
+      if (!error) {
+        const syncedRow: OfflineMealLog = { ...localRow, synced: 1 };
+        if (db) await db.meal_logs.put(syncedRow);
+        return syncedRow;
+      }
+    } catch {
+      // Remain queued
+    }
+  }
   return localRow;
 }
 
@@ -1010,6 +1133,242 @@ export async function saveComboOfflineFirst(
   }
 
   return localItem;
+}
+
+export async function syncUserCustomFoods(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<OfflineCustomFood[]> {
+  await ensureActiveUserCache(userId);
+  const db = getDb();
+  let localRows: OfflineCustomFood[] = [];
+  if (db) {
+    localRows = await db.custom_foods
+      .where("user_id")
+      .equals(userId)
+      .filter((c) => c.deleted !== 1)
+      .toArray();
+  }
+
+  if (typeof navigator === "undefined" || navigator.onLine) {
+    try {
+      const { data, error } = await supabase
+        .from("user_custom_foods")
+        .select(
+          "id, user_id, name, local_names, aliases, serving_label, serving_grams, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, diet_type, cuisine, source, created_at"
+        )
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(300);
+
+      if (!error && Array.isArray(data)) {
+        const mapped: OfflineCustomFood[] = data.map((r) => ({
+          id: String(r.id),
+          user_id: String(r.user_id || userId),
+          name: sanitizeText(String(r.name || ""), 100),
+          local_names: (r.local_names as string | null) ?? null,
+          aliases: (r.aliases as string | null) ?? null,
+          serving_label: sanitizeText(String(r.serving_label || "1 serving"), 60),
+          serving_grams: Number(r.serving_grams || 100),
+          kcal_100g: Number(r.kcal_100g || 0),
+          protein_100g: Number(r.protein_100g || 0),
+          carbs_100g: Number(r.carbs_100g || 0),
+          fat_100g: Number(r.fat_100g || 0),
+          fiber_100g: Number(r.fiber_100g || 0),
+          diet_type: (r.diet_type as FoodItem["diet_type"]) || "veg",
+          cuisine: String(r.cuisine || "indian"),
+          source: String(r.source || "My Food"),
+          is_favorite: true,
+          created_at: String(r.created_at || new Date().toISOString()),
+          synced: 1,
+          deleted: 0,
+        }));
+        if (db) {
+          await db.transaction("rw", db.custom_foods, async () => {
+            await db.custom_foods.where("user_id").equals(userId).delete();
+            if (mapped.length > 0) {
+              await db.custom_foods.bulkPut(mapped);
+            }
+          });
+        }
+        return mapped;
+      }
+    } catch {
+      // Fallback to local
+    }
+  }
+  return localRows;
+}
+
+export async function saveCustomFoodOfflineFirst(
+  supabase: SupabaseClient,
+  input: {
+    userId: string;
+    name: string;
+    servingLabel: string;
+    servingGrams?: number;
+    kcal: number;
+    proteinG: number;
+    carbsG: number;
+    fatG: number;
+    dietType?: FoodItem["diet_type"];
+    source?: string;
+  }
+): Promise<OfflineCustomFood | null> {
+  const cleanName = sanitizeText(input.name, 100);
+  if (!cleanName) return null;
+  await ensureActiveUserCache(input.userId);
+  const db = getDb();
+  const servingLabel = sanitizeText(input.servingLabel || "1 serving", 50) || "1 serving";
+  const grams = Math.max(10, Math.min(2000, Number(input.servingGrams || 100)));
+  const scaleTo100g = 100 / grams;
+
+  const row: OfflineCustomFood = {
+    id: safeUUID(),
+    user_id: input.userId,
+    name: cleanName,
+    local_names: cleanName.toLowerCase(),
+    aliases: cleanName.toLowerCase(),
+    serving_label: servingLabel,
+    serving_grams: grams,
+    kcal_100g: Math.round(Math.max(0, input.kcal) * scaleTo100g * 10) / 10,
+    protein_100g: Math.round(Math.max(0, input.proteinG) * scaleTo100g * 10) / 10,
+    carbs_100g: Math.round(Math.max(0, input.carbsG) * scaleTo100g * 10) / 10,
+    fat_100g: Math.round(Math.max(0, input.fatG) * scaleTo100g * 10) / 10,
+    fiber_100g: 0,
+    diet_type: input.dietType ?? "veg",
+    cuisine: "indian",
+    source: input.source || "My Food",
+    is_favorite: true,
+    created_at: new Date().toISOString(),
+    synced: 0,
+    deleted: 0,
+  };
+
+  if (db) {
+    const existing = await db.custom_foods
+      .where("user_id")
+      .equals(input.userId)
+      .filter((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase())
+      .first();
+    if (existing) {
+      row.id = existing.id;
+    }
+    await db.custom_foods.put(row);
+  }
+
+  if (typeof navigator === "undefined" || navigator.onLine) {
+    try {
+      const { error } = await supabase.from("user_custom_foods").insert({
+        id: row.id,
+        user_id: input.userId,
+        name: row.name,
+        local_names: row.local_names,
+        aliases: row.aliases,
+        serving_label: row.serving_label,
+        serving_grams: row.serving_grams,
+        kcal_100g: row.kcal_100g,
+        protein_100g: row.protein_100g,
+        carbs_100g: row.carbs_100g,
+        fat_100g: row.fat_100g,
+        fiber_100g: row.fiber_100g,
+        diet_type: row.diet_type,
+        cuisine: row.cuisine,
+        source: row.source,
+      });
+      if (!error && db) {
+        await db.custom_foods.put({ ...row, synced: 1 });
+      }
+    } catch {
+      // Ignore if offline
+    }
+  }
+
+  return row;
+}
+
+export async function toggleFavoriteFoodOfflineFirst(
+  supabase: SupabaseClient,
+  userId: string,
+  item: FoodItem
+): Promise<boolean> {
+  await ensureActiveUserCache(userId);
+  const db = getDb();
+  const cleanName = sanitizeText(item.name, 100);
+  if (!cleanName || !db) return false;
+
+  const existing = await db.custom_foods
+    .where("user_id")
+    .equals(userId)
+    .filter((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase())
+    .first();
+
+  if (existing) {
+    await db.custom_foods.delete(existing.id);
+    if (typeof navigator === "undefined" || navigator.onLine) {
+      try {
+        await supabase
+          .from("user_custom_foods")
+          .delete()
+          .eq("id", existing.id)
+          .eq("user_id", userId);
+      } catch {
+        // ignore
+      }
+    }
+    return false;
+  }
+
+  const row: OfflineCustomFood = {
+    id: safeUUID(),
+    user_id: userId,
+    name: cleanName,
+    local_names: item.local_names ?? cleanName.toLowerCase(),
+    aliases: item.aliases ?? item.local_names ?? cleanName.toLowerCase(),
+    serving_label: item.serving_label || "1 serving",
+    serving_grams: Number(item.serving_grams || 100),
+    kcal_100g: Number(item.kcal_100g || 0),
+    protein_100g: Number(item.protein_100g || 0),
+    carbs_100g: Number(item.carbs_100g || 0),
+    fat_100g: Number(item.fat_100g || 0),
+    fiber_100g: Number(item.fiber_100g || 0),
+    diet_type: item.diet_type || "veg",
+    cuisine: item.cuisine || "indian",
+    source: "Favorite",
+    is_favorite: true,
+    created_at: new Date().toISOString(),
+    synced: 0,
+    deleted: 0,
+  };
+  await db.custom_foods.put(row);
+
+  if (typeof navigator === "undefined" || navigator.onLine) {
+    try {
+      const { error } = await supabase.from("user_custom_foods").insert({
+        id: row.id,
+        user_id: userId,
+        name: row.name,
+        local_names: row.local_names,
+        aliases: row.aliases,
+        serving_label: row.serving_label,
+        serving_grams: row.serving_grams,
+        kcal_100g: row.kcal_100g,
+        protein_100g: row.protein_100g,
+        carbs_100g: row.carbs_100g,
+        fat_100g: row.fat_100g,
+        fiber_100g: row.fiber_100g,
+        diet_type: row.diet_type,
+        cuisine: row.cuisine,
+        source: row.source,
+      });
+      if (!error) {
+        await db.custom_foods.put({ ...row, synced: 1 });
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return true;
 }
 
 export async function deleteSavedComboOfflineFirst(

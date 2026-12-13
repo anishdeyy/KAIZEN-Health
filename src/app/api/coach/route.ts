@@ -88,11 +88,13 @@ export async function POST(request: Request) {
         }
         if (
           result.loggedMeals.length > 0 ||
+          result.savedCustomFoods.length > 0 ||
           result.loggedWaterMl > 0 ||
           result.suggestedMeals.length > 0
         ) {
           const metaPayload = JSON.stringify({
             loggedMeals: result.loggedMeals,
+            savedCustomFoods: result.savedCustomFoods,
             loggedWaterMl: result.loggedWaterMl,
             newTodayWaterMl: result.newTodayWaterMl,
             suggestedMeals: result.suggestedMeals,
