@@ -1,5 +1,7 @@
+import { getUsableProtein } from "@/lib/proteinQuality";
+
 export type TrustBadge = "Verified DB" | "AI Grounded" | "AI Estimate";
-export type OilLevel = "light" | "normal" | "rich";
+export type OilLevel = "light" | "home" | "rich";
 
 export const OIL_OPTIONS: Array<{
   id: OilLevel;
@@ -7,9 +9,9 @@ export const OIL_OPTIONS: Array<{
   extraKcal: number;
   extraFatG: number;
 }> = [
-  { id: "light", label: "Light (+0)", extraKcal: 0, extraFatG: 0 },
-  { id: "normal", label: "Normal (+50)", extraKcal: 50, extraFatG: 5.6 },
-  { id: "rich", label: "Rich (+130)", extraKcal: 130, extraFatG: 14.4 },
+  { id: "light", label: "Light", extraKcal: 0, extraFatG: 0 },
+  { id: "home", label: "Home", extraKcal: 45, extraFatG: 5 },
+  { id: "rich", label: "Rich", extraKcal: 120, extraFatG: 13.3 },
 ];
 
 export interface RawAiDishInput {
@@ -20,6 +22,7 @@ export interface RawAiDishInput {
   protein_g: number;
   carbs_g: number;
   fat_g: number;
+  oil_level?: string;
   confidence?: number;
 }
 
@@ -41,12 +44,21 @@ export interface VerifiedNutritionItem {
   base_grams: number;
   kcal: number;
   protein_g: number;
+  usable_protein_g: number;
   carbs_g: number;
   fat_g: number;
   ai_original_kcal: number;
   trust_badge: TrustBadge;
   atwater_corrected: boolean;
   db_matched_name: string | null;
+  detected_oil_level: OilLevel;
+}
+
+function normalizeOilLevel(raw: unknown): OilLevel {
+  const s = String(raw || "").toLowerCase().trim();
+  if (s === "rich" || s === "heavy") return "rich";
+  if (s === "light" || s === "low") return "light";
+  return "home";
 }
 
 function clamp(val: number, min: number, max: number): number {
@@ -170,38 +182,52 @@ export function verifyNutritionItem(
     base_grams: grams,
     kcal,
     protein_g: Number(protein.toFixed(1)),
+    usable_protein_g: getUsableProtein(cleanName, Number(protein.toFixed(1))),
     carbs_g: Number(carbs.toFixed(1)),
     fat_g: Number(fat.toFixed(1)),
     ai_original_kcal: aiOriginalKcal,
     trust_badge: trustBadge,
     atwater_corrected: atwaterCorrected,
     db_matched_name: dbMatchedName,
+    detected_oil_level: normalizeOilLevel(raw.oil_level),
   };
 }
 
 /**
- * Layer 5 helper: Scales verified item to edited grams and applies Light/Normal/Rich oil toggle.
+ * Layer 5 helper: Scales verified item to edited grams and applies Light/Home/Rich oil toggle.
  */
 export function applyOilAndGrams(
   item: VerifiedNutritionItem,
   editedGrams: number,
-  oilLevel: OilLevel
+  oilLevel: OilLevel,
+  editedName?: string
 ): {
   grams: number;
   kcal: number;
   protein_g: number;
+  usable_protein_g: number;
   carbs_g: number;
   fat_g: number;
 } {
   const safeGrams = Math.round(clamp(editedGrams, 10, 1500));
   const scale = safeGrams / Math.max(1, item.base_grams);
-  const oil = OIL_OPTIONS.find((o) => o.id === oilLevel) ?? OIL_OPTIONS[0];
+  const selectedOil = OIL_OPTIONS.find((o) => o.id === oilLevel) ?? OIL_OPTIONS[1];
+  const baseOil =
+    OIL_OPTIONS.find((o) => o.id === (item.detected_oil_level ?? "light")) ??
+    OIL_OPTIONS[0];
+  const deltaKcal = (selectedOil.extraKcal - baseOil.extraKcal) * scale;
+  const deltaFat = (selectedOil.extraFatG - baseOil.extraFatG) * scale;
+
+  const proteinG = Number((item.protein_g * scale).toFixed(1));
+  const fatG = Number(Math.max(0, item.fat_g * scale + deltaFat).toFixed(1));
+  const kcal = Math.max(0, Math.round(item.kcal * scale + deltaKcal));
 
   return {
     grams: safeGrams,
-    kcal: Math.round(item.kcal * scale + oil.extraKcal),
-    protein_g: Number((item.protein_g * scale).toFixed(1)),
+    kcal,
+    protein_g: proteinG,
+    usable_protein_g: getUsableProtein(editedName || item.name, proteinG),
     carbs_g: Number((item.carbs_g * scale).toFixed(1)),
-    fat_g: Number((item.fat_g * scale + oil.extraFatG).toFixed(1)),
+    fat_g: fatG,
   };
 }

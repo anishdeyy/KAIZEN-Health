@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { LandingPage } from "@/components/LandingPage";
 
@@ -10,7 +11,16 @@ async function HomeContent() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  return <LandingPage isAuthenticated={Boolean(user)} />;
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    redirect(profile ? "/dashboard" : "/onboarding");
+  }
+
+  return <LandingPage isAuthenticated={false} />;
 }
 
 export default function HomePage() {

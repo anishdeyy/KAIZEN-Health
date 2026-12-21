@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Camera,
   CheckCircle2,
   Footprints,
   Image as ImageIcon,
   Loader2,
+  Minus,
   Plus,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -20,6 +22,7 @@ import {
 } from "@/lib/nutritionGuard";
 import type { OfflineMealLog } from "@/lib/db";
 import { saveMealOfflineFirst } from "@/lib/sync";
+import { contributeFoodToCommunityDb } from "@/lib/communityFoods";
 import { safeUUID } from "@/lib/uuid";
 import type { MealSlot } from "@/components/FoodSearchModal";
 import { HealthyTipLoader } from "@/components/HealthyTipLoader";
@@ -40,10 +43,11 @@ interface AiScannerModalProps {
 }
 
 interface EditableScannedItem {
+  id: string;
   item: VerifiedNutritionItem;
-  grams: number;
+  editedName: string;
+  qtyMultiplier: number;
   oil: OilLevel;
-  logged: boolean;
 }
 
 const SLOTS: Array<{ id: MealSlot; label: string }> = [
@@ -53,7 +57,7 @@ const SLOTS: Array<{ id: MealSlot; label: string }> = [
   { id: "dinner", label: "Dinner" },
 ];
 
-async function compressImageUnder300Kb(
+async function compressImageUnder400Kb(
   file: File
 ): Promise<{ base64: string; mimeType: string; sizeKb: number }> {
   const imageUrl = URL.createObjectURL(file);
@@ -65,8 +69,8 @@ async function compressImageUnder300Kb(
       el.src = imageUrl;
     });
 
-    const maxDim = 1280;
-    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const maxWidth = 1280;
+    const scale = Math.min(1, maxWidth / Math.max(1, img.width));
     const width = Math.max(1, Math.round(img.width * scale));
     const height = Math.max(1, Math.round(img.height * scale));
 
@@ -81,8 +85,8 @@ async function compressImageUnder300Kb(
 
     let quality = 0.82;
     let dataUrl = canvas.toDataURL("image/jpeg", quality);
-    while (dataUrl.length * 0.75 > 290 * 1024 && quality > 0.35) {
-      quality -= 0.12;
+    while (dataUrl.length * 0.75 > 380 * 1024 && quality > 0.35) {
+      quality -= 0.1;
       dataUrl = canvas.toDataURL("image/jpeg", quality);
     }
 
@@ -115,6 +119,7 @@ export function AiScannerModal({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [compressedInfo, setCompressedInfo] = useState<string | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
 
   // Meal scan results
   const [scannedItems, setScannedItems] = useState<EditableScannedItem[]>([]);
@@ -123,33 +128,41 @@ export function AiScannerModal({
   const [scannedSteps, setScannedSteps] = useState<string>("");
   const [stepConfidence, setStepConfidence] = useState<string | null>(null);
 
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const stepsInputRef = useRef<HTMLInputElement | null>(null);
+
   if (!open) return null;
 
   function handleClose() {
+    if (scanning || saving) return;
     setTabOverride(null);
     setErrorMsg(null);
     setCompressedInfo(null);
+    setPhotoPreviewUrl(null);
     setScannedItems([]);
     setScannedSteps("");
     setStepConfidence(null);
     onClose();
   }
 
-  async function handleMealFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  async function processSelectedMealFile(file: File) {
     setErrorMsg(null);
     setScannedItems([]);
     setScanning(true);
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25_000);
+
     try {
-      const { base64, mimeType, sizeKb } = await compressImageUnder300Kb(file);
-      setCompressedInfo(`Compressed to ${sizeKb} KB`);
+      const { base64, mimeType, sizeKb } = await compressImageUnder400Kb(file);
+      setPhotoPreviewUrl(base64);
+      setCompressedInfo(`Ready (${sizeKb} KB)`);
 
       const res = await fetch("/api/scan-meal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           imageBase64: base64,
           mimeType,
@@ -172,29 +185,42 @@ export function AiScannerModal({
         return;
       }
 
-      const list = (data.items ?? []).map((item) => ({
+      const list: EditableScannedItem[] = (data.items ?? []).map((item) => ({
+        id: safeUUID(),
         item,
-        grams: item.estimated_grams,
-        oil: "light" as OilLevel,
-        logged: false,
+        editedName: item.name,
+        qtyMultiplier: 1,
+        oil: item.detected_oil_level || "home",
       }));
 
       if (list.length === 0) {
         setErrorMsg("No dishes detected. Try a clearer top-down photo.");
       }
       setScannedItems(list);
-    } catch {
-      setErrorMsg("Failed to scan photo. Check connection and try again.");
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setErrorMsg("Photo scan timed out. Please try a clearer photo.");
+      } else {
+        setErrorMsg("Failed to scan photo. Check connection and try again.");
+      }
     } finally {
+      clearTimeout(timeoutId);
       setScanning(false);
-      e.target.value = "";
     }
+  }
+
+  async function handleMealFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    await processSelectedMealFile(file);
   }
 
   async function handleStepsFileChange(
     e: React.ChangeEvent<HTMLInputElement>
   ) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     setErrorMsg(null);
@@ -202,13 +228,17 @@ export function AiScannerModal({
     setStepConfidence(null);
     setScanning(true);
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 20_000);
+
     try {
-      const { base64, mimeType, sizeKb } = await compressImageUnder300Kb(file);
-      setCompressedInfo(`Compressed to ${sizeKb} KB`);
+      const { base64, mimeType, sizeKb } = await compressImageUnder400Kb(file);
+      setCompressedInfo(`Ready (${sizeKb} KB)`);
 
       const res = await fetch("/api/scan-steps", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           imageBase64: base64,
           mimeType,
@@ -236,40 +266,90 @@ export function AiScannerModal({
     } catch {
       setErrorMsg("Failed to scan screenshot. Check connection and try again.");
     } finally {
+      clearTimeout(timeoutId);
       setScanning(false);
-      e.target.value = "";
     }
   }
 
-  async function handleLogOne(idx: number) {
-    const entry = scannedItems[idx];
-    if (!entry || entry.logged) return;
+  function updateQty(idx: number, delta: -0.5 | 0.5) {
+    setScannedItems((prev) =>
+      prev.map((row, i) => {
+        if (i !== idx) return row;
+        const nextQty = Math.max(
+          0.5,
+          Math.min(10, Math.round((row.qtyMultiplier + delta) * 10) / 10)
+        );
+        return { ...row, qtyMultiplier: nextQty };
+      })
+    );
+  }
 
-    const scaled = applyOilAndGrams(entry.item, entry.grams, entry.oil);
+  async function handleSaveAllMeals() {
+    if (scannedItems.length === 0 || saving) return;
     setSaving(true);
+    setErrorMsg(null);
     try {
-      const saved = await saveMealOfflineFirst(supabase, {
-        id: safeUUID(),
-        user_id: userId,
-        log_date: todayDate,
-        meal_slot: slot,
-        food_name: entry.item.name,
-        quantity_label: `${entry.item.serving_label} (${scaled.grams}g, ${entry.oil} oil)`,
-        kcal: scaled.kcal,
-        protein_g: scaled.protein_g,
-        carbs_g: scaled.carbs_g,
-        fat_g: scaled.fat_g,
-        trust_badge:
-          entry.item.trust_badge === "Verified DB"
-            ? "verified_db"
-            : "ai_estimate",
-        created_at: new Date().toISOString(),
-      });
+      for (const entry of scannedItems) {
+        const cleanName =
+          entry.editedName.replace(/<[^>]*>/g, "").trim().slice(0, 100) ||
+          entry.item.name;
+        const targetGrams = Math.max(
+          10,
+          Math.round(entry.item.base_grams * entry.qtyMultiplier)
+        );
+        const scaled = applyOilAndGrams(
+          entry.item,
+          targetGrams,
+          entry.oil,
+          cleanName
+        );
+        const qtyPrefix =
+          entry.qtyMultiplier === 1 ? "" : `${entry.qtyMultiplier} × `;
 
-      onMealLogged(saved);
-      setScannedItems((prev) =>
-        prev.map((row, i) => (i === idx ? { ...row, logged: true } : row))
-      );
+        const saved = await saveMealOfflineFirst(supabase, {
+          id: safeUUID(),
+          user_id: userId,
+          log_date: todayDate,
+          meal_slot: slot,
+          food_name: cleanName,
+          quantity_label: `${qtyPrefix}${entry.item.serving_label} (${scaled.grams}g, ${entry.oil} oil)`,
+          kcal: scaled.kcal,
+          protein_g: scaled.protein_g,
+          carbs_g: scaled.carbs_g,
+          fat_g: scaled.fat_g,
+          trust_badge:
+            entry.item.trust_badge === "Verified DB"
+              ? "verified_db"
+              : "ai_estimate",
+          created_at: new Date().toISOString(),
+        });
+
+        onMealLogged(saved);
+
+        // Auto-share verified new dishes to public.foods + My Foods
+        void contributeFoodToCommunityDb({
+          name: cleanName,
+          serving_label: entry.item.serving_label,
+          serving_grams: entry.item.base_grams,
+          kcal: Math.round(scaled.kcal / Math.max(0.5, entry.qtyMultiplier)),
+          protein_g: Number(
+            (scaled.protein_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
+          ),
+          carbs_g: Number(
+            (scaled.carbs_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
+          ),
+          fat_g: Number(
+            (scaled.fat_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
+          ),
+        });
+      }
+
+      setScannedItems([]);
+      setPhotoPreviewUrl(null);
+      setCompressedInfo(null);
+      onClose();
+    } catch {
+      setErrorMsg("Unable to save meal items. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -291,12 +371,38 @@ export function AiScannerModal({
     }
   }
 
+  const totalReview = scannedItems.reduce(
+    (acc, entry) => {
+      const grams = Math.round(entry.item.base_grams * entry.qtyMultiplier);
+      const scaled = applyOilAndGrams(
+        entry.item,
+        grams,
+        entry.oil,
+        entry.editedName
+      );
+      return {
+        kcal: acc.kcal + scaled.kcal,
+        usableProtein: acc.usableProtein + scaled.usable_protein_g,
+      };
+    },
+    { kcal: 0, usableProtein: 0 }
+  );
+
   return (
-    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-2 pb-6 sm:items-center sm:p-4">
+    <div
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-2 pb-6 sm:items-center sm:p-4"
+      onClick={() => {
+        // Keep persistent while scanning or reviewing captured dishes
+        if (!scanning && !saving && scannedItems.length === 0) {
+          handleClose();
+        }
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="ai-scanner-title"
+        onClick={(e) => e.stopPropagation()}
         className="dm-card flex max-h-[92svh] w-full max-w-xl flex-col overflow-hidden shadow-2xl"
       >
         {/* Header */}
@@ -315,9 +421,10 @@ export function AiScannerModal({
 
           <button
             type="button"
+            disabled={scanning || saving}
             onClick={handleClose}
             aria-label="Close scanner"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40"
           >
             <X className="h-4 w-4" />
           </button>
@@ -367,7 +474,7 @@ export function AiScannerModal({
         )}
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div className="no-scrollbar flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4">
           {tab === "meal" ? (
             <>
               <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-1">
@@ -387,84 +494,110 @@ export function AiScannerModal({
                 ))}
               </div>
 
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                disabled={scanning}
+                onChange={(e) => void handleMealFileChange(e)}
+                className="hidden"
+              />
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                disabled={scanning}
+                onChange={(e) => void handleMealFileChange(e)}
+                className="hidden"
+              />
+
               <div className="grid grid-cols-2 gap-2.5">
-                <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-5 text-center transition-colors hover:border-[var(--accent)]">
+                <button
+                  type="button"
+                  disabled={scanning}
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-5 text-center transition-colors hover:border-[var(--accent)] disabled:opacity-60"
+                >
                   {scanning ? (
                     <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
                   ) : (
                     <Camera className="h-5 w-5 text-[var(--accent)]" />
                   )}
-                  <span className="mt-2 text-xs font-semibold">
-                    Take Photo (Camera)
-                  </span>
+                  <span className="mt-2 text-xs font-semibold">Take Photo</span>
                   <span className="mt-0.5 text-[10px] text-[var(--text-muted)]">
                     Snap plate directly
                   </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    disabled={scanning}
-                    onChange={(e) => void handleMealFileChange(e)}
-                    className="sr-only"
-                  />
-                </label>
+                </button>
 
-                <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-5 text-center transition-colors hover:border-[var(--accent)]">
+                <button
+                  type="button"
+                  disabled={scanning}
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-5 text-center transition-colors hover:border-[var(--accent)] disabled:opacity-60"
+                >
                   {scanning ? (
                     <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
                   ) : (
                     <ImageIcon className="h-5 w-5 text-[var(--accent)]" />
                   )}
                   <span className="mt-2 text-xs font-semibold">
-                    Choose from Gallery
+                    Upload from Gallery
                   </span>
                   <span className="mt-0.5 text-[10px] text-[var(--text-muted)]">
                     Pick saved food photo
                   </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={scanning}
-                    onChange={(e) => void handleMealFileChange(e)}
-                    className="sr-only"
-                  />
-                </label>
+                </button>
               </div>
-              <p className="text-center text-[10px] text-[var(--text-muted)]">
-                Snap your plate for instant calories &amp; protein
-              </p>
 
-              {scanning && (
-                <HealthyTipLoader label="Analyzing thali & verifying macros..." />
+              {photoPreviewUrl && (
+                <div className="flex items-center gap-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-2.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={photoPreviewUrl}
+                    alt="Captured meal preview"
+                    className="h-14 w-14 shrink-0 rounded-xl object-cover"
+                  />
+                  <div className="min-w-0 flex-1 text-xs">
+                    <p className="font-semibold text-[var(--text-primary)]">
+                      Plate captured
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {compressedInfo || "Analyzing Indian dishes & oil/ghee"}
+                    </p>
+                  </div>
+                </div>
               )}
 
-              {compressedInfo && (
-                <p className="text-center text-[11px] text-[var(--text-muted)]">
-                  {compressedInfo}
-                </p>
+              {scanning && (
+                <HealthyTipLoader label="Analyzing thali & verifying oil/ghee macros..." />
               )}
 
               {scannedItems.length > 0 && (
                 <div className="space-y-3">
                   {scannedItems.map((entry, idx) => {
+                    const targetGrams = Math.max(
+                      10,
+                      Math.round(entry.item.base_grams * entry.qtyMultiplier)
+                    );
                     const scaled = applyOilAndGrams(
                       entry.item,
-                      entry.grams,
-                      entry.oil
+                      targetGrams,
+                      entry.oil,
+                      entry.editedName
                     );
                     const badgeIsVerified =
                       entry.item.trust_badge === "Verified DB";
 
                     return (
                       <div
-                        key={`${entry.item.name}-${idx}`}
-                        className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-4"
+                        key={entry.id}
+                        className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-3.5"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div>
+                          <div className="min-w-0 flex-1">
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                                 badgeIsVerified
                                   ? "border-[var(--accent)] text-[var(--accent)]"
                                   : "border-[var(--border-card)] text-[var(--text-muted)]"
@@ -477,42 +610,73 @@ export function AiScannerModal({
                                   ? "Smart Verified"
                                   : "AI Estimate"}
                             </span>
-                            <h3 className="mt-1.5 text-base font-semibold">
-                              {entry.item.name}
-                            </h3>
-                          </div>
-                          <span className="text-base font-bold text-[var(--accent)]">
-                            {scaled.kcal} kcal
-                          </span>
-                        </div>
-
-                        <p className="mt-1 text-xs text-[var(--text-muted)]">
-                          {scaled.protein_g}g Protein · {scaled.carbs_g}g Carbs
-                          · {scaled.fat_g}g Fat
-                        </p>
-
-                        {/* Editable Grams + Oil Toggle */}
-                        <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <label className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                            <span>Grams:</span>
                             <input
-                              type="number"
-                              min={10}
-                              max={1500}
-                              value={entry.grams}
+                              type="text"
+                              value={entry.editedName}
+                              maxLength={100}
+                              aria-label="Edit dish name"
                               onChange={(e) => {
-                                const val = Number(e.target.value) || 100;
+                                const val = e.target.value;
                                 setScannedItems((prev) =>
                                   prev.map((r, i) =>
-                                    i === idx ? { ...r, grams: val } : r
+                                    i === idx ? { ...r, editedName: val } : r
                                   )
                                 );
                               }}
-                              className="w-20 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-1 text-xs font-semibold text-[var(--text-primary)]"
+                              className="mt-1.5 w-full rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:bg-[var(--bg-card)] focus:outline-none"
                             />
-                          </label>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span className="text-sm font-bold tabular-nums text-[var(--accent)]">
+                              {scaled.kcal} kcal
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setScannedItems((prev) =>
+                                  prev.filter((_, i) => i !== idx)
+                                )
+                              }
+                              aria-label={`Remove ${entry.editedName}`}
+                              className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--coral)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
 
-                          <div className="flex flex-wrap gap-1">
+                        <p className="mt-1 text-xs text-[var(--text-muted)]">
+                          {`${scaled.usable_protein_g}g usable protein (raw ${scaled.protein_g}g) · ${scaled.carbs_g}g Carbs · ${scaled.fat_g}g Fat · ${scaled.grams}g`}
+                        </p>
+
+                        {/* Quantity Stepper + Oil/Ghee Level */}
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                          <div className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-1">
+                            <button
+                              type="button"
+                              onClick={() => updateQty(idx, -0.5)}
+                              aria-label="Decrease portion"
+                              className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--coral)]"
+                            >
+                              <Minus className="h-3 w-3" />
+                            </button>
+                            <span className="min-w-[44px] text-center text-xs font-bold tabular-nums">
+                              {entry.qtyMultiplier}×
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => updateQty(idx, 0.5)}
+                              aria-label="Increase portion"
+                              className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--accent)]"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            <span className="mr-1 text-[10px] font-semibold uppercase text-[var(--text-muted)]">
+                              Oil:
+                            </span>
                             {OIL_OPTIONS.map((opt) => (
                               <button
                                 key={opt.id}
@@ -524,7 +688,7 @@ export function AiScannerModal({
                                     )
                                   )
                                 }
-                                className={`rounded-lg border px-2 py-1 text-[11px] font-medium ${
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
                                   entry.oil === opt.id
                                     ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--accent)]"
                                     : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)]"
@@ -535,34 +699,46 @@ export function AiScannerModal({
                             ))}
                           </div>
                         </div>
-
-                        <button
-                          type="button"
-                          disabled={saving || entry.logged}
-                          onClick={() => void handleLogOne(idx)}
-                          className="dm-btn-primary mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs"
-                        >
-                          {entry.logged ? (
-                            <>
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              <span>Added to {slot}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Plus className="h-3.5 w-3.5" />
-                              <span>Add to {slot}</span>
-                            </>
-                          )}
-                        </button>
                       </div>
                     );
                   })}
+
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSaveAllMeals()}
+                    className="dm-btn-primary flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-bold"
+                  >
+                    {saving ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4" />
+                    )}
+                    <span>
+                      {saving
+                        ? "Saving..."
+                        : `Save & Log Meal (${totalReview.kcal} kcal · ${Math.round(totalReview.usableProtein)}g Protein)`}
+                    </span>
+                  </button>
                 </div>
               )}
             </>
           ) : (
             <>
-              <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-4 py-6 text-center transition-colors hover:border-[var(--accent)]">
+              <input
+                ref={stepsInputRef}
+                type="file"
+                accept="image/*"
+                disabled={scanning}
+                onChange={(e) => void handleStepsFileChange(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={scanning}
+                onClick={() => stepsInputRef.current?.click()}
+                className="flex w-full cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-4 py-6 text-center transition-colors hover:border-[var(--accent)] disabled:opacity-60"
+              >
                 {scanning ? (
                   <>
                     <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
@@ -577,18 +753,11 @@ export function AiScannerModal({
                       Upload Samsung / Google / Apple Health Screenshot
                     </span>
                     <span className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      Extracts exact all-day hardware step count via Gemini
+                      Extracts exact all-day hardware step count
                     </span>
                   </>
                 )}
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={scanning}
-                  onChange={(e) => void handleStepsFileChange(e)}
-                  className="sr-only"
-                />
-              </label>
+              </button>
 
               {scanning && tab === "steps" && (
                 <HealthyTipLoader label="Reading step count from screenshot..." />

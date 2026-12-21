@@ -271,9 +271,10 @@ export function FoodSearchResultsPanel({
           </p>
         </div>
       ) : (
-        <ul
-          className={`${listMaxHeightClass} no-scrollbar divide-y divide-[var(--border-card)] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)]`}
-        >
+        <div className="relative">
+          <ul
+            className={`${listMaxHeightClass} no-scrollbar divide-y divide-[var(--border-card)] overflow-y-auto overscroll-y-contain rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] pb-4`}
+          >
           {displayedResults.map((item) => {
             const servingFactor = (item.serving_grams || 150) / 100;
             const srvKcal = Math.round(item.kcal_100g * servingFactor);
@@ -367,7 +368,12 @@ export function FoodSearchResultsPanel({
               </button>
             </li>
           )}
-        </ul>
+          </ul>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-6 rounded-b-2xl bg-gradient-to-t from-[var(--bg-page)]/90 to-transparent"
+          />
+        </div>
       )}
         </>
       )}

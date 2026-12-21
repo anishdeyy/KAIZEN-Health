@@ -80,16 +80,20 @@ export function PageHeroBanner({
       )}
 
       <div className="relative z-10 flex flex-wrap items-end justify-between gap-4">
-        <div className="max-w-2xl">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent)]">
-            {eyebrow}
-          </p>
+        <div className="min-w-0 w-full max-w-2xl">
+          {eyebrow ? (
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent)]">
+              {eyebrow}
+            </p>
+          ) : null}
           <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
             {title}
           </h1>
-          <p className="mt-1 text-xs text-[var(--text-muted)] sm:text-sm">
-            {subtitle}
-          </p>
+          {subtitle ? (
+            <p className="mt-1 text-xs text-[var(--text-muted)] sm:text-sm">
+              {subtitle}
+            </p>
+          ) : null}
           {children}
         </div>
 

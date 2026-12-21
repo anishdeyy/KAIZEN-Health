@@ -79,59 +79,72 @@ export async function POST(request: Request) {
     const ai = new GoogleGenAI({ apiKey });
     const prompt = `Analyze this meal photo (meal slot: ${
       body.mealSlot || "meal"
-    }). Identify every visible Indian or general food dish and estimate realistic home-cooked portion sizes in grams and macros. Return JSON matching the schema.`;
+    }) with special care for unlabeled Indian home-cooked plates & thalis:
+1. Identify EVERY visible food item separately (e.g., count rotis/chapatis individually, steamed rice katori, dal, each sabzi, curd/dahi, salad, boiled eggs, omelette, paneer, chicken, etc.).
+2. Visually inspect cooking oil/ghee sheen, tadka floating oil, or creamy/rich restaurant gravy:
+   - Classify each item's "oil_level" strictly as "light" (dry/steamed/boiled/raw salad/plain phulka), "home" (standard home tadka or light ghee), or "rich" (visible oil pool, buttery restaurant gravy, fried paratha/puri/pakora).
+   - Factor that visible oil/ghee realistically into fat_g and kcal.
+3. Provide realistic portion serving_label (e.g. "2 rotis", "1 katori", "1 plate") and total estimated_grams, kcal, protein_g, carbs_g, fat_g matching Atwater physics (4P + 4C + 9F ≈ kcal).
+Return JSON matching the schema.`;
 
     let responseText = "";
     let lastError: unknown = null;
 
     for (const model of MODEL_PRIORITY) {
       try {
-        const res = await ai.models.generateContent({
-          model,
-          contents: [
-            {
-              role: "user",
-              parts: [
-                { inlineData: { data: base64Data, mimeType } },
-                { text: prompt },
-              ],
-            },
-          ],
-          config: {
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                dishes: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      name: { type: Type.STRING },
-                      serving_label: { type: Type.STRING },
-                      estimated_grams: { type: Type.NUMBER },
-                      kcal: { type: Type.NUMBER },
-                      protein_g: { type: Type.NUMBER },
-                      carbs_g: { type: Type.NUMBER },
-                      fat_g: { type: Type.NUMBER },
-                      confidence: { type: Type.NUMBER },
+        const res = await Promise.race([
+          ai.models.generateContent({
+            model,
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { inlineData: { data: base64Data, mimeType } },
+                  { text: prompt },
+                ],
+              },
+            ],
+            config: {
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  dishes: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        name: { type: Type.STRING },
+                        serving_label: { type: Type.STRING },
+                        estimated_grams: { type: Type.NUMBER },
+                        kcal: { type: Type.NUMBER },
+                        protein_g: { type: Type.NUMBER },
+                        carbs_g: { type: Type.NUMBER },
+                        fat_g: { type: Type.NUMBER },
+                        oil_level: { type: Type.STRING },
+                        confidence: { type: Type.NUMBER },
+                      },
+                      required: [
+                        "name",
+                        "serving_label",
+                        "estimated_grams",
+                        "kcal",
+                        "protein_g",
+                        "carbs_g",
+                        "fat_g",
+                        "oil_level",
+                      ],
                     },
-                    required: [
-                      "name",
-                      "serving_label",
-                      "estimated_grams",
-                      "kcal",
-                      "protein_g",
-                      "carbs_g",
-                      "fat_g",
-                    ],
                   },
                 },
+                required: ["dishes"],
               },
-              required: ["dishes"],
             },
-          },
-        });
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("Vision request timed out.")), 20000)
+          ),
+        ]);
         responseText = res.text ?? "";
         if (responseText) break;
       } catch (err) {

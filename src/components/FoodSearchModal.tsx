@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DietType } from "@/lib/nutrition";
 import type { FoodItem, OfflineMealLog } from "@/lib/db";
 import { saveCustomFoodOfflineFirst, saveMealOfflineFirst } from "@/lib/sync";
+import { contributeFoodToCommunityDb } from "@/lib/communityFoods";
 import { safeUUID } from "@/lib/uuid";
 import {
   computePortionMacros,
@@ -165,6 +166,16 @@ export function FoodSearchModal({
         fatG: f,
         dietType: userDietType,
         source: "My Food",
+      });
+      void contributeFoodToCommunityDb({
+        name: trimmed,
+        serving_label: qtyLabel,
+        serving_grams: 100,
+        kcal: Math.round(kcal),
+        protein_g: p,
+        carbs_g: c,
+        fat_g: f,
+        diet_type: userDietType,
       });
 
       if (alsoLogToMeal) {

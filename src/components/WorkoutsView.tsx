@@ -905,7 +905,8 @@ export function WorkoutsView({
             </div>
 
             {/* Exercise List */}
-            <div className="no-scrollbar mt-4 max-h-[420px] divide-y divide-[var(--border-card)] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)]/60">
+            <div className="relative mt-4">
+              <div className="no-scrollbar max-h-[58vh] lg:max-h-[62vh] divide-y divide-[var(--border-card)] overflow-y-auto overscroll-y-contain rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)]/60 pb-5">
               {loadingExercises ? (
                 <p className="py-10 text-center text-xs text-[var(--text-muted)]">
                   Loading offline exercise catalog...
@@ -1050,6 +1051,11 @@ export function WorkoutsView({
                   </div>
                 </div>
               )}
+              </div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-6 rounded-b-2xl bg-gradient-to-t from-[var(--bg-page)]/90 to-transparent"
+              />
             </div>
           </section>
 

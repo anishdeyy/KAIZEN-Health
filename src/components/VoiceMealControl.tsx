@@ -6,6 +6,8 @@ import {
   Loader2,
   Mic,
   MicOff,
+  Minus,
+  Plus,
   Search,
   Send,
   Trash2,
@@ -14,6 +16,9 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OfflineMealLog } from "@/lib/db";
 import { saveMealOfflineFirst } from "@/lib/sync";
+import { scaleLoggedMeal } from "@/lib/mealScaling";
+import { parseVoiceMealDeterministic } from "@/lib/voiceFallbackParser";
+import { contributeFoodToCommunityDb } from "@/lib/communityFoods";
 import { safeUUID } from "@/lib/uuid";
 import type { MealSlot } from "@/components/FoodSearchModal";
 
@@ -130,28 +135,48 @@ export function VoiceMealControl({
     }
     setParsing(true);
     setErrorMsg(null);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15_000);
+
     try {
       const res = await fetch("/api/voice-meal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ transcript: clean, defaultSlot }),
       });
       const data = (await res.json()) as {
         items?: ParsedVoiceMealItem[];
         error?: string;
       };
-      if (!res.ok || !data.items) {
-        setErrorMsg(data.error || "Could not parse voice input.");
-        return;
-      }
-      if (data.items.length === 0) {
-        setErrorMsg("No foods recognized. Try e.g. '2 roti aur 1 katori dal'.");
+      if (!res.ok || !data.items || data.items.length === 0) {
+        const localFallback = parseVoiceMealDeterministic(clean, defaultSlot);
+        if (localFallback.length > 0) {
+          setDetectedItems(localFallback);
+          return;
+        }
+        setErrorMsg(
+          data.error ||
+            "No foods recognized. Try e.g. '2 roti aur 1 katori dal' or '5 eggs and 4 bread'."
+        );
         return;
       }
       setDetectedItems(data.items);
-    } catch {
-      setErrorMsg("Network error while parsing voice meal.");
+    } catch (err) {
+      const localFallback = parseVoiceMealDeterministic(clean, defaultSlot);
+      if (localFallback.length > 0) {
+        setDetectedItems(localFallback);
+        return;
+      }
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setErrorMsg(
+          "Voice detection timed out after 15s. Please try again or shorten your sentence."
+        );
+      } else {
+        setErrorMsg("Could not parse voice meal. Please check connection and retry.");
+      }
     } finally {
+      clearTimeout(timeoutId);
       setParsing(false);
     }
   }
@@ -283,6 +308,16 @@ export function VoiceMealControl({
           created_at: new Date().toISOString(),
         });
         savedList.push(saved);
+
+        void contributeFoodToCommunityDb({
+          name: item.name,
+          serving_label: item.quantity_label,
+          serving_grams: item.estimated_grams,
+          kcal: Math.round(item.calories),
+          protein_g: Number(item.protein_g),
+          carbs_g: Number(item.carbs_g),
+          fat_g: Number(item.fat_g),
+        });
       }
       onMealsAdded(savedList);
       handleClose();
@@ -491,6 +526,86 @@ export function VoiceMealControl({
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="inline-flex items-center rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = scaleLoggedMeal(
+                                {
+                                  quantity_label: item.quantity_label,
+                                  kcal: item.calories,
+                                  protein_g: item.protein_g,
+                                  carbs_g: item.carbs_g,
+                                  fat_g: item.fat_g,
+                                },
+                                -1
+                              );
+                              if (res.action === "delete") {
+                                setDetectedItems((prev) =>
+                                  prev.filter((_, i) => i !== idx)
+                                );
+                              } else {
+                                const u = res.updatedMeal;
+                                setDetectedItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? {
+                                          ...row,
+                                          quantity_label:
+                                            u.quantity_label || row.quantity_label,
+                                          calories: u.kcal,
+                                          protein_g: u.protein_g,
+                                          carbs_g: u.carbs_g,
+                                          fat_g: u.fat_g,
+                                        }
+                                      : row
+                                  )
+                                );
+                              }
+                            }}
+                            aria-label={`Decrease ${item.name}`}
+                            className="px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--coral)]"
+                          >
+                            <Minus className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = scaleLoggedMeal(
+                                {
+                                  quantity_label: item.quantity_label,
+                                  kcal: item.calories,
+                                  protein_g: item.protein_g,
+                                  carbs_g: item.carbs_g,
+                                  fat_g: item.fat_g,
+                                },
+                                1
+                              );
+                              if (res.action === "update") {
+                                const u = res.updatedMeal;
+                                setDetectedItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? {
+                                          ...row,
+                                          quantity_label:
+                                            u.quantity_label || row.quantity_label,
+                                          calories: u.kcal,
+                                          protein_g: u.protein_g,
+                                          carbs_g: u.carbs_g,
+                                          fat_g: u.fat_g,
+                                        }
+                                      : row
+                                  )
+                                );
+                              }
+                            }}
+                            aria-label={`Increase ${item.name}`}
+                            className="border-l border-[var(--border-card)] px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--accent)]"
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                        </div>
                         <select
                           aria-label={`Meal slot for ${item.name}`}
                           value={item.meal_slot}

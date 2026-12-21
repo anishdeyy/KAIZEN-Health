@@ -10,6 +10,7 @@ import {
 } from "@/lib/nutritionGuard";
 import { formatAiErrorMessage } from "@/lib/aiError";
 import { checkRateLimit } from "@/lib/apiSecurity";
+import { parseVoiceMealDeterministic } from "@/lib/voiceFallbackParser";
 
 type MealSlot = "breakfast" | "lunch" | "snack" | "dinner";
 
@@ -98,15 +99,16 @@ export async function POST(request: Request) {
 
     const defaultSlot = normalizeSlot(body.defaultSlot, "lunch");
 
-    const prompt = `Parse this spoken meal description (may be English, Hindi, or Hinglish) into structured food items with realistic Indian household gram weights and nutrition:
+    const prompt = `Parse this spoken meal description (English, Hindi, or Hinglish) into structured food items with realistic household gram weights and nutrition:
 Spoken text: "${transcript}"
 Default meal_slot if not mentioned: "${defaultSlot}"
 
 Rules:
+- Convert spoken numbers ("one/two/five/six/ek/do/teen/chaar/paanch/chheh") to exact quantities (e.g. "five eggs" -> 5 boiled eggs, "six bread" -> 6 slices bread).
 - Map Hindi/Hinglish meal cues: subah/nashta -> breakfast, dopahar/lunch -> lunch, shaam/chai/snack -> snack, raat/dinner -> dinner.
-- Use clear English dish names (e.g. "Whole Wheat Roti", "Moong Dal Tadka", "Boiled Egg", "Whey Protein").
-- Provide quantity_label (e.g. "2 rotis", "1 katori (150g)", "3 eggs", "1 scoop (30g)").
-- Estimate realistic grams and kcal/protein_g/carbs_g/fat_g.`;
+- Use clear everyday English/Hinglish dish names (e.g. "Roti / Chapati (Plain Tawa)", "Moong Dal", "Boiled Egg (Whole)", "Bread Slice", "Whey Protein").
+- Provide quantity_label (e.g. "5 eggs", "6 slices", "2 rotis", "1 katori (150g)").
+- Estimate realistic total grams and kcal/protein_g/carbs_g/fat_g for that exact quantity.`;
 
     const ai = new GoogleGenAI({ apiKey });
     let responseText = "";
@@ -114,48 +116,53 @@ Rules:
 
     for (const model of MODEL_PRIORITY) {
       try {
-        const res = await ai.models.generateContent({
-          model,
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          config: {
-            ...(model !== "gemini-3.5-flash-lite"
-              ? { thinkingConfig: { thinkingBudget: 0 } }
-              : {}),
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                items: {
-                  type: Type.ARRAY,
+        const res = await Promise.race([
+          ai.models.generateContent({
+            model,
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            config: {
+              ...(model !== "gemini-3.5-flash-lite"
+                ? { thinkingConfig: { thinkingBudget: 0 } }
+                : {}),
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
                   items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      name: { type: Type.STRING },
-                      quantity_label: { type: Type.STRING },
-                      meal_slot: { type: Type.STRING },
-                      estimated_grams: { type: Type.NUMBER },
-                      kcal: { type: Type.NUMBER },
-                      protein_g: { type: Type.NUMBER },
-                      carbs_g: { type: Type.NUMBER },
-                      fat_g: { type: Type.NUMBER },
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        name: { type: Type.STRING },
+                        quantity_label: { type: Type.STRING },
+                        meal_slot: { type: Type.STRING },
+                        estimated_grams: { type: Type.NUMBER },
+                        kcal: { type: Type.NUMBER },
+                        protein_g: { type: Type.NUMBER },
+                        carbs_g: { type: Type.NUMBER },
+                        fat_g: { type: Type.NUMBER },
+                      },
+                      required: [
+                        "name",
+                        "quantity_label",
+                        "meal_slot",
+                        "estimated_grams",
+                        "kcal",
+                        "protein_g",
+                        "carbs_g",
+                        "fat_g",
+                      ],
                     },
-                    required: [
-                      "name",
-                      "quantity_label",
-                      "meal_slot",
-                      "estimated_grams",
-                      "kcal",
-                      "protein_g",
-                      "carbs_g",
-                      "fat_g",
-                    ],
                   },
                 },
+                required: ["items"],
               },
-              required: ["items"],
             },
-          },
-        });
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("Voice model timed out")), 10_000)
+          ),
+        ]);
         responseText = res.text ?? "";
         if (responseText) break;
       } catch (err) {
@@ -164,6 +171,16 @@ Rules:
     }
 
     if (!responseText) {
+      const deterministicItems = parseVoiceMealDeterministic(
+        transcript,
+        defaultSlot
+      );
+      if (deterministicItems.length > 0) {
+        return NextResponse.json({
+          items: deterministicItems,
+          usedFallback: true,
+        });
+      }
       return NextResponse.json(
         {
           error: formatAiErrorMessage(
@@ -177,6 +194,16 @@ Rules:
 
     const parsed = JSON.parse(responseText) as { items?: RawVoiceItem[] };
     const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
+    if (rawItems.length === 0) {
+      const deterministicItems = parseVoiceMealDeterministic(
+        transcript,
+        defaultSlot
+      );
+      return NextResponse.json({
+        items: deterministicItems,
+        usedFallback: deterministicItems.length > 0,
+      });
+    }
 
     let candidates: DbFoodCandidate[] = [];
     const firstTerms = rawItems

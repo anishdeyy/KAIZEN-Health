@@ -332,14 +332,16 @@ export function BottomNav({
         <AiScannerModal
           open={scannerOpen}
           initialTab="meal"
-          onClose={() => setScannerOpen(false)}
+          onClose={() => {
+            setScannerOpen(false);
+            router.refresh();
+          }}
           supabase={supabase}
           userId={activeUserId}
           todayDate={todayDate || getTodayIST()}
           defaultSlot="snack"
           onMealLogged={(meal) => {
             onGlobalMealLogged?.(meal);
-            router.refresh();
           }}
           onStepsScanned={(steps) => handleGlobalStepsScanned(steps)}
         />

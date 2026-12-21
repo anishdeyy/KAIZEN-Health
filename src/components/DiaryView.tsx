@@ -34,6 +34,7 @@ import {
   updateMealOfflineFirst,
 } from "@/lib/sync";
 import { scaleLoggedMeal } from "@/lib/mealScaling";
+import { contributeFoodToCommunityDb } from "@/lib/communityFoods";
 import {
   computePortionMacros,
   formatFoodDisplayName,
@@ -449,6 +450,16 @@ export function DiaryView({
         dietType: userDietType,
         source: "My Food",
       });
+      void contributeFoodToCommunityDb({
+        name: cleanName,
+        serving_label: cleanPortion,
+        serving_grams: 100,
+        kcal: Math.round(kcalVal),
+        protein_g: proteinVal,
+        carbs_g: carbsVal,
+        fat_g: fatVal,
+        diet_type: userDietType,
+      });
       setMenuRefreshTick((t) => t + 1);
 
       if (slot) {
@@ -605,9 +616,9 @@ export function DiaryView({
             ) : undefined
           }
         >
-          <div className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-card)]/90 px-3 py-1 text-xs font-medium text-[var(--text-primary)]">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
-            <span className="truncate">{smartReminderText}</span>
+          <div className="mt-2 flex w-full max-w-full items-start gap-2 rounded-2xl border border-[var(--accent)]/40 bg-[var(--bg-card)]/90 px-3 py-1.5 text-xs font-medium leading-snug text-[var(--text-primary)] whitespace-normal">
+            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
+            <span className="min-w-0 flex-1 break-words">{smartReminderText}</span>
           </div>
           {statusMessage && (
             <p
@@ -763,7 +774,7 @@ export function DiaryView({
                       String(Math.round(item.serving_grams || 150))
                     );
                   }}
-                  listMaxHeightClass="no-scrollbar max-h-[340px] overflow-y-auto overscroll-contain"
+                  listMaxHeightClass="no-scrollbar max-h-[58vh] lg:max-h-[62vh] overflow-y-auto overscroll-y-contain"
                   belowSearchSlot={
                     <div className="grid grid-cols-2 gap-2.5">
                       <VoiceMealControl
@@ -867,7 +878,7 @@ export function DiaryView({
                     <div
                       role="tablist"
                       aria-label="Food catalog tabs"
-                      className="grid grid-cols-4 gap-1 border-b border-[var(--border-card)] pb-2"
+                      className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-[var(--border-card)] pb-2"
                     >
                       {(
                         [
@@ -889,7 +900,7 @@ export function DiaryView({
                           role="tab"
                           aria-selected={diaryTab === tab.id}
                           onClick={() => setDiaryTab(tab.id)}
-                          className={`truncate rounded-full px-2 py-1.5 text-center text-[11px] font-semibold transition-colors ${
+                          className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                             diaryTab === tab.id
                               ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                               : "border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -902,7 +913,7 @@ export function DiaryView({
                   }
                   overrideBodySlot={
                     diaryTab === "combos" ? (
-                      <div className="no-scrollbar max-h-[340px] space-y-2.5 overflow-y-auto pr-0.5">
+                      <div className="no-scrollbar max-h-[58vh] lg:max-h-[62vh] space-y-2.5 overflow-y-auto overscroll-y-contain pr-0.5">
                         {savedCombos.length === 0 ? (
                           <div className="rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] p-6 text-center">
                             <p className="text-sm font-semibold">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -325,6 +325,30 @@ export function TodayDashboard({
 
   // Header & collapsible UI state
   const [menuOpen, setMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handlePointerDown(e: PointerEvent) {
+      if (
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(e.target as Node)
+      ) {
+        setMenuOpen(false);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
   const [dateModalOpen, setDateModalOpen] = useState(false);
   const [calYear, setCalYear] = useState<number>(() => Number(todayDate.slice(0, 4)) || 2026);
   const [calMonth, setCalMonth] = useState<number>(() => Number(todayDate.slice(5, 7)) || 12);
@@ -1053,6 +1077,7 @@ export function TodayDashboard({
   ]);
 
   async function handleSignOut() {
+    setMenuOpen(false);
     await clearPrivateLocalCache();
     await supabase.auth.signOut();
     router.replace("/login");
@@ -1215,7 +1240,7 @@ export function TodayDashboard({
                 syncing={syncing}
               />
               <ThemeToggle />
-              <div className="relative">
+              <div ref={profileMenuRef} className="relative">
                 <button
                   type="button"
                   onClick={() => setMenuOpen((prev) => !prev)}
@@ -1228,7 +1253,7 @@ export function TodayDashboard({
                 </button>
 
                 {menuOpen && (
-                  <div className="absolute right-0 z-30 mt-2 w-48 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-1.5 shadow-xl">
+                  <div className="absolute left-0 z-50 mt-2 min-w-[190px] rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-1.5 shadow-xl sm:left-auto sm:right-0">
                     <Link
                       href="/onboarding"
                       onClick={() => setMenuOpen(false)}
