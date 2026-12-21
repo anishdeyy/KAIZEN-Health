@@ -14,15 +14,39 @@ import {
   type UserProfileRecord,
 } from "@/lib/nutrition";
 import { verifyNutritionItem, type DbFoodCandidate } from "@/lib/nutritionGuard";
+import { getUsableProtein } from "@/lib/proteinQuality";
 import { getCoachChatModel, getCoachFallbackModel } from "@/lib/llmProvider";
 
 export type MealSlot = "breakfast" | "lunch" | "snack" | "dinner";
 export type CoachIntent =
   | "add_meal"
   | "save_custom_food"
+  | "save_global_food"
   | "add_water"
   | "scan_image"
   | "advise";
+
+export interface CoachSavedGlobalFoodRow {
+  id: string;
+  food_id: number | null;
+  user_id: string;
+  name: string;
+  serving_label: string;
+  serving_grams: number;
+  kcal: number;
+  protein_g: number;
+  usable_protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  kcal_100g: number;
+  protein_100g: number;
+  carbs_100g: number;
+  fat_100g: number;
+  fiber_100g: number;
+  diet_type: "veg" | "egg" | "non_veg";
+  source: string;
+  created_at: string;
+}
 
 export interface CoachSavedCustomFoodRow {
   id: string;
@@ -76,10 +100,23 @@ const CoachMealItemSchema = z.object({
   fat_g: z.number(),
 });
 
+const CoachGlobalFoodItemSchema = z.object({
+  name: z.string(),
+  serving_label: z.string(),
+  serving_grams: z.number(),
+  kcal: z.number(),
+  protein_g: z.number(),
+  carbs_g: z.number(),
+  fat_g: z.number(),
+  fiber_g: z.number().optional(),
+  diet_type: z.enum(["veg", "egg", "non_veg"]).optional(),
+});
+
 const CoachPlanSchema = z.object({
   intent: z.enum([
     "add_meal",
     "save_custom_food",
+    "save_global_food",
     "add_water",
     "scan_image",
     "advise",
@@ -87,9 +124,28 @@ const CoachPlanSchema = z.object({
   reply: z.string(),
   logMeals: z.array(CoachMealItemSchema).default([]),
   saveCustomFoods: z.array(CoachMealItemSchema).default([]),
+  saveGlobalFoods: z.array(CoachGlobalFoodItemSchema).default([]),
   logWaterMl: z.number().default(0),
   suggestedMeals: z.array(CoachMealItemSchema).default([]),
 });
+
+function inferFoodDietType(
+  raw: string | undefined,
+  dishName: string
+): "veg" | "egg" | "non_veg" {
+  if (raw === "non_veg" || raw === "egg" || raw === "veg") return raw;
+  if (
+    /\b(chicken|mutton|lamb|goat|fish|prawn|prawns|shrimp|crab|bhetki|rohu|katla|keema|meat|beef|pork|tuna|salmon)\b/i.test(
+      dishName
+    )
+  ) {
+    return "non_veg";
+  }
+  if (/\b(egg|eggs|anda|omelette|omlet|bhurji)\b/i.test(dishName)) {
+    return "egg";
+  }
+  return "veg";
+}
 
 function sanitizeFoodText(raw: string, maxLen = 100): string {
   return String(raw || "")
@@ -185,10 +241,13 @@ const CoachGraphState = Annotation.Root({
   plannedReply: Annotation<string>(),
   plannedLogMeals: Annotation<CoachMealProposal[]>(),
   plannedSaveCustomFoods: Annotation<CoachMealProposal[]>(),
+  plannedSaveGlobalFoods: Annotation<Array<z.infer<typeof CoachGlobalFoodItemSchema>>>(),
   plannedLogWaterMl: Annotation<number>(),
   plannedSuggestedMeals: Annotation<CoachMealProposal[]>(),
   loggedMeals: Annotation<CoachLoggedMealRow[]>(),
   savedCustomFoods: Annotation<CoachSavedCustomFoodRow[]>(),
+  savedGlobalFoods: Annotation<CoachSavedGlobalFoodRow[]>(),
+  globalFoodErrors: Annotation<string[]>(),
   loggedWaterMl: Annotation<number>(),
   newTodayWaterMl: Annotation<number>(),
   suggestedMeals: Annotation<CoachMealProposal[]>(),
@@ -213,6 +272,7 @@ export interface RunCoachGraphOutput {
   intent: CoachIntent;
   loggedMeals: CoachLoggedMealRow[];
   savedCustomFoods: CoachSavedCustomFoodRow[];
+  savedGlobalFoods: CoachSavedGlobalFoodRow[];
   loggedWaterMl: number;
   newTodayWaterMl: number;
   suggestedMeals: CoachMealProposal[];
@@ -271,7 +331,7 @@ export async function runCoachGraph(
         .eq("user_id", state.userId)
         .eq("is_archived", false)
         .order("created_at", { ascending: false })
-        .limit(8),
+        .limit(12),
       supabase
         .from("step_logs")
         .select("log_date, steps, water_ml")
@@ -454,8 +514,13 @@ CONVERSATIONAL GREETING RULE:
 IDENTITY & ANTI-HALLUCINATION RULES:
 - ALWAYS address the user by their exact profile name (${firstName}).
 - Use plain everyday terms ("Add", "Added to Breakfast") instead of technical words like "log/logged".
-- Only populate "saveCustomFoods" (and set intent="save_custom_food", leaving "logMeals" EMPTY!) when the user asks to save/store a dish in their menu, My Foods, permanent list, or favorites (e.g. "save this in menu", "add to my foods", "save permanent", "add to favorites").
-- Only populate "logMeals" when the user explicitly asks to add/ate food right now to Breakfast/Lunch/Snack/Dinner (or attaches a food photo asking to log it), and set intent="add_meal" or "scan_image".
+- IMPORTANT — GLOBAL MAIN MENU SAVE ("saveGlobalFoods"):
+  When the user asks to "add this meal/dish to the main menu", "save this to the menu/database", "add it globally", or shares a recipe/combo to add to the main menu (e.g., "add 5 eggs with 6 bread to main menu", "add bread omelette to database"):
+  * Set intent="save_global_food" and populate "saveGlobalFoods" with { name, serving_label, serving_grams, kcal, protein_g, carbs_g, fat_g, fiber_g, diet_type }.
+  * Leave "logMeals" EMPTY unless the user ALSO explicitly asked to log/add it to today's Breakfast/Lunch/Snack/Dinner.
+  * If they say "this meal" or "this dish", pull the exact dish details from their message, attached photo, or the most recent dish discussed in chat history.
+- Only populate "saveCustomFoods" (and set intent="save_custom_food", leaving "logMeals" EMPTY) when the user asks to save only to their personal "My Foods" or "favorites".
+- Only populate "logMeals" when the user explicitly asks to log/add food they ate today to Breakfast/Lunch/Snack/Dinner (or attaches a food photo asking to log it), and set intent="add_meal" or "scan_image".
 - Only populate "logWaterMl" (in ml, e.g. 250 per glass, 1000 per liter) when the user explicitly states they drank or want to add water, and set intent="add_water".
 - Put meal suggestions you are merely recommending in "suggestedMeals" (so the UI renders 1-tap "+ Add" chips), with intent="advise".
 
@@ -574,7 +639,7 @@ RESPONSE RULES:
         const jsonPromptMessages = [
           ...messages.slice(0, -1),
           new HumanMessage(
-            `${state.userMessage}\n\nRespond ONLY with valid JSON matching keys: {"intent":"advise"|"add_meal"|"save_custom_food"|"add_water"|"scan_image","reply":"...","logMeals":[],"saveCustomFoods":[],"logWaterMl":0,"suggestedMeals":[]}`
+            `${state.userMessage}\n\nRespond ONLY with valid JSON matching keys: {"intent":"advise"|"add_meal"|"save_custom_food"|"save_global_food"|"add_water"|"scan_image","reply":"...","logMeals":[],"saveCustomFoods":[],"saveGlobalFoods":[],"logWaterMl":0,"suggestedMeals":[]}`
           ),
         ];
         const raw = await primaryModel.invoke(jsonPromptMessages);
@@ -586,6 +651,7 @@ RESPONSE RULES:
             reply: text.trim(),
             logMeals: [],
             saveCustomFoods: [],
+            saveGlobalFoods: [],
             logWaterMl: 0,
             suggestedMeals: [],
           };
@@ -618,6 +684,7 @@ RESPONSE RULES:
             reply: text.trim(),
             logMeals: [],
             saveCustomFoods: [],
+            saveGlobalFoods: [],
             logWaterMl: 0,
             suggestedMeals: [],
           };
@@ -635,6 +702,7 @@ RESPONSE RULES:
             reply: `Hey ${state.firstName}, let me know what meal or workout you'd like help with today!`,
             logMeals: plan?.logMeals ?? [],
             saveCustomFoods: plan?.saveCustomFoods ?? [],
+            saveGlobalFoods: plan?.saveGlobalFoods ?? [],
             logWaterMl: plan?.logWaterMl ?? 0,
             suggestedMeals: plan?.suggestedMeals ?? [],
           };
@@ -650,6 +718,7 @@ RESPONSE RULES:
         ...m,
         meal_slot: normalizeMealSlot(m.meal_slot),
       })),
+      plannedSaveGlobalFoods: resolvedPlan.saveGlobalFoods ?? [],
       plannedLogWaterMl: Math.round(Number(resolvedPlan.logWaterMl) || 0),
       plannedSuggestedMeals: resolvedPlan.suggestedMeals.map((m) => ({
         ...m,
@@ -668,6 +737,8 @@ RESPONSE RULES:
 
     const loggedMeals: CoachLoggedMealRow[] = [];
     const savedCustomFoods: CoachSavedCustomFoodRow[] = [];
+    const savedGlobalFoods: CoachSavedGlobalFoodRow[] = [];
+    const globalFoodErrors: string[] = [];
     let loggedWaterMl = 0;
     let newTodayWaterMl = state.todayWaterMl;
     const suggestedMeals: CoachMealProposal[] = [];
@@ -676,6 +747,7 @@ RESPONSE RULES:
     const allProposed = [
       ...(state.plannedLogMeals ?? []),
       ...(state.plannedSaveCustomFoods ?? []),
+      ...(state.plannedSaveGlobalFoods ?? []),
       ...(state.plannedSuggestedMeals ?? []),
     ];
     let dbCandidates: DbFoodCandidate[] = [];
@@ -790,6 +862,119 @@ RESPONSE RULES:
       }
     }
 
+    // Global Main Menu saves (public.contribute_verified_food + user_custom_foods)
+    for (const item of (state.plannedSaveGlobalFoods ?? []).slice(0, 6)) {
+      const cleanName = sanitizeFoodText(item.name || "", 100);
+      if (cleanName.length < 2) {
+        globalFoodErrors.push("Dish name must be at least 2 characters.");
+        continue;
+      }
+      const cleanServing = sanitizeFoodText(item.serving_label || "1 serving", 50) || "1 serving";
+      const safeGrams = Math.max(10, Math.min(1500, Math.round(Number(item.serving_grams) || 100)));
+      const verified = verifyNutritionItem(
+        {
+          name: cleanName,
+          serving_label: cleanServing,
+          estimated_grams: safeGrams,
+          kcal: Number(item.kcal) || 0,
+          protein_g: Number(item.protein_g) || 0,
+          carbs_g: Number(item.carbs_g) || 0,
+          fat_g: Number(item.fat_g) || 0,
+        },
+        dbCandidates
+      );
+
+      const grams = Math.max(10, verified.estimated_grams || safeGrams);
+      const scale = 100 / grams;
+      let p100 = Math.round(verified.protein_g * scale * 10) / 10;
+      let c100 = Math.round(verified.carbs_g * scale * 10) / 10;
+      let f100 = Math.round(verified.fat_g * scale * 10) / 10;
+      const sum100 = p100 + c100 + f100;
+      if (sum100 > 100) {
+        const norm = 100 / sum100;
+        p100 = Math.round(p100 * norm * 10) / 10;
+        c100 = Math.round(c100 * norm * 10) / 10;
+        f100 = Math.round(f100 * norm * 10) / 10;
+      }
+      const fib100 = Math.max(
+        0,
+        Math.min(45, Math.round((Number(item.fiber_g) || 0) * scale * 10) / 10)
+      );
+      const kcal100 = Math.min(900, Math.round(verified.kcal * scale * 10) / 10);
+      const dietType = inferFoodDietType(item.diet_type, verified.name);
+      const usableProteinG = getUsableProtein(verified.name, verified.protein_g);
+
+      const { data: rpcId, error: rpcErr } = await supabase.rpc(
+        "contribute_verified_food",
+        {
+          p_name: verified.name,
+          p_local_names: verified.name.toLowerCase(),
+          p_aliases: verified.name.toLowerCase(),
+          p_serving_label: verified.serving_label,
+          p_serving_grams: grams,
+          p_kcal_100g: kcal100,
+          p_protein_100g: p100,
+          p_carbs_100g: c100,
+          p_fat_100g: f100,
+          p_fiber_100g: fib100,
+          p_diet_type: dietType,
+          p_cuisine: "indian",
+          p_region: "Pan-India",
+        }
+      );
+
+      if (rpcErr || rpcId == null) {
+        globalFoodErrors.push(
+          rpcErr?.message || `Failed to save ${verified.name} to main menu.`
+        );
+        continue;
+      }
+
+      const customId = crypto.randomUUID();
+      await supabase
+        .from("user_custom_foods")
+        .insert({
+          id: customId,
+          user_id: state.userId,
+          name: verified.name,
+          local_names: verified.name.toLowerCase(),
+          aliases: verified.name.toLowerCase(),
+          serving_label: verified.serving_label,
+          serving_grams: grams,
+          kcal_100g: kcal100,
+          protein_100g: p100,
+          carbs_100g: c100,
+          fat_100g: f100,
+          fiber_100g: fib100,
+          diet_type: dietType,
+          cuisine: "indian",
+          source: "Community Verified",
+        })
+        .then(() => undefined, () => undefined);
+
+      savedGlobalFoods.push({
+        id: customId,
+        food_id: Number(rpcId),
+        user_id: state.userId,
+        name: verified.name,
+        serving_label: verified.serving_label,
+        serving_grams: grams,
+        kcal: verified.kcal,
+        protein_g: verified.protein_g,
+        usable_protein_g: usableProteinG,
+        carbs_g: verified.carbs_g,
+        fat_g: verified.fat_g,
+        kcal_100g: kcal100,
+        protein_100g: p100,
+        carbs_100g: c100,
+        fat_100g: f100,
+        fiber_100g: fib100,
+        diet_type: dietType,
+        source: "Community Verified",
+        created_at: new Date().toISOString(),
+      });
+    }
+
     const addWater = Math.round(Number(state.plannedLogWaterMl) || 0);
     if (addWater > 0 && addWater <= 4000) {
       const candidateTotal = Math.min(10000, state.todayWaterMl + addWater);
@@ -836,6 +1021,8 @@ RESPONSE RULES:
     return {
       loggedMeals,
       savedCustomFoods,
+      savedGlobalFoods,
+      globalFoodErrors,
       loggedWaterMl,
       newTodayWaterMl,
       suggestedMeals,
@@ -857,9 +1044,19 @@ RESPONSE RULES:
 
     const hadDbMealWrite = (state.loggedMeals ?? []).length > 0;
     const hadDbCustomWrite = (state.savedCustomFoods ?? []).length > 0;
+    const hadDbGlobalWrite = (state.savedGlobalFoods ?? []).length > 0;
+    const hadGlobalErr = (state.globalFoodErrors ?? []).length > 0;
     const hadDbWaterWrite = (state.loggedWaterMl ?? 0) > 0;
 
-    if (
+    if (hadGlobalErr && !hadDbGlobalWrite) {
+      const errDetail = state.globalFoodErrors[0];
+      replyText = `Could not save to the main menu: ${errDetail}`;
+    } else if (hadDbGlobalWrite) {
+      const names = (state.savedGlobalFoods ?? []).map((f) => f.name).join(", ");
+      if (!/\bmain menu\b/i.test(replyText)) {
+        replyText = `Added **${names}** to the main menu for everyone!\n\n${replyText}`;
+      }
+    } else if (
       hadDbCustomWrite &&
       !/(saved .* my foods|added .* my foods)/i.test(replyText)
     ) {
@@ -871,11 +1068,13 @@ RESPONSE RULES:
     if (
       !hadDbMealWrite &&
       !hadDbCustomWrite &&
+      !hadDbGlobalWrite &&
       !hadDbWaterWrite &&
-      /\b(i have added|added to your|i've added|logged to your)\b/i.test(
+      /\b(i have added|added to your|i've added|logged to your|added .* main menu)\b/i.test(
         replyText
       ) &&
-      (state.plannedLogMeals?.length || 0) > 0
+      ((state.plannedLogMeals?.length || 0) > 0 ||
+        (state.plannedSaveGlobalFoods?.length || 0) > 0)
     ) {
       replyText +=
         "\n\n*(Note: Could not save automatically right now — please tap `+ Add` below or add from Diary.)*";
@@ -958,10 +1157,13 @@ RESPONSE RULES:
     plannedReply: "",
     plannedLogMeals: [],
     plannedSaveCustomFoods: [],
+    plannedSaveGlobalFoods: [],
     plannedLogWaterMl: 0,
     plannedSuggestedMeals: [],
     loggedMeals: [],
     savedCustomFoods: [],
+    savedGlobalFoods: [],
+    globalFoodErrors: [],
     loggedWaterMl: 0,
     newTodayWaterMl: 0,
     suggestedMeals: [],
@@ -976,6 +1178,7 @@ RESPONSE RULES:
       intent: "advise",
       loggedMeals: [],
       savedCustomFoods: [],
+      savedGlobalFoods: [],
       loggedWaterMl: 0,
       newTodayWaterMl: 0,
       suggestedMeals: [],
@@ -987,6 +1190,7 @@ RESPONSE RULES:
     intent: finalState.plannedIntent,
     loggedMeals: finalState.loggedMeals ?? [],
     savedCustomFoods: finalState.savedCustomFoods ?? [],
+    savedGlobalFoods: finalState.savedGlobalFoods ?? [],
     loggedWaterMl: finalState.loggedWaterMl ?? 0,
     newTodayWaterMl: finalState.newTodayWaterMl ?? 0,
     suggestedMeals: finalState.suggestedMeals ?? [],

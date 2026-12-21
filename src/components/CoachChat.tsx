@@ -65,6 +65,28 @@ interface CoachSavedCustomFood {
   created_at: string;
 }
 
+interface CoachSavedGlobalFood {
+  id: string;
+  food_id: number | null;
+  user_id: string;
+  name: string;
+  serving_label: string;
+  serving_grams: number;
+  kcal: number;
+  protein_g: number;
+  usable_protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  kcal_100g: number;
+  protein_100g: number;
+  carbs_100g: number;
+  fat_100g: number;
+  fiber_100g: number;
+  diet_type: DietType;
+  source: string;
+  created_at: string;
+}
+
 export interface CoachChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -73,6 +95,7 @@ export interface CoachChatMessage {
   imagePreview?: string;
   loggedMeals?: CoachLoggedMeal[];
   savedCustomFoods?: CoachSavedCustomFood[];
+  savedGlobalFoods?: CoachSavedGlobalFood[];
   loggedWaterMl?: number;
   suggestedMeals?: CoachSuggestedMeal[];
 }
@@ -392,10 +415,61 @@ export function CoachChat({
   async function syncCoachMetaToDexie(meta: {
     loggedMeals?: CoachLoggedMeal[];
     savedCustomFoods?: CoachSavedCustomFood[];
+    savedGlobalFoods?: CoachSavedGlobalFood[];
     loggedWaterMl?: number;
     newTodayWaterMl?: number;
   }) {
     const db = getDb();
+    if (meta.savedGlobalFoods && meta.savedGlobalFoods.length > 0 && db) {
+      for (const gf of meta.savedGlobalFoods) {
+        const hashName = (gf.id || gf.name)
+          .split("")
+          .reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 900000, 100000);
+        const numericId =
+          gf.food_id && Number.isFinite(gf.food_id)
+            ? gf.food_id
+            : -(hashName + 300000);
+        await db.foods.put({
+          id: numericId,
+          name: gf.name,
+          local_names: gf.name.toLowerCase(),
+          aliases: gf.name.toLowerCase(),
+          serving_label: gf.serving_label,
+          serving_grams: gf.serving_grams,
+          kcal_100g: gf.kcal_100g,
+          protein_100g: gf.protein_100g,
+          carbs_100g: gf.carbs_100g,
+          fat_100g: gf.fat_100g,
+          fiber_100g: gf.fiber_100g,
+          diet_type: gf.diet_type,
+          source: gf.source || "Community Verified",
+          cuisine: "indian",
+          region: "Pan-India",
+          is_core_offline: true,
+        });
+        await db.custom_foods.put({
+          id: gf.id,
+          user_id: userId,
+          name: gf.name,
+          local_names: gf.name.toLowerCase(),
+          aliases: gf.name.toLowerCase(),
+          serving_label: gf.serving_label,
+          serving_grams: gf.serving_grams,
+          kcal_100g: gf.kcal_100g,
+          protein_100g: gf.protein_100g,
+          carbs_100g: gf.carbs_100g,
+          fat_100g: gf.fat_100g,
+          fiber_100g: gf.fiber_100g,
+          diet_type: gf.diet_type,
+          cuisine: "indian",
+          source: gf.source || "Community Verified",
+          is_favorite: true,
+          created_at: gf.created_at,
+          synced: 1,
+          deleted: 0,
+        });
+      }
+    }
     if (meta.savedCustomFoods && meta.savedCustomFoods.length > 0 && db) {
       for (const cf of meta.savedCustomFoods) {
         await db.custom_foods.put({
@@ -586,6 +660,7 @@ export function CoachChat({
             const parsedMeta = JSON.parse(rawMeta) as {
               loggedMeals?: CoachLoggedMeal[];
               savedCustomFoods?: CoachSavedCustomFood[];
+              savedGlobalFoods?: CoachSavedGlobalFood[];
               loggedWaterMl?: number;
               newTodayWaterMl?: number;
               suggestedMeals?: CoachSuggestedMeal[];
@@ -599,6 +674,7 @@ export function CoachChat({
                       content: cleanText,
                       loggedMeals: parsedMeta.loggedMeals,
                       savedCustomFoods: parsedMeta.savedCustomFoods,
+                      savedGlobalFoods: parsedMeta.savedGlobalFoods,
                       loggedWaterMl: parsedMeta.loggedWaterMl,
                       suggestedMeals: parsedMeta.suggestedMeals,
                     }
@@ -851,6 +927,25 @@ export function CoachChat({
                         </span>
                       </div>
                     ) : null}
+
+                    {/* Server-Confirmed Saved to Main Menu (Global) */}
+                    {m.savedGlobalFoods && m.savedGlobalFoods.length > 0 && (
+                      <div className="flex flex-col gap-1.5">
+                        {m.savedGlobalFoods.map((gf) => (
+                          <div
+                            key={gf.id}
+                            className="inline-flex items-center gap-2 rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3.5 py-2 text-xs font-semibold text-[var(--accent)]"
+                          >
+                            <CheckCircle2 className="h-4 w-4 shrink-0" />
+                            <span>
+                              Saved to Main Menu (Global) · {gf.name} ·{" "}
+                              {gf.serving_label} · {Math.round(gf.kcal)} kcal ·{" "}
+                              {gf.usable_protein_g}g usable protein
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Server-Confirmed Saved to My Foods */}
                     {m.savedCustomFoods && m.savedCustomFoods.length > 0 && (
