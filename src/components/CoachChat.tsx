@@ -415,13 +415,20 @@ export function CoachChat({
   async function syncCoachMetaToDexie(meta: {
     loggedMeals?: CoachLoggedMeal[];
     savedCustomFoods?: CoachSavedCustomFood[];
+    savedGlobalFood?: CoachSavedGlobalFood | null;
     savedGlobalFoods?: CoachSavedGlobalFood[];
     loggedWaterMl?: number;
     newTodayWaterMl?: number;
   }) {
     const db = getDb();
-    if (meta.savedGlobalFoods && meta.savedGlobalFoods.length > 0 && db) {
-      for (const gf of meta.savedGlobalFoods) {
+    const globalList =
+      meta.savedGlobalFoods && meta.savedGlobalFoods.length > 0
+        ? meta.savedGlobalFoods
+        : meta.savedGlobalFood
+          ? [meta.savedGlobalFood]
+          : [];
+    if (globalList.length > 0 && db) {
+      for (const gf of globalList) {
         const hashName = (gf.id || gf.name)
           .split("")
           .reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 900000, 100000);
@@ -660,12 +667,19 @@ export function CoachChat({
             const parsedMeta = JSON.parse(rawMeta) as {
               loggedMeals?: CoachLoggedMeal[];
               savedCustomFoods?: CoachSavedCustomFood[];
+              savedGlobalFood?: CoachSavedGlobalFood | null;
               savedGlobalFoods?: CoachSavedGlobalFood[];
               loggedWaterMl?: number;
               newTodayWaterMl?: number;
               suggestedMeals?: CoachSuggestedMeal[];
             };
             await syncCoachMetaToDexie(parsedMeta);
+            const resolvedGlobals =
+              parsedMeta.savedGlobalFoods && parsedMeta.savedGlobalFoods.length > 0
+                ? parsedMeta.savedGlobalFoods
+                : parsedMeta.savedGlobalFood
+                  ? [parsedMeta.savedGlobalFood]
+                  : undefined;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
@@ -674,7 +688,7 @@ export function CoachChat({
                       content: cleanText,
                       loggedMeals: parsedMeta.loggedMeals,
                       savedCustomFoods: parsedMeta.savedCustomFoods,
-                      savedGlobalFoods: parsedMeta.savedGlobalFoods,
+                      savedGlobalFoods: resolvedGlobals,
                       loggedWaterMl: parsedMeta.loggedWaterMl,
                       suggestedMeals: parsedMeta.suggestedMeals,
                     }
@@ -928,7 +942,7 @@ export function CoachChat({
                       </div>
                     ) : null}
 
-                    {/* Server-Confirmed Saved to Main Menu (Global) */}
+                    {/* Server-Confirmed Saved to Global Menu */}
                     {m.savedGlobalFoods && m.savedGlobalFoods.length > 0 && (
                       <div className="flex flex-col gap-1.5">
                         {m.savedGlobalFoods.map((gf) => (
@@ -938,9 +952,8 @@ export function CoachChat({
                           >
                             <CheckCircle2 className="h-4 w-4 shrink-0" />
                             <span>
-                              Saved to Main Menu (Global) · {gf.name} ·{" "}
-                              {gf.serving_label} · {Math.round(gf.kcal)} kcal ·{" "}
-                              {gf.usable_protein_g}g usable protein
+                              Saved to Global Menu · {gf.name} ({gf.serving_label}{" "}
+                              · {Math.round(gf.kcal)} kcal)
                             </span>
                           </div>
                         ))}

@@ -963,13 +963,19 @@ export async function mergeRemoteFoodSearch(
     });
     if (!rpcRes.error && Array.isArray(rpcRes.data)) {
       remoteRows = rpcRes.data as FoodItem[];
-    } else {
+    }
+    if (rpcRes.error || remoteRows.length < maxResults) {
+      const tokens = trimmed.split(/\s+/).filter((t) => t.length >= 2);
+      const tokenFilter =
+        tokens.length > 1
+          ? tokens.map((t) => `name.ilike.%${t}%`).join(",")
+          : `name.ilike.%${trimmed}%`;
       let req = supabase
         .from("foods")
         .select(
-          "id, name, local_names, serving_label, serving_grams, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, diet_type, source"
+          "id, name, local_names, aliases, serving_label, serving_grams, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, diet_type, source, cuisine, region, is_core_offline"
         )
-        .ilike("name", `%${trimmed}%`)
+        .or(tokenFilter)
         .limit(maxResults);
       if (dietFilter === "veg") {
         req = req.eq("diet_type", "veg");
@@ -977,7 +983,37 @@ export async function mergeRemoteFoodSearch(
         req = req.in("diet_type", ["veg", "egg"]);
       }
       const { data } = await req;
-      if (data) remoteRows = data as FoodItem[];
+      if (data) remoteRows = [...remoteRows, ...(data as FoodItem[])];
+    }
+
+    // Also include matching user_custom_foods so newly contributed personal/global items always surface
+    const { data: customData } = await supabase
+      .from("user_custom_foods")
+      .select(
+        "name, local_names, aliases, serving_label, serving_grams, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, diet_type, cuisine, source"
+      )
+      .ilike("name", `%${trimmed}%`)
+      .limit(10);
+    if (customData && customData.length > 0) {
+      const customMapped: FoodItem[] = customData.map((r, i) => ({
+        id: -800000 - i,
+        name: String(r.name),
+        local_names: (r.local_names as string | null) ?? null,
+        aliases: (r.aliases as string | null) ?? undefined,
+        serving_label: String(r.serving_label || "1 serving"),
+        serving_grams: Number(r.serving_grams || 100),
+        kcal_100g: Number(r.kcal_100g || 0),
+        protein_100g: Number(r.protein_100g || 0),
+        carbs_100g: Number(r.carbs_100g || 0),
+        fat_100g: Number(r.fat_100g || 0),
+        fiber_100g: Number(r.fiber_100g || 0),
+        diet_type: (r.diet_type as FoodItem["diet_type"]) || "veg",
+        source: String(r.source || "My Food"),
+        cuisine: String(r.cuisine || "indian"),
+        is_custom: true,
+        is_favorite: true,
+      }));
+      remoteRows = [...customMapped, ...remoteRows];
     }
   } catch {
     return localHits;

@@ -96,6 +96,7 @@ export async function POST(request: Request) {
           const metaPayload = JSON.stringify({
             loggedMeals: result.loggedMeals,
             savedCustomFoods: result.savedCustomFoods,
+            savedGlobalFood: result.savedGlobalFoods[0] ?? null,
             savedGlobalFoods: result.savedGlobalFoods,
             loggedWaterMl: result.loggedWaterMl,
             newTodayWaterMl: result.newTodayWaterMl,

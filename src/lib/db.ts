@@ -377,6 +377,8 @@ export function scoreFoodQuery(
   if (score >= 40) {
     if (item.source === "Curated Hinglish") {
       score += 8;
+    } else if (item.source === "Community Verified") {
+      score += 6;
     } else if (item.source?.includes("Curated") || item.cuisine === "regional") {
       score += 4;
     }

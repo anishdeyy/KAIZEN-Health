@@ -39,6 +39,7 @@ const CUISINE_CHIPS: Array<{ id: CuisineFilter; label: string }> = [
 ];
 
 export function formatSourceBadge(item: FoodItem): string {
+  if (item.source === "Community Verified") return "Community";
   if (item.is_custom) return "MY FOOD";
   const src = (item.source || "").toLowerCase();
   if (item.cuisine === "supplement" || src.includes("supplement")) {
@@ -145,7 +146,7 @@ export function FoodSearchResultsPanel({
           } finally {
             if (mounted) setSearchingRemote(false);
           }
-        }, 200);
+        }, 250);
       } else {
         setSearchingRemote(false);
       }

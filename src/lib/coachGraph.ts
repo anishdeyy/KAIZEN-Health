@@ -129,6 +129,220 @@ const CoachPlanSchema = z.object({
   suggestedMeals: z.array(CoachMealItemSchema).default([]),
 });
 
+interface TodayMealSummary {
+  food_name: string;
+  quantity_label: string | null;
+  kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+}
+
+type CoachGlobalFoodProposal = z.infer<typeof CoachGlobalFoodItemSchema>;
+
+function isGlobalMenuIntent(msg: string): boolean {
+  return /(main\s*menu|menu\s*diar[yi]|menu\s*dair[yi]|save\s*(?:it|this|dish|meal)?\s*(?:to|in|into)\s*(?:the\s*)?menu|add\s*(?:it|this|dish|meal)?\s*(?:to|in|into)\s*(?:the\s*)?menu|add\s*(?:it|this|dish|meal)?\s*(?:to|in|into)\s*(?:the\s*)?(?:database|db|catalog)|globally|for\s*everyone)/i.test(
+    msg
+  );
+}
+
+function isPersonalMyFoodsIntent(msg: string): boolean {
+  return (
+    !isGlobalMenuIntent(msg) && /(my\s*foods?|favou?rites?)/i.test(msg)
+  );
+}
+
+function hasExplicitMealSlotLog(msg: string): boolean {
+  return /\b(for|in|to)\s+(breakfast|lunch|snack|dinner|morning|night)\b/i.test(
+    msg
+  );
+}
+
+function cleanDishTitle(raw: string): string {
+  return raw
+    .replace(/\bome?let+e?\b/gi, "Omelette")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ")
+    .slice(0, 100);
+}
+
+function extractDishNameFromMenuRequest(
+  userMsg: string,
+  todayMeals: TodayMealSummary[],
+  recentHistory: Array<{ role: "user" | "assistant"; content: string }>
+): string | null {
+  const cleaned = userMsg
+    .replace(
+      /\b(in|to|into|on)\s+(?:the\s+|my\s+|our\s+)?(?:main\s*menu(?:\s*diar[yi]|\s*dair[yi])?|menu\s*diar[yi]|menu\s*dair[yi]|main\s*menu|menu|database|db|catalog|my\s*foods?|favou?rites?|diar[yi]|dair[yi])\b/gi,
+      " "
+    )
+    .replace(
+      /\b(please|can\s+you|kindly|hey|coach|kaizen|add|save|put|store|insert|make|globally|for\s+everyone|for\s+all|permanently|also)\b/gi,
+      " "
+    )
+    .replace(/\b(main\s*menu|menu\s*diar[yi]|menu\s*dair[yi]|diary|dairy)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const isGenericRef =
+    !cleaned ||
+    /^(this|it|that|this\s+meal|this\s+dish|this\s+food|that\s+meal|that\s+dish|meal|dish|food)$/i.test(
+      cleaned
+    );
+
+  if (!isGenericRef && cleaned.length >= 2) {
+    return cleanDishTitle(cleaned);
+  }
+
+  if (todayMeals.length > 0) {
+    const latest = todayMeals[todayMeals.length - 1];
+    const baseName = latest.food_name.replace(/\s*\([^)]*\)\s*$/g, "").trim();
+    if (baseName.length >= 2) return cleanDishTitle(baseName);
+  }
+
+  for (let i = recentHistory.length - 1; i >= 0; i--) {
+    const m = recentHistory[i];
+    if (m.role === "user") {
+      const hit = m.content.match(
+        /\b(?:add|ate|had|eat)\s+(?:\d+\s+(?:pieces?|pcs|rotis?|eggs?|katoris?|cups?|plates?)\s+(?:of\s+)?)?([a-zA-Z\s]{3,40}?)(?:\s+(?:in|to|for)\s+(?:morning|breakfast|lunch|snack|dinner)|$)/i
+      );
+      if (hit?.[1]) return cleanDishTitle(hit[1]);
+    }
+  }
+  return null;
+}
+
+const KNOWN_DISH_MACROS: Array<{
+  pattern: RegExp;
+  serving_label: string;
+  serving_grams: number;
+  kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  diet_type: "veg" | "egg" | "non_veg";
+}> = [
+  {
+    pattern: /bread\s*ome?let/i,
+    serving_label: "1 piece",
+    serving_grams: 120,
+    kcal: 220,
+    protein_g: 11.5,
+    carbs_g: 19.0,
+    fat_g: 11.0,
+    diet_type: "egg",
+  },
+  {
+    pattern: /egg\s*bhurji/i,
+    serving_label: "1 serving (120g)",
+    serving_grams: 120,
+    kcal: 198,
+    protein_g: 13.0,
+    carbs_g: 4.0,
+    fat_g: 14.0,
+    diet_type: "egg",
+  },
+  {
+    pattern: /paneer\s*bhurji/i,
+    serving_label: "1 katori (150g)",
+    serving_grams: 150,
+    kcal: 285,
+    protein_g: 18.0,
+    carbs_g: 6.0,
+    fat_g: 21.0,
+    diet_type: "veg",
+  },
+];
+
+async function resolveGlobalFoodProposalDeterministic(
+  dishName: string,
+  todayMeals: TodayMealSummary[],
+  primaryModel: ReturnType<typeof getCoachChatModel>
+): Promise<CoachGlobalFoodProposal | null> {
+  const lowerDish = dishName.toLowerCase();
+
+  // 1. Reuse exact macros from today's logged meal scaled down to 1 single piece/serving
+  const mealMatch = [...todayMeals].reverse().find((m) => {
+    const cleanMeal = m.food_name
+      .toLowerCase()
+      .replace(/\s*\([^)]*\)\s*$/g, "")
+      .replace(/\bome?let+e?\b/gi, "omelette")
+      .trim();
+    return cleanMeal.includes(lowerDish) || lowerDish.includes(cleanMeal);
+  });
+
+  if (mealMatch && mealMatch.kcal > 0) {
+    const qtySource = `${mealMatch.food_name} ${mealMatch.quantity_label || ""}`;
+    const qtyMatch = qtySource.match(/\b(\d+(?:\.\d+)?)\s*(?:pieces?|pcs|pc|rotis?|eggs?|katoris?|cups?|plates?|slices?)\b/i);
+    const divisor = qtyMatch ? Math.max(1, Number(qtyMatch[1]) || 1) : 1;
+    const perKcal = Math.max(20, Math.round(mealMatch.kcal / divisor));
+    const perP = Math.round((mealMatch.protein_g / divisor) * 10) / 10;
+    const perC = Math.round((mealMatch.carbs_g / divisor) * 10) / 10;
+    const perF = Math.round((mealMatch.fat_g / divisor) * 10) / 10;
+    return {
+      name: dishName,
+      serving_label: divisor > 1 ? "1 piece" : mealMatch.quantity_label || "1 serving",
+      serving_grams: 100,
+      kcal: perKcal,
+      protein_g: perP,
+      carbs_g: perC,
+      fat_g: perF,
+      fiber_g: 1,
+      diet_type: inferFoodDietType(undefined, dishName),
+    };
+  }
+
+  // 2. Ask LLM cleanly for 1 serving JSON macros
+  try {
+    const res = await primaryModel.invoke([
+      new HumanMessage(
+        `Estimate nutrition for ONE realistic Indian serving of "${dishName}". Respond ONLY with JSON: {"name":"${dishName}","serving_label":"1 piece","serving_grams":120,"kcal":220,"protein_g":11,"carbs_g":19,"fat_g":11,"fiber_g":1,"diet_type":"veg|egg|non_veg"}`
+      ),
+    ]);
+    const txt = extractTextFromLangChainMessage(res)
+      .replace(/```json/gi, "")
+      .replace(/```/g, "")
+      .trim();
+    const s = txt.indexOf("{");
+    const e = txt.lastIndexOf("}");
+    if (s !== -1 && e > s) {
+      const parsed = CoachGlobalFoodItemSchema.safeParse(
+        JSON.parse(txt.slice(s, e + 1))
+      );
+      if (parsed.success) {
+        return {
+          ...parsed.data,
+          name: cleanDishTitle(parsed.data.name || dishName),
+        };
+      }
+    }
+  } catch {
+    // Fall through to known fallback
+  }
+
+  // 3. Built-in fallback for common Indian staples
+  const known = KNOWN_DISH_MACROS.find((k) => k.pattern.test(dishName));
+  if (known) {
+    return {
+      name: dishName,
+      serving_label: known.serving_label,
+      serving_grams: known.serving_grams,
+      kcal: known.kcal,
+      protein_g: known.protein_g,
+      carbs_g: known.carbs_g,
+      fat_g: known.fat_g,
+      fiber_g: 1,
+      diet_type: known.diet_type,
+    };
+  }
+
+  return null;
+}
+
 function inferFoodDietType(
   raw: string | undefined,
   dishName: string
@@ -237,6 +451,7 @@ const CoachGraphState = Annotation.Root({
   todaySteps: Annotation<number>(),
   todayWaterMl: Annotation<number>(),
   waterTargetMl: Annotation<number>(),
+  todayMealsList: Annotation<TodayMealSummary[]>(),
   plannedIntent: Annotation<CoachIntent>(),
   plannedReply: Annotation<string>(),
   plannedLogMeals: Annotation<CoachMealProposal[]>(),
@@ -573,6 +788,17 @@ RESPONSE RULES:
         : state.userMessage,
     });
 
+    const todayMealsList: TodayMealSummary[] = meals
+      .filter((m) => m.log_date === state.todayDate)
+      .map((m) => ({
+        food_name: String(m.food_name || ""),
+        quantity_label: (m.quantity_label as string | null) ?? null,
+        kcal: Number(m.kcal || 0),
+        protein_g: Number(m.protein_g || 0),
+        carbs_g: Number(m.carbs_g || 0),
+        fat_g: Number(m.fat_g || 0),
+      }));
+
     return {
       profile,
       profileError: null,
@@ -584,6 +810,7 @@ RESPONSE RULES:
       todayWaterMl,
       waterTargetMl,
       newTodayWaterMl: todayWaterMl,
+      todayMealsList,
     };
   };
 
@@ -707,18 +934,80 @@ RESPONSE RULES:
             suggestedMeals: plan?.suggestedMeals ?? [],
           };
 
+    const globalMenuReq = isGlobalMenuIntent(state.userMessage);
+    const personalMyFoodsReq = isPersonalMyFoodsIntent(state.userMessage);
+    const explicitMealLog = hasExplicitMealSlotLog(state.userMessage);
+
+    let finalIntent: CoachIntent = resolvedPlan.intent;
+    let finalLogMeals = resolvedPlan.logMeals.map((m) => ({
+      ...m,
+      meal_slot: normalizeMealSlot(m.meal_slot),
+    }));
+    const finalCustomFoods = (resolvedPlan.saveCustomFoods ?? []).map((m) => ({
+      ...m,
+      meal_slot: normalizeMealSlot(m.meal_slot),
+    }));
+    let finalGlobalFoods: CoachGlobalFoodProposal[] = [
+      ...(resolvedPlan.saveGlobalFoods ?? []),
+    ];
+
+    if (globalMenuReq) {
+      finalIntent = "save_global_food";
+      if (finalGlobalFoods.length === 0) {
+        const candidatesToConvert =
+          finalLogMeals.length > 0
+            ? finalLogMeals
+            : finalCustomFoods.length > 0
+              ? finalCustomFoods
+              : resolvedPlan.suggestedMeals;
+        if (candidatesToConvert.length > 0) {
+          finalGlobalFoods = candidatesToConvert.map((m) => ({
+            name: cleanDishTitle(m.name),
+            serving_label: m.serving_label || "1 serving",
+            serving_grams: Math.max(10, Number(m.estimated_grams) || 120),
+            kcal: Math.max(0, Number(m.kcal) || 0),
+            protein_g: Math.max(0, Number(m.protein_g) || 0),
+            carbs_g: Math.max(0, Number(m.carbs_g) || 0),
+            fat_g: Math.max(0, Number(m.fat_g) || 0),
+            fiber_g: 1,
+            diet_type: inferFoodDietType(undefined, m.name),
+          }));
+        }
+      }
+      if (finalGlobalFoods.length === 0) {
+        const dishName = extractDishNameFromMenuRequest(
+          state.userMessage,
+          state.todayMealsList ?? [],
+          state.recentHistory ?? []
+        );
+        if (dishName) {
+          const fallbackProposal = await resolveGlobalFoodProposalDeterministic(
+            dishName,
+            state.todayMealsList ?? [],
+            primaryModel
+          );
+          if (fallbackProposal) {
+            finalGlobalFoods = [fallbackProposal];
+          }
+        }
+      }
+      if (!explicitMealLog) {
+        finalLogMeals = [];
+      }
+    } else if (personalMyFoodsReq) {
+      finalIntent = "save_custom_food";
+      if (!explicitMealLog && finalCustomFoods.length === 0 && finalLogMeals.length > 0) {
+        finalCustomFoods.push(...finalLogMeals);
+        finalLogMeals = [];
+      }
+    }
+
     return {
-      plannedIntent: resolvedPlan.intent,
+      plannedIntent: finalIntent,
       plannedReply: resolvedPlan.reply,
-      plannedLogMeals: resolvedPlan.logMeals.map((m) => ({
-        ...m,
-        meal_slot: normalizeMealSlot(m.meal_slot),
-      })),
-      plannedSaveCustomFoods: (resolvedPlan.saveCustomFoods ?? []).map((m) => ({
-        ...m,
-        meal_slot: normalizeMealSlot(m.meal_slot),
-      })),
-      plannedSaveGlobalFoods: resolvedPlan.saveGlobalFoods ?? [],
+      plannedLogMeals: finalLogMeals,
+      plannedSaveCustomFoods: finalCustomFoods,
+      plannedSaveGlobalFoods: finalGlobalFoods,
       plannedLogWaterMl: Math.round(Number(resolvedPlan.logWaterMl) || 0),
       plannedSuggestedMeals: resolvedPlan.suggestedMeals.map((m) => ({
         ...m,
@@ -924,8 +1213,12 @@ RESPONSE RULES:
       );
 
       if (rpcErr || rpcId == null) {
+        console.error(
+          "[KAIZEN Coach] contribute_verified_food RPC failed:",
+          rpcErr
+        );
         globalFoodErrors.push(
-          rpcErr?.message || `Failed to save ${verified.name} to main menu.`
+          rpcErr?.message || `Failed to save ${verified.name} to global menu.`
         );
         continue;
       }
@@ -1047,15 +1340,19 @@ RESPONSE RULES:
     const hadDbGlobalWrite = (state.savedGlobalFoods ?? []).length > 0;
     const hadGlobalErr = (state.globalFoodErrors ?? []).length > 0;
     const hadDbWaterWrite = (state.loggedWaterMl ?? 0) > 0;
+    const requestedGlobalMenu = isGlobalMenuIntent(state.userMessage);
 
-    if (hadGlobalErr && !hadDbGlobalWrite) {
-      const errDetail = state.globalFoodErrors[0];
-      replyText = `Could not save to the main menu: ${errDetail}`;
-    } else if (hadDbGlobalWrite) {
-      const names = (state.savedGlobalFoods ?? []).map((f) => f.name).join(", ");
-      if (!/\bmain menu\b/i.test(replyText)) {
-        replyText = `Added **${names}** to the main menu for everyone!\n\n${replyText}`;
-      }
+    if (hadDbGlobalWrite) {
+      const summaries = (state.savedGlobalFoods ?? []).map(
+        (f) =>
+          `**${f.name}** (${f.serving_label} · ${Math.round(f.kcal)} kcal · ${f.usable_protein_g}g usable protein)`
+      );
+      replyText = `Added ${summaries.join(", ")} to the global menu for everyone! It is now searchable in Food Diary.`;
+    } else if (hadGlobalErr || requestedGlobalMenu) {
+      const errDetail =
+        state.globalFoodErrors?.[0] ||
+        "Could not identify dish nutrition or reach the global catalog.";
+      replyText = `Could not save to global menu: ${errDetail}`;
     } else if (
       hadDbCustomWrite &&
       !/(saved .* my foods|added .* my foods)/i.test(replyText)
@@ -1153,6 +1450,7 @@ RESPONSE RULES:
     todaySteps: 0,
     todayWaterMl: 0,
     waterTargetMl: 4000,
+    todayMealsList: [],
     plannedIntent: "advise",
     plannedReply: "",
     plannedLogMeals: [],
