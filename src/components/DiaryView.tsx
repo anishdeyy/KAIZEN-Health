@@ -43,6 +43,7 @@ import {
   isBeverageFood,
 } from "@/lib/servingUnits";
 import { getUsableProtein } from "@/lib/proteinQuality";
+import { compressFoodImage } from "@/lib/imageCompress";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { OfflineStatusPill } from "@/components/OfflineStatusPill";
@@ -795,17 +796,19 @@ export function DiaryView({
                         <input
                           ref={menuFileInputRef}
                           type="file"
-                          accept="image/*"
+                          accept="image/*,.heic,.heif"
                           className="hidden"
                           onChange={async (e) => {
                             const file = e.target.files?.[0];
                             e.target.value = "";
                             if (!file) return;
                             setScanningMenu(true);
-                            setStatusMessage("Reading menu photo...");
+                            setStatusMessage("Optimizing photo...");
                             try {
+                              const compressed = await compressFoodImage(file);
+                              setStatusMessage("Identifying dishes on your menu...");
                               const fd = new FormData();
-                              fd.append("image", file);
+                              fd.append("image", compressed.file);
                               const res = await fetch("/api/scan-menu", {
                                 method: "POST",
                                 body: fd,

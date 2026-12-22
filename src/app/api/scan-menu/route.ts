@@ -1,19 +1,13 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { createClient } from "@/lib/supabase/server";
-import { checkRateLimit, validateBase64ImagePayload } from "@/lib/apiSecurity";
+import { checkRateLimit, extractUploadedImagePayload } from "@/lib/apiSecurity";
 import { isBeverageFood } from "@/lib/servingUnits";
 import type { DietType } from "@/lib/nutrition";
 
+export const maxDuration = 60;
+
 const MODEL_PRIORITY = ["gemini-3.8-flash", "gemini-3.5-flash"];
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-  "image/heic",
-]);
 
 interface RawExtractedDish {
   name?: string;
@@ -167,26 +161,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const formData = await request.formData();
-    const file = formData.get("image");
-    if (!(file instanceof Blob)) {
-      return NextResponse.json(
-        { error: "Please choose a menu photo to scan." },
-        { status: 400 }
-      );
-    }
+    const imgRes = await extractUploadedImagePayload(request);
+    if (!imgRes.ok) return imgRes.response;
 
-    if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) {
-      return NextResponse.json(
-        { error: "Menu photo must be smaller than 4 MB." },
-        { status: 413 }
-      );
-    }
-
-    const mimeType = ALLOWED_MIME_TYPES.has(file.type) ? file.type : "image/jpeg";
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const base64Check = validateBase64ImagePayload(buffer.toString("base64"));
-    if (!base64Check.ok) return base64Check.response;
+    const { base64Data, mimeType } = imgRes;
 
     const ai = new GoogleGenAI({ apiKey });
     const prompt = `Read this restaurant, dhaba, cafe, or mess menu photo and extract up to 25 distinct food or drink items visible on the menu.
@@ -210,7 +188,7 @@ Skip section headings, prices, phone numbers, and duplicates.`;
               role: "user",
               parts: [
                 { text: prompt },
-                { inlineData: { mimeType, data: base64Check.data } },
+                { inlineData: { mimeType, data: base64Data } },
               ],
             },
           ],

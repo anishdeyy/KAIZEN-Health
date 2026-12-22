@@ -11,7 +11,7 @@ import {
 import { getUsableProtein } from "@/lib/proteinQuality";
 import {
   checkRateLimit,
-  validateBase64ImagePayload,
+  extractUploadedImagePayload,
 } from "@/lib/apiSecurity";
 import type { DietType } from "@/lib/nutrition";
 
@@ -170,25 +170,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = (await request.json().catch(() => ({}))) as {
-      imageBase64?: string;
-      mimeType?: string;
-      mealSlot?: string;
-    };
+    const imgRes = await extractUploadedImagePayload(request);
+    if (!imgRes.ok) return imgRes.response;
 
-    const imgCheck = validateBase64ImagePayload(body.imageBase64);
-    if (!imgCheck.ok) return imgCheck.response;
-
-    const cleanBase64 = extractCleanBase64(imgCheck.data);
-    const mimeType =
-      typeof body.mimeType === "string" && body.mimeType.startsWith("image/")
-        ? body.mimeType
-        : "image/jpeg";
+    const cleanBase64 = extractCleanBase64(imgRes.base64Data);
+    const mimeType = imgRes.mimeType;
+    const mealSlot = imgRes.fields.mealSlot || "meal";
 
     const ai = new GoogleGenAI({ apiKey });
-    const prompt = `Identify EVERY distinct visible food item on this Indian or mixed plate/thali (meal slot: ${
-      body.mealSlot || "meal"
-    }).
+    const prompt = `Identify EVERY distinct visible food item on this Indian or mixed plate/thali (meal slot: ${mealSlot}).
 Rules for 85-90% Indian plate accuracy:
 1. List each item separately (example: "Chicken Biryani", "Boiled Egg", "Roasted Papad", "Onion Raita"; or "Tawa Roti", "Dal Tadka", "Aloo Gobi", "Steamed Rice", "Plain Curd").
 2. Use clear Hinglish/Indian dish names.

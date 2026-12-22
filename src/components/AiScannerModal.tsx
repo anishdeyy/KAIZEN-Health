@@ -26,6 +26,7 @@ import type { OfflineMealLog } from "@/lib/db";
 import { saveMealOfflineFirst } from "@/lib/sync";
 import { contributeFoodToCommunityDb } from "@/lib/communityFoods";
 import { safeUUID } from "@/lib/uuid";
+import { compressFoodImage } from "@/lib/imageCompress";
 import type { MealSlot } from "@/components/FoodSearchModal";
 import { HealthyTipLoader } from "@/components/HealthyTipLoader";
 
@@ -64,50 +65,6 @@ const SLOTS: Array<{ id: MealSlot; label: string }> = [
   { id: "dinner", label: "Dinner" },
 ];
 
-async function compressImageForScan(
-  file: File
-): Promise<{ base64: string; mimeType: string; sizeKb: number }> {
-  const imageUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = reject;
-      el.src = imageUrl;
-    });
-
-    const maxDim = 1024;
-    // Do NOT shrink small images below their natural size
-    const scale = Math.min(1, maxDim / Math.max(1, img.width, img.height));
-    const width = Math.max(1, Math.round(img.width * scale));
-    const height = Math.max(1, Math.round(img.height * scale));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      throw new Error("Canvas 2D context unavailable.");
-    }
-    ctx.drawImage(img, 0, 0, width, height);
-
-    let quality = 0.85;
-    let dataUrl = canvas.toDataURL("image/jpeg", quality);
-    while (dataUrl.length * 0.75 > 350 * 1024 && quality > 0.5) {
-      quality -= 0.08;
-      dataUrl = canvas.toDataURL("image/jpeg", quality);
-    }
-
-    return {
-      base64: dataUrl,
-      mimeType: "image/jpeg",
-      sizeKb: Math.round((dataUrl.length * 0.75) / 1024),
-    };
-  } finally {
-    URL.revokeObjectURL(imageUrl);
-  }
-}
-
 export function AiScannerModal({
   open,
   initialTab,
@@ -123,14 +80,16 @@ export function AiScannerModal({
   const tab = tabOverride ?? initialTab;
 
   const [slot, setSlot] = useState<MealSlot>(defaultSlot);
+  const [optimizing, setOptimizing] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [compressedInfo, setCompressedInfo] = useState<string | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [lastPayload, setLastPayload] = useState<{
-    base64: string;
-    mimeType: string;
+    file: File;
+    sizeKb: number;
   } | null>(null);
 
   // Meal scan results
@@ -146,12 +105,15 @@ export function AiScannerModal({
 
   if (!open) return null;
 
+  const isBusy = optimizing || scanning;
+
   function handleClose() {
-    if (scanning || saving) return;
+    if (isBusy || saving) return;
     setTabOverride(null);
     setErrorMsg(null);
     setCompressedInfo(null);
     setPhotoPreviewUrl(null);
+    setPreviewFailed(false);
     setLastPayload(null);
     setScannedItems([]);
     setScannedSteps("");
@@ -159,24 +121,23 @@ export function AiScannerModal({
     onClose();
   }
 
-  async function scanMealPayload(payload: { base64: string; mimeType: string }) {
+  async function scanMealPayload(payload: { file: File; sizeKb: number }) {
     setErrorMsg(null);
     setScannedItems([]);
     setScanning(true);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 45_000);
+    const timeoutId = setTimeout(() => controller.abort(), 50_000);
 
     try {
+      const fd = new FormData();
+      fd.append("image", payload.file);
+      fd.append("mealSlot", slot);
+
       const res = await fetch("/api/scan-meal", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({
-          imageBase64: payload.base64,
-          mimeType: payload.mimeType,
-          mealSlot: slot,
-        }),
+        body: fd,
       });
 
       const data = (await res.json().catch(() => ({}))) as {
@@ -210,7 +171,7 @@ export function AiScannerModal({
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         setErrorMsg(
-          "Photo scan took longer than 45s. Please tap Retry Scan."
+          "Photo scan took longer than 50s. Please tap Retry Scan."
         );
       } else {
         setErrorMsg(
@@ -226,14 +187,33 @@ export function AiScannerModal({
   async function processSelectedMealFile(file: File) {
     setErrorMsg(null);
     setScannedItems([]);
+    setPreviewFailed(false);
+    setOptimizing(true);
+    setCompressedInfo("Optimizing photo...");
     try {
-      const { base64, mimeType, sizeKb } = await compressImageForScan(file);
-      setPhotoPreviewUrl(base64);
-      setLastPayload({ base64, mimeType });
-      setCompressedInfo(`Ready (${sizeKb} KB)`);
-      await scanMealPayload({ base64, mimeType });
-    } catch {
-      setErrorMsg("Could not read this photo file. Try another photo.");
+      const compressed = await compressFoodImage(file);
+      setPhotoPreviewUrl(
+        compressed.usedRawHeicFallback ? null : compressed.dataUrl
+      );
+      setLastPayload({ file: compressed.file, sizeKb: compressed.sizeKb });
+      setCompressedInfo(
+        compressed.usedRawHeicFallback
+          ? `HEIC Ready (${compressed.sizeKb} KB)`
+          : `Ready (${compressed.sizeKb} KB)`
+      );
+      setOptimizing(false);
+      await scanMealPayload({
+        file: compressed.file,
+        sizeKb: compressed.sizeKb,
+      });
+    } catch (err) {
+      setOptimizing(false);
+      setCompressedInfo(null);
+      setErrorMsg(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not read this photo file. Try another photo."
+      );
     }
   }
 
@@ -254,23 +234,29 @@ export function AiScannerModal({
     setErrorMsg(null);
     setScannedSteps("");
     setStepConfidence(null);
-    setScanning(true);
+    setOptimizing(true);
+    setCompressedInfo("Optimizing photo...");
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30_000);
+    const timeoutId = setTimeout(() => controller.abort(), 35_000);
 
     try {
-      const { base64, mimeType, sizeKb } = await compressImageForScan(file);
-      setCompressedInfo(`Ready (${sizeKb} KB)`);
+      const compressed = await compressFoodImage(file);
+      setCompressedInfo(
+        compressed.usedRawHeicFallback
+          ? `HEIC Ready (${compressed.sizeKb} KB)`
+          : `Ready (${compressed.sizeKb} KB)`
+      );
+      setOptimizing(false);
+      setScanning(true);
+
+      const fd = new FormData();
+      fd.append("image", compressed.file);
 
       const res = await fetch("/api/scan-steps", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({
-          imageBase64: base64,
-          mimeType,
-        }),
+        body: fd,
       });
 
       const data = (await res.json().catch(() => ({}))) as {
@@ -294,6 +280,7 @@ export function AiScannerModal({
       }
     } finally {
       clearTimeout(timeoutId);
+      setOptimizing(false);
       setScanning(false);
     }
   }
@@ -450,7 +437,7 @@ export function AiScannerModal({
 
           <button
             type="button"
-            disabled={scanning || saving}
+            disabled={isBusy || saving}
             onClick={handleClose}
             aria-label="Close scanner"
             className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40"
@@ -499,7 +486,7 @@ export function AiScannerModal({
             className="mx-5 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--coral)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs text-[var(--coral)]"
           >
             <span className="min-w-0 flex-1">{errorMsg}</span>
-            {tab === "meal" && lastPayload && !scanning && (
+            {tab === "meal" && lastPayload && !isBusy && (
               <button
                 type="button"
                 onClick={() => void scanMealPayload(lastPayload)}
@@ -536,17 +523,17 @@ export function AiScannerModal({
               <input
                 ref={cameraInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,.heic,.heif"
                 capture="environment"
-                disabled={scanning}
+                disabled={isBusy}
                 onChange={(e) => void handleMealFileChange(e)}
                 className="hidden"
               />
               <input
                 ref={galleryInputRef}
                 type="file"
-                accept="image/*"
-                disabled={scanning}
+                accept="image/*,.heic,.heif"
+                disabled={isBusy}
                 onChange={(e) => void handleMealFileChange(e)}
                 className="hidden"
               />
@@ -554,11 +541,11 @@ export function AiScannerModal({
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  disabled={scanning}
+                  disabled={isBusy}
                   onClick={() => cameraInputRef.current?.click()}
                   className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-5 text-center transition-colors hover:border-[var(--accent)] disabled:opacity-60"
                 >
-                  {scanning ? (
+                  {isBusy ? (
                     <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
                   ) : (
                     <Camera className="h-5 w-5 text-[var(--accent)]" />
@@ -571,11 +558,11 @@ export function AiScannerModal({
 
                 <button
                   type="button"
-                  disabled={scanning}
+                  disabled={isBusy}
                   onClick={() => galleryInputRef.current?.click()}
                   className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-5 text-center transition-colors hover:border-[var(--accent)] disabled:opacity-60"
                 >
-                  {scanning ? (
+                  {isBusy ? (
                     <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
                   ) : (
                     <ImageIcon className="h-5 w-5 text-[var(--accent)]" />
@@ -589,29 +576,48 @@ export function AiScannerModal({
                 </button>
               </div>
 
-              {photoPreviewUrl && (
+              {(photoPreviewUrl || lastPayload || optimizing) && (
                 <div className="flex items-center gap-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-2.5">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={photoPreviewUrl}
-                    alt="Captured meal preview"
-                    className="h-14 w-14 shrink-0 rounded-xl object-cover"
-                  />
+                  {photoPreviewUrl && !previewFailed ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={photoPreviewUrl}
+                      alt="Captured meal preview"
+                      onError={() => setPreviewFailed(true)}
+                      className="h-14 w-14 shrink-0 rounded-xl object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)]">
+                      {optimizing ? (
+                        <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
+                      ) : (
+                        <Camera className="h-5 w-5 text-[var(--accent)]" />
+                      )}
+                    </div>
+                  )}
                   <div className="min-w-0 flex-1 text-xs">
                     <p className="font-semibold text-[var(--text-primary)]">
-                      {scanning
-                        ? "Identifying dishes on your plate..."
-                        : "Plate captured"}
+                      {optimizing
+                        ? "Optimizing photo..."
+                        : scanning
+                          ? "Identifying dishes on your plate..."
+                          : "Plate captured"}
                     </p>
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      {compressedInfo || "Ready for AI recognition"}
+                      {compressedInfo || "Preparing image for AI recognition"}
                     </p>
                   </div>
                 </div>
               )}
 
-              {scanning && (
-                <HealthyTipLoader label="Identifying dishes on your plate..." />
+              {isBusy && (
+                <HealthyTipLoader
+                  label={
+                    optimizing
+                      ? "Optimizing photo..."
+                      : "Identifying dishes on your plate..."
+                  }
+                />
               )}
 
               {scannedItems.length > 0 && (
@@ -769,22 +775,24 @@ export function AiScannerModal({
               <input
                 ref={stepsInputRef}
                 type="file"
-                accept="image/*"
-                disabled={scanning}
+                accept="image/*,.heic,.heif"
+                disabled={isBusy}
                 onChange={(e) => void handleStepsFileChange(e)}
                 className="hidden"
               />
               <button
                 type="button"
-                disabled={scanning}
+                disabled={isBusy}
                 onClick={() => stepsInputRef.current?.click()}
                 className="flex w-full cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-4 py-6 text-center transition-colors hover:border-[var(--accent)] disabled:opacity-60"
               >
-                {scanning ? (
+                {isBusy ? (
                   <>
                     <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
                     <span className="mt-2 text-xs font-semibold">
-                      Reading step count from screenshot...
+                      {optimizing
+                        ? "Optimizing photo..."
+                        : "Reading step count from screenshot..."}
                     </span>
                   </>
                 ) : (
@@ -800,8 +808,14 @@ export function AiScannerModal({
                 )}
               </button>
 
-              {scanning && tab === "steps" && (
-                <HealthyTipLoader label="Reading step count from screenshot..." />
+              {isBusy && tab === "steps" && (
+                <HealthyTipLoader
+                  label={
+                    optimizing
+                      ? "Optimizing photo..."
+                      : "Reading step count from screenshot..."
+                  }
+                />
               )}
 
               {scannedSteps !== "" && (

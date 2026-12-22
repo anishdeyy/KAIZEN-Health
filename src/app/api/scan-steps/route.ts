@@ -4,8 +4,10 @@ import { createClient } from "@/lib/supabase/server";
 import { formatAiErrorMessage } from "@/lib/aiError";
 import {
   checkRateLimit,
-  validateBase64ImagePayload,
+  extractUploadedImagePayload,
 } from "@/lib/apiSecurity";
+
+export const maxDuration = 60;
 
 const MODEL_PRIORITY = [
   "gemini-3.8-flash",
@@ -35,19 +37,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = (await request.json()) as {
-      imageBase64?: string;
-      mimeType?: string;
-    };
+    const imgRes = await extractUploadedImagePayload(request);
+    if (!imgRes.ok) return imgRes.response;
 
-    const imgCheck = validateBase64ImagePayload(body.imageBase64);
-    if (!imgCheck.ok) return imgCheck.response;
-
-    const base64Data = imgCheck.data;
-    const mimeType =
-      typeof body.mimeType === "string" && body.mimeType.startsWith("image/")
-        ? body.mimeType
-        : "image/jpeg";
+    const { base64Data, mimeType } = imgRes;
 
     const ai = new GoogleGenAI({ apiKey });
     const prompt =
