@@ -16,7 +16,6 @@ import {
 import type { DietType } from "@/lib/nutrition";
 
 export const maxDuration = 60;
-export const dynamic = "force-dynamic";
 
 interface RawScannedDish {
   name: string;
