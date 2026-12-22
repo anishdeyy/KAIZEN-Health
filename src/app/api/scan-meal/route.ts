@@ -1,24 +1,60 @@
 import { NextResponse } from "next/server";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { createClient } from "@/lib/supabase/server";
 import {
   verifyNutritionItem,
   type DbFoodCandidate,
-  type RawAiDishInput,
+  type OilLevel,
 } from "@/lib/nutritionGuard";
-import { formatAiErrorMessage } from "@/lib/aiError";
+import { getUsableProtein } from "@/lib/proteinQuality";
 import {
   checkRateLimit,
   validateBase64ImagePayload,
 } from "@/lib/apiSecurity";
+import type { DietType } from "@/lib/nutrition";
 
-const MODEL_PRIORITY = [
-  "gemini-3.8-flash",
-  "gemini-3.5-flash",
-  "gemini-3.5-flash-lite",
-] as const;
+export const maxDuration = 60;
+export const dynamic = "force-dynamic";
+
+interface RawScannedDish {
+  name: string;
+  quantity?: number;
+  serving_label?: string;
+  serving_grams?: number;
+  estimated_grams?: number;
+  kcal?: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+  fiber?: number;
+  diet_type?: string;
+  oil_level?: string;
+  confidence?: string;
+}
+
+export interface ScanMealItemResponse {
+  name: string;
+  quantity: number;
+  serving_label: string;
+  serving_grams: number;
+  estimated_grams: number;
+  base_grams: number;
+  kcal: number;
+  protein_g: number;
+  usable_protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  fiber_g: number;
+  diet_type: DietType;
+  detected_oil_level: OilLevel;
+  confidence_label: "high" | "medium";
+  trust_badge: "Verified DB" | "AI Grounded" | "AI Estimate";
+  ai_original_kcal: number;
+  atwater_corrected: boolean;
+  db_matched_name: string | null;
+}
 
 let cachedLocalFoods: DbFoodCandidate[] | null = null;
 
@@ -39,6 +75,71 @@ async function getLocalFoodsFallback(): Promise<DbFoodCandidate[]> {
   }
 }
 
+function normalizeDiet(raw: string | undefined, name: string): DietType {
+  const s = String(raw || "").toLowerCase().trim();
+  if (s === "non_veg" || s === "non-veg") return "non_veg";
+  if (s === "egg") return "egg";
+  if (
+    /\b(chicken|mutton|lamb|goat|fish|prawn|prawns|shrimp|crab|bhetki|rohu|katla|keema|meat|beef|pork|tuna|salmon|biryani)\b/i.test(
+      name
+    ) &&
+    !/\b(veg|paneer|soya|mushroom|egg)\b/i.test(name)
+  ) {
+    return "non_veg";
+  }
+  if (/\b(egg|eggs|anda|omelette|omlet|bhurji)\b/i.test(name)) {
+    return "egg";
+  }
+  return "veg";
+}
+
+function extractCleanBase64(raw: string): string {
+  return raw
+    .replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/i, "")
+    .replace(/\s+/g, "")
+    .trim();
+}
+
+const SCAN_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    dishes: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          name: { type: Type.STRING },
+          quantity: { type: Type.NUMBER },
+          serving_label: { type: Type.STRING },
+          serving_grams: { type: Type.NUMBER },
+          kcal: { type: Type.NUMBER },
+          protein: { type: Type.NUMBER },
+          carbs: { type: Type.NUMBER },
+          fat: { type: Type.NUMBER },
+          fiber: { type: Type.NUMBER },
+          diet_type: { type: Type.STRING },
+          oil_level: { type: Type.STRING },
+          confidence: { type: Type.STRING },
+        },
+        required: [
+          "name",
+          "quantity",
+          "serving_label",
+          "serving_grams",
+          "kcal",
+          "protein",
+          "carbs",
+          "fat",
+          "diet_type",
+          "oil_level",
+          "confidence",
+        ],
+      },
+    },
+  },
+  required: ["dishes"],
+};
+
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
@@ -47,21 +148,30 @@ export async function POST(request: Request) {
     } = await supabase.auth.getUser();
 
     if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        {
+          error: "Please sign in to scan your meal.",
+          code: "UNAUTHORIZED",
+        },
+        { status: 401 }
+      );
     }
 
-    const rateLimited = checkRateLimit(user.id, "scan-meal", 20, 60_000);
+    const rateLimited = checkRateLimit(user.id, "scan-meal", 25, 60_000);
     if (rateLimited) return rateLimited;
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
-        { error: "GEMINI_API_KEY is not configured on the server." },
+        {
+          error: "GEMINI_API_KEY is not configured on the server.",
+          code: "MISSING_API_KEY",
+        },
         { status: 500 }
       );
     }
 
-    const body = (await request.json()) as {
+    const body = (await request.json().catch(() => ({}))) as {
       imageBase64?: string;
       mimeType?: string;
       mealSlot?: string;
@@ -70,140 +180,199 @@ export async function POST(request: Request) {
     const imgCheck = validateBase64ImagePayload(body.imageBase64);
     if (!imgCheck.ok) return imgCheck.response;
 
-    const base64Data = imgCheck.data;
+    const cleanBase64 = extractCleanBase64(imgCheck.data);
     const mimeType =
       typeof body.mimeType === "string" && body.mimeType.startsWith("image/")
         ? body.mimeType
         : "image/jpeg";
 
     const ai = new GoogleGenAI({ apiKey });
-    const prompt = `Analyze this meal photo (meal slot: ${
+    const prompt = `Identify EVERY distinct visible food item on this Indian or mixed plate/thali (meal slot: ${
       body.mealSlot || "meal"
-    }) with special care for unlabeled Indian home-cooked plates & thalis:
-1. Identify EVERY visible food item separately (e.g., count rotis/chapatis individually, steamed rice katori, dal, each sabzi, curd/dahi, salad, boiled eggs, omelette, paneer, chicken, etc.).
-2. Visually inspect cooking oil/ghee sheen, tadka floating oil, or creamy/rich restaurant gravy:
-   - Classify each item's "oil_level" strictly as "light" (dry/steamed/boiled/raw salad/plain phulka), "home" (standard home tadka or light ghee), or "rich" (visible oil pool, buttery restaurant gravy, fried paratha/puri/pakora).
-   - Factor that visible oil/ghee realistically into fat_g and kcal.
-3. Provide realistic portion serving_label (e.g. "2 rotis", "1 katori", "1 plate") and total estimated_grams, kcal, protein_g, carbs_g, fat_g matching Atwater physics (4P + 4C + 9F ≈ kcal).
-Return JSON matching the schema.`;
+    }).
+Rules for 85-90% Indian plate accuracy:
+1. List each item separately (example: "Chicken Biryani", "Boiled Egg", "Roasted Papad", "Onion Raita"; or "Tawa Roti", "Dal Tadka", "Aloo Gobi", "Steamed Rice", "Plain Curd").
+2. Use clear Hinglish/Indian dish names.
+3. Set realistic "quantity" (e.g., 1, 2, 0.5) and "serving_label" ("1 plate", "1 katori", "1 piece", "1 egg", "1 roti").
+4. IMPORTANT: Return "serving_grams", "kcal", "protein", "carbs", "fat", "fiber" for ONE single unit ("1×") of that dish so quantity multiplication is exact.
+5. Inspect cooking oil/ghee sheen, tadka oil, or rich restaurant gravy: set "oil_level" to "light", "home", or "rich" and factor that Indian oil/ghee into fat & kcal.
+6. Set "diet_type" ("veg" | "egg" | "non_veg") and "confidence" ("high" | "medium").
+Return strict JSON only.`;
+
+    const contents = [
+      {
+        role: "user" as const,
+        parts: [
+          { inlineData: { mimeType, data: cleanBase64 } },
+          { text: prompt },
+        ],
+      },
+    ];
+
+    const attempts: Array<{
+      model: string;
+      thinkingLevel?: ThinkingLevel;
+      timeoutMs: number;
+    }> = [
+      {
+        model: "gemini-3.5-flash-lite",
+        thinkingLevel: ThinkingLevel.MINIMAL,
+        timeoutMs: 14_000,
+      },
+      {
+        model: "gemini-helium",
+        thinkingLevel: ThinkingLevel.MINIMAL,
+        timeoutMs: 14_000,
+      },
+      {
+        model: "gemini-3.8-flash",
+        timeoutMs: 16_000,
+      },
+      {
+        model: "gemini-3.5-flash-lite",
+        timeoutMs: 12_000,
+      },
+    ];
 
     let responseText = "";
-    let lastError: unknown = null;
+    let lastErrorMsg = "Unable to reach meal vision service.";
+    let lastErrorCode = "VISION_UNAVAILABLE";
 
-    for (const model of MODEL_PRIORITY) {
+    for (const attempt of attempts) {
       try {
         const res = await Promise.race([
           ai.models.generateContent({
-            model,
-            contents: [
-              {
-                role: "user",
-                parts: [
-                  { inlineData: { data: base64Data, mimeType } },
-                  { text: prompt },
-                ],
-              },
-            ],
+            model: attempt.model,
+            contents,
             config: {
+              ...(attempt.thinkingLevel
+                ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
+                : {}),
               responseMimeType: "application/json",
-              responseSchema: {
-                type: Type.OBJECT,
-                properties: {
-                  dishes: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        name: { type: Type.STRING },
-                        serving_label: { type: Type.STRING },
-                        estimated_grams: { type: Type.NUMBER },
-                        kcal: { type: Type.NUMBER },
-                        protein_g: { type: Type.NUMBER },
-                        carbs_g: { type: Type.NUMBER },
-                        fat_g: { type: Type.NUMBER },
-                        oil_level: { type: Type.STRING },
-                        confidence: { type: Type.NUMBER },
-                      },
-                      required: [
-                        "name",
-                        "serving_label",
-                        "estimated_grams",
-                        "kcal",
-                        "protein_g",
-                        "carbs_g",
-                        "fat_g",
-                        "oil_level",
-                      ],
-                    },
-                  },
-                },
-                required: ["dishes"],
-              },
+              responseSchema: SCAN_RESPONSE_SCHEMA,
+              temperature: 0.2,
+              maxOutputTokens: 1024,
             },
           }),
           new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("Vision request timed out.")), 20000)
+            setTimeout(
+              () =>
+                reject(
+                  new Error(`Model ${attempt.model} timed out after ${attempt.timeoutMs}ms`)
+                ),
+              attempt.timeoutMs
+            )
           ),
         ]);
         responseText = res.text ?? "";
         if (responseText) break;
       } catch (err) {
-        lastError = err;
+        lastErrorMsg = err instanceof Error ? err.message : String(err);
+        if (lastErrorMsg.includes("429") || /quota|rate/i.test(lastErrorMsg)) {
+          lastErrorCode = "RATE_LIMITED";
+        } else if (lastErrorMsg.includes("404")) {
+          lastErrorCode = "MODEL_NOT_FOUND";
+        } else if (/timed out/i.test(lastErrorMsg)) {
+          lastErrorCode = "MODEL_TIMEOUT";
+        } else {
+          lastErrorCode = "VISION_ERROR";
+        }
+        console.warn(`[scan-meal] ${attempt.model} failed:`, lastErrorMsg);
       }
     }
 
     if (!responseText) {
       return NextResponse.json(
         {
-          error: formatAiErrorMessage(
-            lastError,
-            "Meal vision scan is temporarily busy. Please try again."
-          ),
+          error:
+            lastErrorCode === "RATE_LIMITED"
+              ? "AI scanner is busy right now. Wait a few seconds and tap Retry Scan."
+              : "Could not analyze this plate photo right now. Please tap Retry Scan.",
+          code: lastErrorCode,
+          detail: lastErrorMsg.slice(0, 240),
         },
         { status: 502 }
       );
     }
 
-    const parsed = JSON.parse(responseText) as { dishes?: RawAiDishInput[] };
-    const dishes = Array.isArray(parsed.dishes) ? parsed.dishes : [];
-
-    // Fetch DB candidates from Supabase public.foods (fallback to local JSON seed)
-    let candidates: DbFoodCandidate[] = [];
-    const firstTerms = dishes
-      .map((d) => d.name.split(/\s+/)[0])
-      .filter((w) => w && w.length >= 3)
-      .slice(0, 5);
-
-    if (firstTerms.length > 0) {
-      const orFilter = firstTerms.map((t) => `name.ilike.%${t}%`).join(",");
-      const { data: dbRows } = await supabase
-        .from("foods")
-        .select(
-          "id, name, serving_label, serving_grams, kcal_100g, protein_100g, carbs_100g, fat_100g"
-        )
-        .or(orFilter)
-        .limit(80);
-      if (dbRows && dbRows.length > 0) {
-        candidates = dbRows as DbFoodCandidate[];
-      }
+    let parsed: { dishes?: RawScannedDish[] } = {};
+    try {
+      const cleanedJson = responseText
+        .replace(/```json/gi, "")
+        .replace(/```/g, "")
+        .trim();
+      parsed = JSON.parse(cleanedJson) as { dishes?: RawScannedDish[] };
+    } catch (parseErr) {
+      return NextResponse.json(
+        {
+          error: "Could not read structured dishes from scan output. Tap Retry Scan.",
+          code: "INVALID_JSON",
+          detail: parseErr instanceof Error ? parseErr.message : "JSON parse failed",
+        },
+        { status: 502 }
+      );
     }
 
-    if (candidates.length === 0) {
-      candidates = await getLocalFoodsFallback();
-    }
+    const dishes = Array.isArray(parsed.dishes) ? parsed.dishes.slice(0, 12) : [];
+    const localCandidates = await getLocalFoodsFallback();
 
-    const verifiedItems = dishes.map((dish) =>
-      verifyNutritionItem(dish, candidates)
-    );
+    const verifiedItems: ScanMealItemResponse[] = dishes.map((raw) => {
+      const qty = Math.max(
+        0.5,
+        Math.min(10, Math.round((Number(raw.quantity) || 1) * 10) / 10)
+      );
+      const unitGrams = Number(raw.serving_grams ?? raw.estimated_grams ?? 150);
+
+      const verified = verifyNutritionItem(
+        {
+          name: raw.name || "Indian Dish",
+          serving_label: raw.serving_label || "1 serving",
+          estimated_grams: unitGrams,
+          kcal: Number(raw.kcal ?? 0),
+          protein_g: Number(raw.protein ?? 0),
+          carbs_g: Number(raw.carbs ?? 0),
+          fat_g: Number(raw.fat ?? 0),
+          oil_level: raw.oil_level,
+          confidence: raw.confidence === "high" ? 0.9 : 0.78,
+        },
+        localCandidates
+      );
+
+      const dietType = normalizeDiet(raw.diet_type, verified.name);
+      const usableProteinG = getUsableProtein(verified.name, verified.protein_g);
+
+      return {
+        name: verified.name,
+        quantity: qty,
+        serving_label: verified.serving_label,
+        serving_grams: verified.estimated_grams,
+        estimated_grams: verified.estimated_grams,
+        base_grams: verified.base_grams,
+        kcal: verified.kcal,
+        protein_g: verified.protein_g,
+        usable_protein_g: usableProteinG,
+        carbs_g: verified.carbs_g,
+        fat_g: verified.fat_g,
+        fiber_g: Math.max(0, Math.round((Number(raw.fiber) || 0) * 10) / 10),
+        diet_type: dietType,
+        detected_oil_level: verified.detected_oil_level,
+        confidence_label: raw.confidence === "high" ? "high" : "medium",
+        trust_badge: verified.trust_badge,
+        ai_original_kcal: verified.ai_original_kcal,
+        atwater_corrected: verified.atwater_corrected,
+        db_matched_name: verified.db_matched_name,
+      };
+    });
 
     return NextResponse.json({ items: verifiedItems });
   } catch (err) {
+    const detail = err instanceof Error ? err.message : "Unknown scan error";
+    console.error("[scan-meal] fatal error:", detail);
     return NextResponse.json(
       {
-        error: formatAiErrorMessage(
-          err,
-          "Unable to analyze meal photo right now."
-        ),
+        error: "Unable to analyze meal photo right now.",
+        code: "INTERNAL_ERROR",
+        detail: detail.slice(0, 240),
       },
       { status: 500 }
     );

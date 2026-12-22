@@ -9,6 +9,7 @@ import {
   Loader2,
   Minus,
   Plus,
+  RefreshCw,
   Trash2,
   Upload,
   X,
@@ -20,13 +21,13 @@ import {
   type OilLevel,
   type VerifiedNutritionItem,
 } from "@/lib/nutritionGuard";
+import type { DietType } from "@/lib/nutrition";
 import type { OfflineMealLog } from "@/lib/db";
 import { saveMealOfflineFirst } from "@/lib/sync";
 import { contributeFoodToCommunityDb } from "@/lib/communityFoods";
 import { safeUUID } from "@/lib/uuid";
 import type { MealSlot } from "@/components/FoodSearchModal";
 import { HealthyTipLoader } from "@/components/HealthyTipLoader";
-import { formatAiErrorMessage } from "@/lib/aiError";
 
 export type ScannerTab = "meal" | "steps";
 
@@ -42,9 +43,15 @@ interface AiScannerModalProps {
   onStepsScanned: (steps: number) => Promise<void>;
 }
 
+interface ScannedDishItem extends VerifiedNutritionItem {
+  quantity?: number;
+  diet_type?: DietType;
+  confidence_label?: "high" | "medium";
+}
+
 interface EditableScannedItem {
   id: string;
-  item: VerifiedNutritionItem;
+  item: ScannedDishItem;
   editedName: string;
   qtyMultiplier: number;
   oil: OilLevel;
@@ -57,7 +64,7 @@ const SLOTS: Array<{ id: MealSlot; label: string }> = [
   { id: "dinner", label: "Dinner" },
 ];
 
-async function compressImageUnder400Kb(
+async function compressImageForScan(
   file: File
 ): Promise<{ base64: string; mimeType: string; sizeKb: number }> {
   const imageUrl = URL.createObjectURL(file);
@@ -69,8 +76,9 @@ async function compressImageUnder400Kb(
       el.src = imageUrl;
     });
 
-    const maxWidth = 1280;
-    const scale = Math.min(1, maxWidth / Math.max(1, img.width));
+    const maxDim = 1024;
+    // Do NOT shrink small images below their natural size
+    const scale = Math.min(1, maxDim / Math.max(1, img.width, img.height));
     const width = Math.max(1, Math.round(img.width * scale));
     const height = Math.max(1, Math.round(img.height * scale));
 
@@ -83,10 +91,10 @@ async function compressImageUnder400Kb(
     }
     ctx.drawImage(img, 0, 0, width, height);
 
-    let quality = 0.82;
+    let quality = 0.85;
     let dataUrl = canvas.toDataURL("image/jpeg", quality);
-    while (dataUrl.length * 0.75 > 380 * 1024 && quality > 0.35) {
-      quality -= 0.1;
+    while (dataUrl.length * 0.75 > 350 * 1024 && quality > 0.5) {
+      quality -= 0.08;
       dataUrl = canvas.toDataURL("image/jpeg", quality);
     }
 
@@ -120,6 +128,10 @@ export function AiScannerModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [compressedInfo, setCompressedInfo] = useState<string | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [lastPayload, setLastPayload] = useState<{
+    base64: string;
+    mimeType: string;
+  } | null>(null);
 
   // Meal scan results
   const [scannedItems, setScannedItems] = useState<EditableScannedItem[]>([]);
@@ -140,47 +152,43 @@ export function AiScannerModal({
     setErrorMsg(null);
     setCompressedInfo(null);
     setPhotoPreviewUrl(null);
+    setLastPayload(null);
     setScannedItems([]);
     setScannedSteps("");
     setStepConfidence(null);
     onClose();
   }
 
-  async function processSelectedMealFile(file: File) {
+  async function scanMealPayload(payload: { base64: string; mimeType: string }) {
     setErrorMsg(null);
     setScannedItems([]);
     setScanning(true);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 25_000);
+    const timeoutId = setTimeout(() => controller.abort(), 45_000);
 
     try {
-      const { base64, mimeType, sizeKb } = await compressImageUnder400Kb(file);
-      setPhotoPreviewUrl(base64);
-      setCompressedInfo(`Ready (${sizeKb} KB)`);
-
       const res = await fetch("/api/scan-meal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
-          imageBase64: base64,
-          mimeType,
+          imageBase64: payload.base64,
+          mimeType: payload.mimeType,
           mealSlot: slot,
         }),
       });
 
-      const data = (await res.json()) as {
-        items?: VerifiedNutritionItem[];
+      const data = (await res.json().catch(() => ({}))) as {
+        items?: ScannedDishItem[];
         error?: string;
+        detail?: string;
       };
 
       if (!res.ok) {
         setErrorMsg(
-          formatAiErrorMessage(
-            new Error(data.error || ""),
-            "Unable to analyze meal photo."
-          )
+          data.error ||
+            `Scan failed (${res.status}). Tap Retry Scan to try again.`
         );
         return;
       }
@@ -189,23 +197,43 @@ export function AiScannerModal({
         id: safeUUID(),
         item,
         editedName: item.name,
-        qtyMultiplier: 1,
+        qtyMultiplier: Math.max(0.5, Number(item.quantity) || 1),
         oil: item.detected_oil_level || "home",
       }));
 
       if (list.length === 0) {
-        setErrorMsg("No dishes detected. Try a clearer top-down photo.");
+        setErrorMsg(
+          "No clear food items detected. Try a brighter top-down photo or tap Retry Scan."
+        );
       }
       setScannedItems(list);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
-        setErrorMsg("Photo scan timed out. Please try a clearer photo.");
+        setErrorMsg(
+          "Photo scan took longer than 45s. Please tap Retry Scan."
+        );
       } else {
-        setErrorMsg("Failed to scan photo. Check connection and try again.");
+        setErrorMsg(
+          "Connection interrupted while scanning. Check your internet and tap Retry Scan."
+        );
       }
     } finally {
       clearTimeout(timeoutId);
       setScanning(false);
+    }
+  }
+
+  async function processSelectedMealFile(file: File) {
+    setErrorMsg(null);
+    setScannedItems([]);
+    try {
+      const { base64, mimeType, sizeKb } = await compressImageForScan(file);
+      setPhotoPreviewUrl(base64);
+      setLastPayload({ base64, mimeType });
+      setCompressedInfo(`Ready (${sizeKb} KB)`);
+      await scanMealPayload({ base64, mimeType });
+    } catch {
+      setErrorMsg("Could not read this photo file. Try another photo.");
     }
   }
 
@@ -229,10 +257,10 @@ export function AiScannerModal({
     setScanning(true);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20_000);
+    const timeoutId = setTimeout(() => controller.abort(), 30_000);
 
     try {
-      const { base64, mimeType, sizeKb } = await compressImageUnder400Kb(file);
+      const { base64, mimeType, sizeKb } = await compressImageForScan(file);
       setCompressedInfo(`Ready (${sizeKb} KB)`);
 
       const res = await fetch("/api/scan-steps", {
@@ -245,26 +273,25 @@ export function AiScannerModal({
         }),
       });
 
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         steps?: number;
         confidence?: string;
         error?: string;
       };
 
       if (!res.ok) {
-        setErrorMsg(
-          formatAiErrorMessage(
-            new Error(data.error || ""),
-            "Unable to read step screenshot."
-          )
-        );
+        setErrorMsg(data.error || "Unable to read step screenshot.");
         return;
       }
 
       setScannedSteps(String(data.steps ?? 0));
       setStepConfidence(data.confidence ?? "medium");
-    } catch {
-      setErrorMsg("Failed to scan screenshot. Check connection and try again.");
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setErrorMsg("Step screenshot scan timed out. Please try again.");
+      } else {
+        setErrorMsg("Failed to scan screenshot. Check connection and try again.");
+      }
     } finally {
       clearTimeout(timeoutId);
       setScanning(false);
@@ -326,7 +353,7 @@ export function AiScannerModal({
 
         onMealLogged(saved);
 
-        // Auto-share verified new dishes to public.foods + My Foods
+        // Save new dishes globally to public.foods ONLY after user taps Log
         void contributeFoodToCommunityDb({
           name: cleanName,
           serving_label: entry.item.serving_label,
@@ -341,11 +368,13 @@ export function AiScannerModal({
           fat_g: Number(
             (scaled.fat_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
           ),
+          diet_type: entry.item.diet_type,
         });
       }
 
       setScannedItems([]);
       setPhotoPreviewUrl(null);
+      setLastPayload(null);
       setCompressedInfo(null);
       onClose();
     } catch {
@@ -371,6 +400,7 @@ export function AiScannerModal({
     }
   }
 
+  const slotLabel = slot.charAt(0).toUpperCase() + slot.slice(1);
   const totalReview = scannedItems.reduce(
     (acc, entry) => {
       const grams = Math.round(entry.item.base_grams * entry.qtyMultiplier);
@@ -392,7 +422,6 @@ export function AiScannerModal({
     <div
       className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-2 pb-6 sm:items-center sm:p-4"
       onClick={() => {
-        // Keep persistent while scanning or reviewing captured dishes
         if (!scanning && !saving && scannedItems.length === 0) {
           handleClose();
         }
@@ -467,9 +496,19 @@ export function AiScannerModal({
         {errorMsg && (
           <div
             role="alert"
-            className="mx-5 mt-3 rounded-2xl border border-[var(--coral)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs text-[var(--coral)]"
+            className="mx-5 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--coral)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs text-[var(--coral)]"
           >
-            {errorMsg}
+            <span className="min-w-0 flex-1">{errorMsg}</span>
+            {tab === "meal" && lastPayload && !scanning && (
+              <button
+                type="button"
+                onClick={() => void scanMealPayload(lastPayload)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--bg-card)] px-3 py-1 text-[11px] font-bold text-[var(--accent)] hover:bg-[var(--bg-page)]"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>Retry Scan</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -560,17 +599,19 @@ export function AiScannerModal({
                   />
                   <div className="min-w-0 flex-1 text-xs">
                     <p className="font-semibold text-[var(--text-primary)]">
-                      Plate captured
+                      {scanning
+                        ? "Identifying dishes on your plate..."
+                        : "Plate captured"}
                     </p>
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      {compressedInfo || "Analyzing Indian dishes & oil/ghee"}
+                      {compressedInfo || "Ready for AI recognition"}
                     </p>
                   </div>
                 </div>
               )}
 
               {scanning && (
-                <HealthyTipLoader label="Analyzing thali & verifying oil/ghee macros..." />
+                <HealthyTipLoader label="Identifying dishes on your plate..." />
               )}
 
               {scannedItems.length > 0 && (
@@ -606,8 +647,8 @@ export function AiScannerModal({
                               <CheckCircle2 className="h-3 w-3" />
                               {badgeIsVerified
                                 ? "Verified Match"
-                                : entry.item.trust_badge === "AI Grounded"
-                                  ? "Smart Verified"
+                                : entry.item.confidence_label === "high"
+                                  ? "High Confidence"
                                   : "AI Estimate"}
                             </span>
                             <input
@@ -646,7 +687,7 @@ export function AiScannerModal({
                         </div>
 
                         <p className="mt-1 text-xs text-[var(--text-muted)]">
-                          {`${scaled.usable_protein_g}g usable protein (raw ${scaled.protein_g}g) · ${scaled.carbs_g}g Carbs · ${scaled.fat_g}g Fat · ${scaled.grams}g`}
+                          {`${entry.item.serving_label} · ${scaled.usable_protein_g}g usable protein · ${scaled.carbs_g}g Carbs · ${scaled.fat_g}g Fat · ${scaled.grams}g`}
                         </p>
 
                         {/* Quantity Stepper + Oil/Ghee Level */}
@@ -717,7 +758,7 @@ export function AiScannerModal({
                     <span>
                       {saving
                         ? "Saving..."
-                        : `Save & Log Meal (${totalReview.kcal} kcal · ${Math.round(totalReview.usableProtein)}g Protein)`}
+                        : `Log All to ${slotLabel} (${totalReview.kcal} kcal · ${Math.round(totalReview.usableProtein)}g Protein)`}
                     </span>
                   </button>
                 </div>
