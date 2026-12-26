@@ -1,4 +1,5 @@
-import { getUsableProtein } from "@/lib/proteinQuality";
+import { getProteinBioavailability } from "@/lib/proteinQuality";
+import { resolveUnitGrams } from "@/lib/servingUnits";
 
 export type TrustBadge = "Verified DB" | "AI Grounded" | "AI Estimate";
 export type OilLevel = "light" | "home" | "rich";
@@ -13,6 +14,24 @@ export const OIL_OPTIONS: Array<{
   { id: "home", label: "Home", extraKcal: 45, extraFatG: 5 },
   { id: "rich", label: "Rich", extraKcal: 120, extraFatG: 13.3 },
 ];
+
+const ZERO_OIL_INCLUDE_REGEX =
+  /\b(steamed\s*rice|plain\s*rice|white\s*rice|brown\s*rice|chawal|bhaat|bhat|boiled\s*egg|ubla\s*anda|egg\s*white|egg\s*whites|curd|dahi|greek\s*yogurt|yogurt|milk|whey|apple|banana|orange|mango|papaya|guava|watermelon|berries|fruit|fruits|raw\s*salad|cucumber\s*salad|green\s*salad|salad|idli|idly|plain\s*phulka|phulka|plain\s*roti|tawa\s*roti|roti|chapati|chapathi|roasted\s*chana|sattu|plain\s*oats|oats|overnight\s*oats|boiled\s*potato|buttermilk|chaas|lassi)\b/i;
+
+const COOKED_WITH_OIL_EXCLUSION_REGEX =
+  /\b(fried|tadka|jeera\s*rice|pulao|pulav|biryani|biriyani|butter|ghee|paratha|parantha|parotta|puri|poori|luchi|bhature|bhatura|bhurji|omelette|omlet|curry|masala|pakora|pakoda|samosa|kachori|frankie|roll|korma|makhani|tawa\s*fry|roast|roasted\s*papad|aloo\s*tikki|chaat|fries|noodles|chowmein|pasta|cutlet|chips|halwa|cadbury|dairy\s*milk|chocolate|cake|pastry|mithai|ice\s*cream|kulfi|biscuit|cookie|dal|rajma|chole|kadhi|sabji|sabzi|khichdi|milkshake|shake)\b/i;
+
+/**
+ * Returns true when a food is naturally prepared without added cooking oil
+ * (steamed rice, boiled egg, curd/dahi, milk, whey, fruits, raw salad, idli,
+ * plain phulka/roti, roasted chana, sattu, plain oats).
+ */
+export function isZeroOilFood(name: string): boolean {
+  const clean = (name || "").trim();
+  if (!clean) return false;
+  if (COOKED_WITH_OIL_EXCLUSION_REGEX.test(clean)) return false;
+  return ZERO_OIL_INCLUDE_REGEX.test(clean);
+}
 
 export interface RawAiDishInput {
   name: string;
@@ -52,9 +71,11 @@ export interface VerifiedNutritionItem {
   atwater_corrected: boolean;
   db_matched_name: string | null;
   detected_oil_level: OilLevel;
+  zero_oil_locked?: boolean;
 }
 
-function normalizeOilLevel(raw: unknown): OilLevel {
+function normalizeOilLevel(raw: unknown, foodName: string): OilLevel {
+  if (isZeroOilFood(foodName)) return "light";
   const s = String(raw || "").toLowerCase().trim();
   if (s === "rich" || s === "heavy") return "rich";
   if (s === "light" || s === "low") return "light";
@@ -103,10 +124,10 @@ function findBestDbMatch(
 
 /**
  * 5-Layer Anti-Hallucination Guardrail:
- * 1) Physical mass (10g-1500g) & density bounds (20-900 kcal/100g)
+ * 1) Physical mass (10g-1500g) & realistic unit gram resolution + density bounds
  * 2) Atwater equation check (4*P + 4*C + 9*F; recompute if drift > 15%)
- * 3) Database grounding against public.foods (override if AI drifts > 30%)
- * 4) Trust badge assignment ("Verified DB" | "AI Grounded" | "AI Estimate")
+ * 3) Database grounding against public.foods (tighter 15% threshold for Zero-Oil staples)
+ * 4) Zero-Oil Lock on steamed/boiled/raw/dairy staples
  * 5) Compatible with 1-tap Oil/Ghee multiplier via applyOilAndGrams()
  */
 export function verifyNutritionItem(
@@ -116,12 +137,23 @@ export function verifyNutritionItem(
   const cleanName = (raw.name || "Indian Dish").trim();
   const servingLabel = (raw.serving_label || "1 serving").trim();
   const confidence = raw.confidence ?? 0.85;
+  const zeroOil = isZeroOilFood(cleanName);
 
-  // Layer 1: Mass & macro conservation bounds
-  const grams = Math.round(clamp(Number(raw.estimated_grams) || 150, 10, 1500));
+  // Layer 1: Resolve unit weight instead of blindly accepting static 150g defaults
+  const resolvedUnit = resolveUnitGrams(
+    cleanName,
+    servingLabel,
+    raw.estimated_grams
+  );
+  const grams = Math.round(clamp(resolvedUnit || Number(raw.estimated_grams) || 150, 10, 1500));
+
   let protein = Math.max(0, Number(raw.protein_g) || 0);
   let carbs = Math.max(0, Number(raw.carbs_g) || 0);
   let fat = Math.max(0, Number(raw.fat_g) || 0);
+
+  if (zeroOil && /\b(steamed\s*rice|plain\s*rice|white\s*rice|chawal|bhaat)\b/i.test(cleanName)) {
+    fat = Math.min(fat, Number(((1.0 * grams) / 100).toFixed(1)));
+  }
 
   const totalMacroMass = protein + carbs + fat;
   if (totalMacroMass > grams) {
@@ -151,7 +183,7 @@ export function verifyNutritionItem(
   const maxKcalForMass = Math.round((900 * grams) / 100);
   kcal = Math.round(clamp(kcal, minKcalForMass, maxKcalForMass));
 
-  // Layer 3: Database grounding override (>30% drift -> override with INDB macros)
+  // Layer 3: Database grounding override (>15% for zero-oil staples, >30% otherwise)
   const dbMatch = findBestDbMatch(cleanName, dbCandidates);
   let trustBadge: TrustBadge =
     !atwaterCorrected && confidence >= 0.75 ? "AI Grounded" : "AI Estimate";
@@ -165,7 +197,8 @@ export function verifyNutritionItem(
       Math.max(Math.abs(aiOriginalKcal - dbKcal), Math.abs(kcal - dbKcal)) /
       Math.max(1, dbKcal);
 
-    if (dbDrift > 0.3) {
+    const driftLimit = zeroOil ? 0.15 : 0.3;
+    if (dbDrift > driftLimit) {
       kcal = Math.round(clamp(dbKcal, minKcalForMass, maxKcalForMass));
       protein = dbMatch.protein_100g * factor;
       carbs = dbMatch.carbs_100g * factor;
@@ -173,7 +206,32 @@ export function verifyNutritionItem(
       atwaterCorrected = false;
     }
     trustBadge = "Verified DB";
+  } else if (
+    zeroOil &&
+    /\b(steamed\s*rice|plain\s*rice|white\s*rice|chawal|bhaat)\b/i.test(cleanName)
+  ) {
+    // Hard ceiling for plain steamed rice when no DB match is loaded
+    const maxRiceKcal = Math.round((145 * grams) / 100);
+    if (kcal > maxRiceKcal) {
+      kcal = Math.round((130 * grams) / 100);
+      protein = (2.7 * grams) / 100;
+      carbs = (28.2 * grams) / 100;
+      fat = (0.3 * grams) / 100;
+      atwaterCorrected = true;
+    }
   }
+
+  const finalP = Number(protein.toFixed(1));
+  const finalC = Number(carbs.toFixed(1));
+  const finalF = Number(fat.toFixed(1));
+  const bv = getProteinBioavailability(
+    cleanName,
+    null,
+    finalP,
+    finalC,
+    finalF,
+    kcal
+  );
 
   return {
     name: cleanName,
@@ -181,26 +239,29 @@ export function verifyNutritionItem(
     estimated_grams: grams,
     base_grams: grams,
     kcal,
-    protein_g: Number(protein.toFixed(1)),
-    usable_protein_g: getUsableProtein(cleanName, Number(protein.toFixed(1))),
-    carbs_g: Number(carbs.toFixed(1)),
-    fat_g: Number(fat.toFixed(1)),
+    protein_g: finalP,
+    usable_protein_g: bv.usableProteinG,
+    carbs_g: finalC,
+    fat_g: finalF,
     ai_original_kcal: aiOriginalKcal,
     trust_badge: trustBadge,
     atwater_corrected: atwaterCorrected,
     db_matched_name: dbMatchedName,
-    detected_oil_level: normalizeOilLevel(raw.oil_level),
+    detected_oil_level: normalizeOilLevel(raw.oil_level, cleanName),
+    zero_oil_locked: zeroOil,
   };
 }
 
 /**
  * Layer 5 helper: Scales verified item to edited grams and applies Light/Home/Rich oil toggle.
+ * Never adds oil calories/fat to ZERO_OIL_FOODS unless allowExplicitOilOverride is true.
  */
 export function applyOilAndGrams(
   item: VerifiedNutritionItem,
   editedGrams: number,
   oilLevel: OilLevel,
-  editedName?: string
+  editedName?: string,
+  allowExplicitOilOverride = false
 ): {
   grams: number;
   kcal: number;
@@ -208,10 +269,18 @@ export function applyOilAndGrams(
   usable_protein_g: number;
   carbs_g: number;
   fat_g: number;
+  effectiveOil: OilLevel;
 } {
+  const effectiveName = editedName || item.name;
+  const zeroOil = isZeroOilFood(effectiveName);
   const safeGrams = Math.round(clamp(editedGrams, 10, 1500));
   const scale = safeGrams / Math.max(1, item.base_grams);
-  const selectedOil = OIL_OPTIONS.find((o) => o.id === oilLevel) ?? OIL_OPTIONS[1];
+
+  const effectiveOil: OilLevel =
+    zeroOil && !allowExplicitOilOverride ? "light" : oilLevel;
+
+  const selectedOil =
+    OIL_OPTIONS.find((o) => o.id === effectiveOil) ?? OIL_OPTIONS[0];
   const baseOil =
     OIL_OPTIONS.find((o) => o.id === (item.detected_oil_level ?? "light")) ??
     OIL_OPTIONS[0];
@@ -219,15 +288,26 @@ export function applyOilAndGrams(
   const deltaFat = (selectedOil.extraFatG - baseOil.extraFatG) * scale;
 
   const proteinG = Number((item.protein_g * scale).toFixed(1));
+  const carbsG = Number((item.carbs_g * scale).toFixed(1));
   const fatG = Number(Math.max(0, item.fat_g * scale + deltaFat).toFixed(1));
   const kcal = Math.max(0, Math.round(item.kcal * scale + deltaKcal));
+
+  const bv = getProteinBioavailability(
+    effectiveName,
+    null,
+    proteinG,
+    carbsG,
+    fatG,
+    kcal
+  );
 
   return {
     grams: safeGrams,
     kcal,
     protein_g: proteinG,
-    usable_protein_g: getUsableProtein(editedName || item.name, proteinG),
-    carbs_g: Number((item.carbs_g * scale).toFixed(1)),
+    usable_protein_g: bv.usableProteinG,
+    carbs_g: carbsG,
     fat_g: fatG,
+    effectiveOil,
   };
 }

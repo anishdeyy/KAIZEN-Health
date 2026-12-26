@@ -29,8 +29,17 @@ jobs:
       - name: Run 5-Fold CV + Atwater Physics Food Audit
         run: python ml_pipeline/audit_foods_ml.py --min-accuracy 95
 
+      - name: Run Full-Database ML Validation (Dry Run)
+        run: python ml_pipeline/validate_and_fix_foods.py --dry-run
+
+      - name: Run 26-Food Accuracy & Bioavailability Regression Tests
+        run: python ml_pipeline/test_food_accuracy.py
+
       - name: Upload ML audit report
         uses: actions/upload-artifact@v4
         with:
           name: food-audit-report
-          path: ml_pipeline/food_audit_report.json
+          path: |
+            ml_pipeline/food_audit_report.json
+            ml_pipeline/audit_report.json
+            ml_pipeline/flagged_foods.csv

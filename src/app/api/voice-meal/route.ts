@@ -4,10 +4,13 @@ import path from "node:path";
 import { GoogleGenAI, Type } from "@google/genai";
 import { createClient } from "@/lib/supabase/server";
 import {
+  isZeroOilFood,
   verifyNutritionItem,
   type DbFoodCandidate,
   type RawAiDishInput,
 } from "@/lib/nutritionGuard";
+import { getProteinBioavailability } from "@/lib/proteinQuality";
+import { formatRealQuantityLabel, resolveUnitGrams } from "@/lib/servingUnits";
 import { formatAiErrorMessage } from "@/lib/aiError";
 import { checkRateLimit } from "@/lib/apiSecurity";
 import { parseVoiceMealDeterministic } from "@/lib/voiceFallbackParser";
@@ -230,27 +233,54 @@ Rules:
     }
 
     const items = rawItems.map((raw) => {
+      const rawLabel = (raw.quantity_label || "1 serving").trim();
+      const qtyMatch = rawLabel.match(/^(\d+(?:\.\d+)?)\s*(.+)$/);
+      const qty = qtyMatch ? Math.max(0.25, Number(qtyMatch[1]) || 1) : 1;
+      const singleUnitLabel = qtyMatch ? `1 ${qtyMatch[2].trim()}` : rawLabel;
+      const unitGrams = resolveUnitGrams(raw.name, singleUnitLabel);
+      const totalEstimatedGrams =
+        raw.estimated_grams && Number(raw.estimated_grams) > 0
+          ? Number(raw.estimated_grams)
+          : Math.round(unitGrams * qty);
+
       const verified = verifyNutritionItem(
         {
           name: raw.name,
-          serving_label: raw.quantity_label || "1 serving",
-          estimated_grams: raw.estimated_grams,
+          serving_label: rawLabel,
+          estimated_grams: totalEstimatedGrams,
           kcal: raw.kcal,
           protein_g: raw.protein_g,
           carbs_g: raw.carbs_g,
           fat_g: raw.fat_g,
+          oil_level: isZeroOilFood(raw.name) ? "light" : "home",
           confidence: 0.85,
         },
         candidates
       );
 
+      const formatted = formatRealQuantityLabel(
+        verified.name,
+        rawLabel,
+        1,
+        verified.estimated_grams
+      );
+      const bv = getProteinBioavailability(
+        verified.name,
+        null,
+        verified.protein_g,
+        verified.carbs_g,
+        verified.fat_g,
+        verified.kcal
+      );
+
       return {
         name: verified.name,
-        quantity_label: verified.serving_label,
+        quantity_label: formatted.quantityLabel,
         meal_slot: normalizeSlot(raw.meal_slot, defaultSlot),
         estimated_grams: verified.estimated_grams,
         calories: verified.kcal,
         protein_g: verified.protein_g,
+        usable_protein_g: bv.usableProteinG,
         carbs_g: verified.carbs_g,
         fat_g: verified.fat_g,
         trust_badge: verified.trust_badge,

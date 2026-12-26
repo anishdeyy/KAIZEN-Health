@@ -1191,7 +1191,14 @@ RESPONSE RULES:
       );
       const kcal100 = Math.min(900, Math.round(verified.kcal * scale * 10) / 10);
       const dietType = inferFoodDietType(item.diet_type, verified.name);
-      const usableProteinG = getUsableProtein(verified.name, verified.protein_g);
+      const usableProteinG = getUsableProtein(
+        verified.name,
+        verified.protein_g,
+        null,
+        verified.carbs_g,
+        verified.fat_g,
+        verified.kcal
+      );
 
       const { data: rpcId, error: rpcErr } = await supabase.rpc(
         "contribute_verified_food",

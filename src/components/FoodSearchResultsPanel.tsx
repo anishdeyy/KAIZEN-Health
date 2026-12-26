@@ -20,7 +20,7 @@ import {
   formatFoodDisplayName,
   formatServingSubtitle,
 } from "@/lib/servingUnits";
-import { getUsableProtein } from "@/lib/proteinQuality";
+import { getProteinBioavailability } from "@/lib/proteinQuality";
 
 const DIET_CHIPS: Array<{ id: DietFilter; label: string }> = [
   { id: "all", label: "All Diets" },
@@ -279,11 +279,16 @@ export function FoodSearchResultsPanel({
           {displayedResults.map((item) => {
             const servingFactor = (item.serving_grams || 150) / 100;
             const srvKcal = Math.round(item.kcal_100g * servingFactor);
-            const rawSrvProtein = item.protein_100g * servingFactor;
-            const usableSrvProtein = getUsableProtein(
+            const rawSrvProtein = Number(
+              (item.protein_100g * servingFactor).toFixed(1)
+            );
+            const bv = getProteinBioavailability(
               item.name,
+              item.cuisine,
               rawSrvProtein,
-              item.cuisine
+              item.carbs_100g * servingFactor,
+              item.fat_100g * servingFactor,
+              srvKcal
             );
             const badge = formatSourceBadge(item);
             const aliasHint = findMatchedAlias(item, query);
@@ -324,9 +329,25 @@ export function FoodSearchResultsPanel({
                       Matches: {aliasHint}
                     </p>
                   )}
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    {formatServingSubtitle(item)} · {usableSrvProtein}g usable
-                    protein
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                    <span>
+                      {formatServingSubtitle(item)} · {bv.usableProteinG}g
+                      usable
+                      {bv.bvScore < 0.98 && rawSrvProtein >= 0.5
+                        ? ` (${rawSrvProtein}g raw)`
+                        : ""}
+                    </span>
+                    <span
+                      className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold ${
+                        bv.bvScore >= 0.78
+                          ? "border-[var(--accent)]/40 text-[var(--accent)]"
+                          : bv.bvScore < 0.35
+                            ? "border-[var(--coral)]/40 text-[var(--coral)]"
+                            : "border-[var(--border-card)] text-[var(--text-muted)]"
+                      }`}
+                    >
+                      {bv.tierLabel}
+                    </span>
                   </p>
                 </button>
                 <div className="flex shrink-0 items-center gap-2">

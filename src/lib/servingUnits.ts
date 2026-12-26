@@ -285,3 +285,132 @@ export function computePortionMacros(
     fat_g: Number((food.fat_100g * factor).toFixed(1)),
   };
 }
+
+/**
+ * Resolves a realistic single-unit weight (in g or ml) from dish name + serving label,
+ * preventing bogus static 150g defaults on countables like puris, rotis, eggs, or frankies.
+ */
+export function resolveUnitGrams(
+  foodName: string,
+  servingLabel?: string | null,
+  fallbackGrams?: number | null
+): number {
+  const hay = `${foodName || ""} ${servingLabel || ""}`.toLowerCase();
+  const label = (servingLabel || "").toLowerCase();
+  const rawFallback = Number(fallbackGrams);
+  const validFallback =
+    Number.isFinite(rawFallback) && rawFallback >= 5 && rawFallback <= 1500
+      ? rawFallback
+      : null;
+
+  // Explicit weight inside servingLabel e.g. "(28g)" or "(220g)" — trust unless suspiciously 150g for a discrete piece
+  const explicitMatch = label.match(/(\d+(?:\.\d+)?)\s*(?:g|ml)\b/i);
+  const explicitVal = explicitMatch ? Math.round(Number(explicitMatch[1])) : null;
+
+  if (
+    /\b(puri|poori|luchi)\b/i.test(foodName) &&
+    !/\b(bhel|pani|sev|dahi|masala)\b/i.test(foodName)
+  ) {
+    return explicitVal && explicitVal !== 150 && explicitVal <= 60 ? explicitVal : 28;
+  }
+  if (/\b(bhatura|bhature)\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 && explicitVal <= 120 ? explicitVal : 65;
+  }
+  if (/\b(roti|chapati|chapathi|phulka|ruti)\b/i.test(foodName) && !/\broll\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 && explicitVal <= 80 ? explicitVal : 35;
+  }
+  if (/\b(paratha|parantha)\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 ? explicitVal : 90;
+  }
+  if (/\b(naan|kulcha)\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 ? explicitVal : 95;
+  }
+  if (/\b(idli|idly)\b/i.test(foodName) && !/\bsambar\b/i.test(hay)) {
+    return explicitVal && explicitVal !== 150 && explicitVal <= 80 ? explicitVal : 40;
+  }
+  if (/\b(dosa|dosai)\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 ? explicitVal : 90;
+  }
+  if (/\b(frankie|kathi|wrap)\b/i.test(foodName) || /\begg\s*roll\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 ? explicitVal : 220;
+  }
+  if (/\b(samosa)\b/i.test(foodName) && !/\bchaat\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 ? explicitVal : 75;
+  }
+  if (/\b(egg\s*white|safedi)\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 && explicitVal <= 60 ? explicitVal : 33;
+  }
+  if (/\b(omelette|omlet)\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 && explicitVal <= 140 ? explicitVal : 60;
+  }
+  if (/\b(boiled\s*egg|egg|eggs|anda)\b/i.test(foodName) && !/\b(curry|fried\s*rice|biryani|bhurji|roll|frankie)\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 && explicitVal <= 90 ? explicitVal : 50;
+  }
+  if (/\b(biscuit|biskit|cookie)\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 && explicitVal <= 35 ? explicitVal : 12;
+  }
+  if (/\b(rusk|toastea)\b/i.test(foodName)) {
+    return explicitVal && explicitVal !== 150 && explicitVal <= 35 ? explicitVal : 15;
+  }
+
+  if (/\bsmall\s*katori\b/i.test(label)) return 100;
+  if (/\bkatori\b/i.test(label)) return 150;
+  if (/\bplate\b/i.test(label)) return explicitVal || validFallback || 300;
+  if (/\bbowl\b/i.test(label)) return explicitVal || validFallback || 250;
+  if (/\b(glass|mug)\b/i.test(label)) return explicitVal || validFallback || 250;
+  if (/\b(cutting\s*cup)\b/i.test(label)) return 100;
+  if (/\b(cup|tea\s*cup)\b/i.test(label)) return explicitVal || validFallback || 150;
+
+  if (explicitVal) return explicitVal;
+  if (validFallback) return Math.round(validFallback);
+  return isBeverageFood({ name: foodName, serving_label: servingLabel || "" }) ? 150 : 150;
+}
+
+/**
+ * Formats an accurate `qty × unit (totalGrams, optionalOilNote)` label,
+ * multiplying unit weight by quantity and stripping stale hardcoded `(150g)` tags.
+ */
+export function formatRealQuantityLabel(
+  foodName: string,
+  rawServingLabel: string,
+  qty: number,
+  unitGrams: number,
+  oilNote?: string | null
+): { quantityLabel: string; totalGrams: number; effectiveQty: number } {
+  const cleanedLabel = (rawServingLabel || "1 serving")
+    .replace(/\([^)]*\)/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+  let effectiveQty = Math.max(0.25, Math.round((Number(qty) || 1) * 10) / 10);
+  let singleUnitText = cleanedLabel || "1 serving";
+
+  const leadingMatch = singleUnitText.match(/^(\d+(?:\.\d+)?)\s+(.+)$/);
+  if (effectiveQty === 1 && leadingMatch) {
+    const embeddedCount = Number(leadingMatch[1]);
+    if (Number.isFinite(embeddedCount) && embeddedCount > 1 && embeddedCount <= 20) {
+      effectiveQty = embeddedCount;
+      singleUnitText = `1 ${leadingMatch[2].trim()}`;
+    }
+  }
+
+  const resolvedSingleGrams = Math.max(
+    5,
+    Math.round(unitGrams > 0 ? unitGrams : resolveUnitGrams(foodName, singleUnitText))
+  );
+  const totalGrams = Math.max(5, Math.round(resolvedSingleGrams * effectiveQty));
+  const isLiquid = isBeverageFood({ name: foodName, serving_label: singleUnitText });
+  const unitSuffix = isLiquid ? "ml" : "g";
+
+  const qtyPrefix = effectiveQty === 1 ? "" : `${effectiveQty} × `;
+  const metaParts = [`${totalGrams}${unitSuffix}`];
+  if (oilNote && oilNote.trim().length > 0) {
+    metaParts.push(oilNote.trim());
+  }
+
+  return {
+    quantityLabel: `${qtyPrefix}${singleUnitText} (${metaParts.join(", ")})`,
+    totalGrams,
+    effectiveQty,
+  };
+}

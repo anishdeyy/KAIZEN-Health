@@ -53,7 +53,7 @@ import { InfoTooltip } from "@/components/InfoTooltip";
 import { KaizenLogo } from "@/components/KaizenLogo";
 import { safeUUID } from "@/lib/uuid";
 import { formatFoodDisplayName } from "@/lib/servingUnits";
-import { getUsableProtein } from "@/lib/proteinQuality";
+import { getProteinBioavailability } from "@/lib/proteinQuality";
 import {
   clearPrivateLocalCache,
   getDb,
@@ -285,6 +285,9 @@ export function TodayDashboard({
   const [meals, setMeals] = useState<MealLogRecord[]>(() =>
     Array.isArray(initialMeals) ? initialMeals : []
   );
+  const [expandedSlots, setExpandedSlots] = useState<Record<string, boolean>>(
+    {}
+  );
   const [workouts, setWorkouts] = useState<OfflineWorkoutLog[]>(() =>
     Array.isArray(initialWorkouts) ? initialWorkouts : []
   );
@@ -503,7 +506,14 @@ export function TodayDashboard({
         protein: acc.protein + Number(m.protein_g || 0),
         usableProtein:
           acc.usableProtein +
-          getUsableProtein(m.food_name, Number(m.protein_g || 0)),
+          getProteinBioavailability(
+            m.food_name,
+            null,
+            Number(m.protein_g || 0),
+            Number(m.carbs_g || 0),
+            Number(m.fat_g || 0),
+            Number(m.kcal || 0)
+          ).usableProteinG,
         carbs: acc.carbs + Number(m.carbs_g || 0),
         fat: acc.fat + Number(m.fat_g || 0),
       }),
@@ -1746,10 +1756,23 @@ export function TodayDashboard({
                       slotMeals.reduce(
                         (sum, m) =>
                           sum +
-                          getUsableProtein(m.food_name, Number(m.protein_g || 0)),
+                          getProteinBioavailability(
+                            m.food_name,
+                            null,
+                            Number(m.protein_g || 0),
+                            Number(m.carbs_g || 0),
+                            Number(m.fat_g || 0),
+                            Number(m.kcal || 0)
+                          ).usableProteinG,
                         0
                       )
                     );
+                    const isExpanded = Boolean(expandedSlots[slot]);
+                    const visibleSlotMeals =
+                      slotMeals.length > 3 && !isExpanded
+                        ? slotMeals.slice(0, 3)
+                        : slotMeals;
+                    const hiddenCount = Math.max(0, slotMeals.length - 3);
 
                     return (
                       <div key={slot} className="px-4 py-3">
@@ -1790,62 +1813,99 @@ export function TodayDashboard({
                         </div>
 
                         {slotMeals.length > 0 && (
-                          <ul className="no-scrollbar mt-2.5 max-h-[140px] divide-y divide-[var(--border-card)]/60 overflow-y-auto border-t border-[var(--border-card)]/60 pt-1">
-                            {slotMeals.map((item) => (
-                              <li
-                                key={item.id}
-                                className="flex items-center justify-between gap-2 py-2 text-xs"
-                              >
-                                <div className="min-w-0">
-                                  <p className="truncate font-medium">
-                                    {formatFoodDisplayName(item.food_name)}
-                                  </p>
-                                  <p className="truncate text-[11px] text-[var(--text-muted)]">
-                                    {`${item.quantity_label || "1 serving"} · ${getUsableProtein(
-                                      item.food_name,
-                                      Number(item.protein_g)
-                                    )}g usable protein`}
-                                  </p>
-                                </div>
-                                <div className="flex shrink-0 items-center gap-1.5">
-                                  <div className="inline-flex items-center rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)]">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void handleScaleMeal(item, -1)
-                                      }
-                                      aria-label={`Decrease ${item.food_name} serving`}
-                                      className="px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--coral)]"
-                                    >
-                                      <Minus className="h-3 w-3" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void handleScaleMeal(item, 1)
-                                      }
-                                      aria-label={`Increase ${item.food_name} serving`}
-                                      className="border-l border-[var(--border-card)] px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--accent)]"
-                                    >
-                                      <Plus className="h-3 w-3" />
-                                    </button>
-                                  </div>
-                                  <span className="font-semibold tabular-nums">
-                                    {Math.round(Number(item.kcal))} kcal
-                                  </span>
-                                  <button
-                                    type="button"
-                                    disabled={deletingMealId === item.id}
-                                    onClick={() => void handleDeleteMeal(item.id)}
-                                    aria-label={`Delete ${item.food_name}`}
-                                    className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--coral)] disabled:opacity-40"
+                          <>
+                            <ul className="mt-2.5 divide-y divide-[var(--border-card)]/60 border-t border-[var(--border-card)]/60 pt-1">
+                              {visibleSlotMeals.map((item) => {
+                                const rawP = Number(item.protein_g || 0);
+                                const itemBv = getProteinBioavailability(
+                                  item.food_name,
+                                  null,
+                                  rawP,
+                                  Number(item.carbs_g || 0),
+                                  Number(item.fat_g || 0),
+                                  Number(item.kcal || 0)
+                                );
+                                return (
+                                  <li
+                                    key={item.id}
+                                    className="flex items-center justify-between gap-2 py-2 text-xs"
                                   >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-1.5">
+                                        <p className="truncate font-medium">
+                                          {formatFoodDisplayName(item.food_name)}
+                                        </p>
+                                        <span className="shrink-0 rounded-md border border-[var(--border-card)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--text-muted)]">
+                                          {itemBv.tierLabel}
+                                        </span>
+                                      </div>
+                                      <p className="truncate text-[11px] text-[var(--text-muted)]">
+                                        {`${item.quantity_label || "1 serving"} · ${itemBv.usableProteinG}g usable${
+                                          itemBv.bvScore < 0.98 && rawP >= 0.5
+                                            ? ` (${Math.round(rawP * 10) / 10}g raw)`
+                                            : ""
+                                        }`}
+                                      </p>
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-1.5">
+                                      <div className="inline-flex items-center rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)]">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleScaleMeal(item, -1)
+                                          }
+                                          aria-label={`Decrease ${item.food_name} serving`}
+                                          className="px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--coral)]"
+                                        >
+                                          <Minus className="h-3 w-3" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleScaleMeal(item, 1)
+                                          }
+                                          aria-label={`Increase ${item.food_name} serving`}
+                                          className="border-l border-[var(--border-card)] px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--accent)]"
+                                        >
+                                          <Plus className="h-3 w-3" />
+                                        </button>
+                                      </div>
+                                      <span className="font-semibold tabular-nums">
+                                        {Math.round(Number(item.kcal))} kcal
+                                      </span>
+                                      <button
+                                        type="button"
+                                        disabled={deletingMealId === item.id}
+                                        onClick={() =>
+                                          void handleDeleteMeal(item.id)
+                                        }
+                                        aria-label={`Delete ${item.food_name}`}
+                                        className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--coral)] disabled:opacity-40"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                            {slotMeals.length > 3 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedSlots((prev) => ({
+                                    ...prev,
+                                    [slot]: !prev[slot],
+                                  }))
+                                }
+                                className="mt-2 flex w-full items-center justify-center rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
+                              >
+                                {isExpanded
+                                  ? "Show less"
+                                  : `+${hiddenCount} more item${hiddenCount === 1 ? "" : "s"}`}
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     );

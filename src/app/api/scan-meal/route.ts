@@ -4,11 +4,13 @@ import path from "node:path";
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { createClient } from "@/lib/supabase/server";
 import {
+  isZeroOilFood,
   verifyNutritionItem,
   type DbFoodCandidate,
   type OilLevel,
 } from "@/lib/nutritionGuard";
-import { getUsableProtein } from "@/lib/proteinQuality";
+import { getProteinBioavailability } from "@/lib/proteinQuality";
+import { resolveUnitGrams } from "@/lib/servingUnits";
 import {
   checkRateLimit,
   extractUploadedImagePayload,
@@ -182,10 +184,11 @@ export async function POST(request: Request) {
 Rules for 85-90% Indian plate accuracy:
 1. List each item separately (example: "Chicken Biryani", "Boiled Egg", "Roasted Papad", "Onion Raita"; or "Tawa Roti", "Dal Tadka", "Aloo Gobi", "Steamed Rice", "Plain Curd").
 2. Use clear Hinglish/Indian dish names.
-3. Set realistic "quantity" (e.g., 1, 2, 0.5) and "serving_label" ("1 plate", "1 katori", "1 piece", "1 egg", "1 roti").
-4. IMPORTANT: Return "serving_grams", "kcal", "protein", "carbs", "fat", "fiber" for ONE single unit ("1×") of that dish so quantity multiplication is exact.
-5. Inspect cooking oil/ghee sheen, tadka oil, or rich restaurant gravy: set "oil_level" to "light", "home", or "rich" and factor that Indian oil/ghee into fat & kcal.
-6. Set "diet_type" ("veg" | "egg" | "non_veg") and "confidence" ("high" | "medium").
+3. Set realistic "quantity" (e.g., 1, 2, 7, 0.5) and SINGLE-UNIT "serving_label" ("1 plate", "1 katori", "1 piece", "1 egg", "1 roti", "1 roll").
+4. IMPORTANT: Return "serving_grams", "kcal", "protein", "carbs", "fat", "fiber" for ONE single unit ("1×") of that dish so quantity multiplication is exact. NEVER default serving_grams to 150 for countables: 1 puri=28g, 1 roti=35g, 1 egg=50g, 1 idli=40g, 1 frankie/roll=220g, 1 katori=150g.
+5. Zero-Oil Lock: For steamed rice, plain rice, boiled egg, curd/dahi, milk, whey, fruits, raw salad, idli, plain phulka/roti, roasted chana, sattu, and plain oats, ALWAYS set "oil_level": "light" with zero added oil calories (e.g. 150g steamed rice ~195 kcal, not 280+ kcal).
+6. For cooked gravies/fried snacks, inspect oil/ghee sheen and set "oil_level" to "light", "home", or "rich".
+7. Set "diet_type" ("veg" | "egg" | "non_veg") and "confidence" ("high" | "medium").
 Return strict JSON only.`;
 
     const contents = [
@@ -306,29 +309,54 @@ Return strict JSON only.`;
     const localCandidates = await getLocalFoodsFallback();
 
     const verifiedItems: ScanMealItemResponse[] = dishes.map((raw) => {
-      const qty = Math.max(
+      const dishName = (raw.name || "Indian Dish").trim();
+      let qty = Math.max(
         0.5,
-        Math.min(10, Math.round((Number(raw.quantity) || 1) * 10) / 10)
+        Math.min(20, Math.round((Number(raw.quantity) || 1) * 10) / 10)
       );
-      const unitGrams = Number(raw.serving_grams ?? raw.estimated_grams ?? 150);
+      let rawServingLabel = (raw.serving_label || "1 serving")
+        .replace(/\([^)]*\)/g, "")
+        .trim();
+
+      const embeddedCountMatch = rawServingLabel.match(/^(\d+(?:\.\d+)?)\s+(.+)$/);
+      if (qty === 1 && embeddedCountMatch) {
+        const count = Number(embeddedCountMatch[1]);
+        if (Number.isFinite(count) && count > 1 && count <= 20) {
+          qty = count;
+          rawServingLabel = `1 ${embeddedCountMatch[2].trim()}`;
+        }
+      }
+
+      const unitGrams = resolveUnitGrams(
+        dishName,
+        rawServingLabel,
+        raw.serving_grams ?? raw.estimated_grams ?? 150
+      );
 
       const verified = verifyNutritionItem(
         {
-          name: raw.name || "Indian Dish",
-          serving_label: raw.serving_label || "1 serving",
+          name: dishName,
+          serving_label: rawServingLabel,
           estimated_grams: unitGrams,
           kcal: Number(raw.kcal ?? 0),
           protein_g: Number(raw.protein ?? 0),
           carbs_g: Number(raw.carbs ?? 0),
           fat_g: Number(raw.fat ?? 0),
-          oil_level: raw.oil_level,
+          oil_level: isZeroOilFood(dishName) ? "light" : raw.oil_level,
           confidence: raw.confidence === "high" ? 0.9 : 0.78,
         },
         localCandidates
       );
 
       const dietType = normalizeDiet(raw.diet_type, verified.name);
-      const usableProteinG = getUsableProtein(verified.name, verified.protein_g);
+      const bv = getProteinBioavailability(
+        verified.name,
+        null,
+        verified.protein_g,
+        verified.carbs_g,
+        verified.fat_g,
+        verified.kcal
+      );
 
       return {
         name: verified.name,
@@ -339,7 +367,7 @@ Return strict JSON only.`;
         base_grams: verified.base_grams,
         kcal: verified.kcal,
         protein_g: verified.protein_g,
-        usable_protein_g: usableProteinG,
+        usable_protein_g: bv.usableProteinG,
         carbs_g: verified.carbs_g,
         fat_g: verified.fat_g,
         fiber_g: Math.max(0, Math.round((Number(raw.fiber) || 0) * 10) / 10),

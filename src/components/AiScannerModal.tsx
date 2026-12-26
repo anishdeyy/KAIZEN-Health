@@ -17,10 +17,13 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   applyOilAndGrams,
+  isZeroOilFood,
   OIL_OPTIONS,
   type OilLevel,
   type VerifiedNutritionItem,
 } from "@/lib/nutritionGuard";
+import { getProteinBioavailability } from "@/lib/proteinQuality";
+import { formatRealQuantityLabel } from "@/lib/servingUnits";
 import type { DietType } from "@/lib/nutrition";
 import type { OfflineMealLog } from "@/lib/db";
 import { saveMealOfflineFirst } from "@/lib/sync";
@@ -56,6 +59,7 @@ interface EditableScannedItem {
   editedName: string;
   qtyMultiplier: number;
   oil: OilLevel;
+  explicitOilOverride?: boolean;
 }
 
 const SLOTS: Array<{ id: MealSlot; label: string }> = [
@@ -159,7 +163,10 @@ export function AiScannerModal({
         item,
         editedName: item.name,
         qtyMultiplier: Math.max(0.5, Number(item.quantity) || 1),
-        oil: item.detected_oil_level || "home",
+        oil: isZeroOilFood(item.name)
+          ? "light"
+          : item.detected_oil_level || "home",
+        explicitOilOverride: false,
       }));
 
       if (list.length === 0) {
@@ -315,10 +322,17 @@ export function AiScannerModal({
           entry.item,
           targetGrams,
           entry.oil,
-          cleanName
+          cleanName,
+          Boolean(entry.explicitOilOverride)
         );
-        const qtyPrefix =
-          entry.qtyMultiplier === 1 ? "" : `${entry.qtyMultiplier} × `;
+        const zeroOil = isZeroOilFood(cleanName) && !entry.explicitOilOverride;
+        const formattedQty = formatRealQuantityLabel(
+          cleanName,
+          entry.item.serving_label,
+          entry.qtyMultiplier,
+          entry.item.base_grams,
+          zeroOil ? null : `${scaled.effectiveOil} oil`
+        );
 
         const saved = await saveMealOfflineFirst(supabase, {
           id: safeUUID(),
@@ -326,7 +340,7 @@ export function AiScannerModal({
           log_date: todayDate,
           meal_slot: slot,
           food_name: cleanName,
-          quantity_label: `${qtyPrefix}${entry.item.serving_label} (${scaled.grams}g, ${entry.oil} oil)`,
+          quantity_label: formattedQty.quantityLabel,
           kcal: scaled.kcal,
           protein_g: scaled.protein_g,
           carbs_g: scaled.carbs_g,
@@ -395,7 +409,8 @@ export function AiScannerModal({
         entry.item,
         grams,
         entry.oil,
-        entry.editedName
+        entry.editedName,
+        Boolean(entry.explicitOilOverride)
       );
       return {
         kcal: acc.kcal + scaled.kcal,
@@ -631,7 +646,26 @@ export function AiScannerModal({
                       entry.item,
                       targetGrams,
                       entry.oil,
-                      entry.editedName
+                      entry.editedName,
+                      Boolean(entry.explicitOilOverride)
+                    );
+                    const bv = getProteinBioavailability(
+                      entry.editedName || entry.item.name,
+                      null,
+                      scaled.protein_g,
+                      scaled.carbs_g,
+                      scaled.fat_g,
+                      scaled.kcal
+                    );
+                    const zeroOil =
+                      isZeroOilFood(entry.editedName || entry.item.name) &&
+                      !entry.explicitOilOverride;
+                    const formattedPreview = formatRealQuantityLabel(
+                      entry.editedName || entry.item.name,
+                      entry.item.serving_label,
+                      entry.qtyMultiplier,
+                      entry.item.base_grams,
+                      zeroOil ? "0 oil" : `${scaled.effectiveOil} oil`
                     );
                     const badgeIsVerified =
                       entry.item.trust_badge === "Verified DB";
@@ -693,8 +727,18 @@ export function AiScannerModal({
                         </div>
 
                         <p className="mt-1 text-xs text-[var(--text-muted)]">
-                          {`${entry.item.serving_label} · ${scaled.usable_protein_g}g usable protein · ${scaled.carbs_g}g Carbs · ${scaled.fat_g}g Fat · ${scaled.grams}g`}
+                          {`${formattedPreview.quantityLabel} · ${bv.usableProteinG}g usable (${scaled.protein_g}g raw) · ${scaled.carbs_g}g Carbs · ${scaled.fat_g}g Fat`}
                         </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                            {bv.tierLabel} · {Math.round(bv.bvScore * 100)}% BV
+                          </span>
+                          {zeroOil && (
+                            <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                              Zero-Oil Lock
+                            </span>
+                          )}
+                        </div>
 
                         {/* Quantity Stepper + Oil/Ghee Level */}
                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -731,12 +775,18 @@ export function AiScannerModal({
                                 onClick={() =>
                                   setScannedItems((prev) =>
                                     prev.map((r, i) =>
-                                      i === idx ? { ...r, oil: opt.id } : r
+                                      i === idx
+                                        ? {
+                                            ...r,
+                                            oil: opt.id,
+                                            explicitOilOverride: true,
+                                          }
+                                        : r
                                     )
                                   )
                                 }
                                 className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
-                                  entry.oil === opt.id
+                                  scaled.effectiveOil === opt.id
                                     ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--accent)]"
                                     : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)]"
                                 }`}

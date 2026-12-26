@@ -42,7 +42,7 @@ import {
   getServingUnitOptions,
   isBeverageFood,
 } from "@/lib/servingUnits";
-import { getUsableProtein } from "@/lib/proteinQuality";
+import { getProteinBioavailability } from "@/lib/proteinQuality";
 import { compressFoodImage } from "@/lib/imageCompress";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -505,7 +505,14 @@ export function DiaryView({
         protein: acc.protein + Number(m.protein_g || 0),
         usableProtein:
           acc.usableProtein +
-          getUsableProtein(m.food_name, Number(m.protein_g || 0)),
+          getProteinBioavailability(
+            m.food_name,
+            null,
+            Number(m.protein_g || 0),
+            Number(m.carbs_g || 0),
+            Number(m.fat_g || 0),
+            Number(m.kcal || 0)
+          ).usableProteinG,
         carbs: acc.carbs + Number(m.carbs_g || 0),
         fat: acc.fat + Number(m.fat_g || 0),
       }),
@@ -1027,6 +1034,40 @@ export function DiaryView({
                             className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                           />
                         </div>
+                        {(customName.trim().length > 0 ||
+                          Number(customProtein) > 0) &&
+                          (() => {
+                            const rawP = Math.max(
+                              0,
+                              Number(customProtein) || 0
+                            );
+                            const customBv = getProteinBioavailability(
+                              customName || "Custom Food",
+                              "custom",
+                              rawP,
+                              Number(customCarbs) || 0,
+                              Number(customFat) || 0,
+                              Number(customKcal) || 0
+                            );
+                            return (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-[11px]">
+                                <span className="text-[var(--text-muted)]">
+                                  Raw:{" "}
+                                  <strong className="text-[var(--text-primary)]">
+                                    {rawP}g
+                                  </strong>{" "}
+                                  → Usable:{" "}
+                                  <strong className="text-[var(--accent)]">
+                                    {customBv.usableProteinG}g
+                                  </strong>
+                                </span>
+                                <span className="rounded-full border border-[var(--border-card)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                                  {customBv.tierLabel} ·{" "}
+                                  {Math.round(customBv.bvScore * 100)}% BV
+                                </span>
+                              </div>
+                            );
+                          })()}
                         <div>
                           <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                             Add Custom Food To
@@ -1078,7 +1119,14 @@ export function DiaryView({
                 items.reduce(
                   (sum, m) =>
                     sum +
-                    getUsableProtein(m.food_name, Number(m.protein_g || 0)),
+                    getProteinBioavailability(
+                      m.food_name,
+                      null,
+                      Number(m.protein_g || 0),
+                      Number(m.carbs_g || 0),
+                      Number(m.fat_g || 0),
+                      Number(m.kcal || 0)
+                    ).usableProteinG,
                   0
                 )
               );
@@ -1143,20 +1191,36 @@ export function DiaryView({
                     </p>
                   ) : (
                     <ul className="no-scrollbar mt-3 max-h-[165px] divide-y divide-[var(--border-card)] overflow-y-auto border-t border-[var(--border-card)]">
-                      {items.map((item) => (
+                      {items.map((item) => {
+                        const rawP = Number(item.protein_g || 0);
+                        const itemBv = getProteinBioavailability(
+                          item.food_name,
+                          null,
+                          rawP,
+                          Number(item.carbs_g || 0),
+                          Number(item.fat_g || 0),
+                          Number(item.kcal || 0)
+                        );
+                        return (
                         <li
                           key={item.id}
                           className="flex items-center justify-between gap-3 py-2.5 last:pb-0"
                         >
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-medium">
-                              {formatFoodDisplayName(item.food_name)}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="truncate text-sm font-medium">
+                                {formatFoodDisplayName(item.food_name)}
+                              </p>
+                              <span className="rounded-md border border-[var(--border-card)] bg-[var(--bg-page)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--text-muted)]">
+                                {itemBv.tierLabel}
+                              </span>
+                            </div>
                             <p className="text-xs text-[var(--text-muted)]">
-                              {`${item.quantity_label || "1 serving"} · ${getUsableProtein(
-                                item.food_name,
-                                Number(item.protein_g)
-                              )}g usable protein · ${Math.round(
+                              {`${item.quantity_label || "1 serving"} · ${itemBv.usableProteinG}g usable${
+                                itemBv.bvScore < 0.98 && rawP >= 0.5
+                                  ? ` (${Math.round(rawP * 10) / 10}g raw)`
+                                  : ""
+                              } · ${Math.round(
                                 Number(item.carbs_g)
                               )}g Carbs · ${Math.round(Number(item.fat_g))}g Fat`}
                               {item.synced === 0 ? " · Queued offline" : ""}
@@ -1194,7 +1258,8 @@ export function DiaryView({
                             </button>
                           </div>
                         </li>
-                      ))}
+                        );
+                      })}
                     </ul>
                   )}
                 </div>

@@ -15,6 +15,7 @@ import {
   getServingUnitOptions,
   isBeverageFood,
 } from "@/lib/servingUnits";
+import { getProteinBioavailability } from "@/lib/proteinQuality";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import {
   FoodSearchResultsPanel,
@@ -433,6 +434,31 @@ export function FoodSearchModal({
                       {computedPortion.kcal} kcal
                     </span>
                   </div>
+                  {(() => {
+                    const portionBv = getProteinBioavailability(
+                      selectedFood.name,
+                      selectedFood.cuisine,
+                      computedPortion.protein_g,
+                      computedPortion.carbs_g,
+                      computedPortion.fat_g,
+                      computedPortion.kcal
+                    );
+                    return (
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                        <span>
+                          Usable protein:{" "}
+                          <strong className="text-[var(--text-primary)]">
+                            {portionBv.usableProteinG}g
+                          </strong>{" "}
+                          ({computedPortion.protein_g}g raw)
+                        </span>
+                        <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold">
+                          {portionBv.tierLabel} ·{" "}
+                          {Math.round(portionBv.bvScore * 100)}% BV
+                        </span>
+                      </div>
+                    );
+                  })()}
                   <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
                     <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] py-2">
                       <p className="text-[var(--text-muted)]">Protein</p>
@@ -593,6 +619,36 @@ export function FoodSearchModal({
                   />
                 </div>
               </div>
+
+              {(manualName.trim().length > 0 || Number(manualProtein) > 0) && (() => {
+                const rawP = Math.max(0, Number(manualProtein) || 0);
+                const manualBv = getProteinBioavailability(
+                  manualName || "Custom Food",
+                  "custom",
+                  rawP,
+                  Number(manualCarbs) || 0,
+                  Number(manualFat) || 0,
+                  Number(manualKcal) || 0
+                );
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-[11px]">
+                    <span className="text-[var(--text-muted)]">
+                      Raw:{" "}
+                      <strong className="text-[var(--text-primary)]">
+                        {rawP}g
+                      </strong>{" "}
+                      → Usable:{" "}
+                      <strong className="text-[var(--accent)]">
+                        {manualBv.usableProteinG}g
+                      </strong>
+                    </span>
+                    <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                      {manualBv.tierLabel} ·{" "}
+                      {Math.round(manualBv.bvScore * 100)}% BV
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <button
