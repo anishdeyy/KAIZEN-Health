@@ -4,10 +4,13 @@ export type BioavailabilityTierLabel =
   | "Incomplete / Low BV"
   | "Negligible";
 
+export type CompactBvLabel = "High" | "Med" | "Low" | "Negligible";
+
 export interface ProteinBioavailabilityResult {
   bvScore: number;
   usableProteinG: number;
   tierLabel: BioavailabilityTierLabel;
+  shortTier: CompactBvLabel;
 }
 
 const EXPLICIT_PROTEIN_SUPPLEMENT_REGEX =
@@ -39,6 +42,9 @@ const GRAIN_PRESENT_REGEX =
 
 const WHEY_REGEX =
   /\b(whey|protein\s*isolate|whey\s*concentrate|whey\s*protein|protein\s*shake)\b/i;
+
+const HIGH_BV_PLANT_YEAST_SUPPLEMENT_REGEX =
+  /\b(yeast\s*protein|superyou|fermented\s*yeast|plant\s*protein\s*isolate|plant\s*\/\s*pea\s*protein|pea\s*\+\s*rice|pea\s*and\s*rice|pea-?rice|soy\s*protein\s*isolate|soya\s*protein\s*isolate|vegan\s*protein\s*isolate)\b/i;
 
 const EGG_WHITE_REGEX = /\b(egg\s*white|egg\s*whites|safedi)\b/i;
 
@@ -81,6 +87,13 @@ function tierLabelFromBv(bvScore: number): BioavailabilityTierLabel {
   if (bvScore >= 0.78) return "High BV";
   if (bvScore >= 0.55) return "Moderate BV";
   if (bvScore >= 0.35) return "Incomplete / Low BV";
+  return "Negligible";
+}
+
+export function getCompactBvLabel(bvScore: number): CompactBvLabel {
+  if (bvScore >= 0.78) return "High";
+  if (bvScore >= 0.55) return "Med";
+  if (bvScore >= 0.35) return "Low";
   return "Negligible";
 }
 
@@ -133,6 +146,9 @@ export function getProteinBioavailability(
   ) {
     // 2b. Plain vegetable sabjis with minimal protein density (< 3g P / 100 kcal)
     bvScore = 0.15;
+  } else if (HIGH_BV_PLANT_YEAST_SUPPLEMENT_REGEX.test(hay)) {
+    // Complete fermented yeast, soy/plant isolate, and pea+rice complementary protein supplements
+    bvScore = 0.9;
   } else if (WHEY_REGEX.test(hay)) {
     // Capped at 1.00 (never multiply by >100%)
     bvScore = 1.0;
@@ -196,6 +212,7 @@ export function getProteinBioavailability(
     bvScore: clampedBv,
     usableProteinG,
     tierLabel: tierLabelFromBv(clampedBv),
+    shortTier: getCompactBvLabel(clampedBv),
   };
 }
 

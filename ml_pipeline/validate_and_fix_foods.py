@@ -80,6 +80,10 @@ WHEY_RE = re.compile(
     r"\b(whey|protein\s*isolate|whey\s*concentrate|whey\s*protein|protein\s*shake)\b",
     re.I,
 )
+HIGH_BV_PLANT_YEAST_SUPPLEMENT_RE = re.compile(
+    r"\b(yeast\s*protein|superyou|fermented\s*yeast|plant\s*protein\s*isolate|plant\s*/\s*pea\s*protein|pea\s*\+\s*rice|pea\s*and\s*rice|pea-?rice|soy\s*protein\s*isolate|soya\s*protein\s*isolate|vegan\s*protein\s*isolate)\b",
+    re.I,
+)
 EGG_WHITE_RE = re.compile(r"\b(egg\s*white|egg\s*whites|safedi)\b", re.I)
 WHOLE_EGG_RE = re.compile(
     r"\b(egg|eggs|anda|dim|omelette|omlet|egg\s*bhurji|egg\s*curry|poached|scrambled)\b",
@@ -201,6 +205,8 @@ def get_protein_bioavailability(
         and (protein_per_100_kcal is None or protein_per_100_kcal < 3.0)
     ):
         bv = 0.15
+    elif HIGH_BV_PLANT_YEAST_SUPPLEMENT_RE.search(hay):
+        bv = 0.90
     elif WHEY_RE.search(hay):
         bv = 1.0
     elif (
@@ -256,17 +262,22 @@ def get_protein_bioavailability(
     usable = round(safe_p * bv, 1)
     if bv >= 0.78:
         tier = "High BV"
+        short_tier = "High"
     elif bv >= 0.55:
         tier = "Moderate BV"
+        short_tier = "Med"
     elif bv >= 0.35:
         tier = "Incomplete / Low BV"
+        short_tier = "Low"
     else:
         tier = "Negligible"
+        short_tier = "Negligible"
 
     return {
         "bvScore": bv,
         "usableProteinG": usable,
         "tierLabel": tier,
+        "shortTier": short_tier,
     }
 
 

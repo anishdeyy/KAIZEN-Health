@@ -443,18 +443,20 @@ export function FoodSearchModal({
                       computedPortion.fat_g,
                       computedPortion.kcal
                     );
+                    const bvText =
+                      portionBv.shortTier === "Negligible"
+                        ? "Negligible"
+                        : `${portionBv.shortTier} BV`;
                     return (
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
                         <span>
-                          Usable protein:{" "}
                           <strong className="text-[var(--text-primary)]">
-                            {portionBv.usableProteinG}g
+                            {portionBv.usableProteinG}g usable protein
                           </strong>{" "}
-                          ({computedPortion.protein_g}g raw)
+                          ({computedPortion.protein_g}g raw · {bvText})
                         </span>
                         <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold">
-                          {portionBv.tierLabel} ·{" "}
-                          {Math.round(portionBv.bvScore * 100)}% BV
+                          {bvText} · {Math.round(portionBv.bvScore * 100)}%
                         </span>
                       </div>
                     );

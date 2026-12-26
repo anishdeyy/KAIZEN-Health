@@ -290,7 +290,12 @@ export function FoodSearchResultsPanel({
               item.fat_100g * servingFactor,
               srvKcal
             );
-            const badge = formatSourceBadge(item);
+            const isVerifiedFood = Boolean(
+              item.is_custom ||
+                /curated|indb|ifct|usda|community|everyday|verified|supplement|packaged/i.test(
+                  item.source || ""
+                )
+            );
             const aliasHint = findMatchedAlias(item, query);
             const isFav = Boolean(item.is_favorite || item.is_custom);
 
@@ -304,24 +309,12 @@ export function FoodSearchResultsPanel({
                   onClick={() => onSelectFood(item)}
                   className="min-w-0 flex-1 text-left"
                 >
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex items-center gap-1.5">
                     <p className="truncate text-sm font-medium">
                       {formatFoodDisplayName(item.name)}
                     </p>
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                    <span
-                      className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
-                        item.is_custom
-                          ? "border-[var(--accent)]/50 bg-[var(--accent)]/15 text-[var(--accent)]"
-                          : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)]"
-                      }`}
-                    >
-                      {badge}
-                    </span>
-                    {item.region && item.region !== "Pan-India" && (
-                      <span className="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[9px] font-medium text-[var(--accent)]">
-                        {item.region}
-                      </span>
+                    {isVerifiedFood && (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
                     )}
                   </div>
                   {aliasHint && (
@@ -331,22 +324,28 @@ export function FoodSearchResultsPanel({
                   )}
                   <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
                     <span>
-                      {formatServingSubtitle(item)} · {bv.usableProteinG}g
-                      usable
-                      {bv.bvScore < 0.98 && rawSrvProtein >= 0.5
-                        ? ` (${rawSrvProtein}g raw)`
-                        : ""}
+                      {formatServingSubtitle(item)} · {bv.usableProteinG}g usable
+                      protein
                     </span>
                     <span
-                      className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold ${
-                        bv.bvScore >= 0.78
+                      className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${
+                        bv.shortTier === "High"
                           ? "border-[var(--accent)]/40 text-[var(--accent)]"
-                          : bv.bvScore < 0.35
+                          : bv.shortTier === "Negligible"
                             ? "border-[var(--coral)]/40 text-[var(--coral)]"
                             : "border-[var(--border-card)] text-[var(--text-muted)]"
                       }`}
                     >
-                      {bv.tierLabel}
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          bv.shortTier === "High"
+                            ? "bg-[var(--accent)]"
+                            : bv.shortTier === "Negligible"
+                              ? "bg-[var(--coral)]"
+                              : "bg-[var(--text-muted)]"
+                        }`}
+                      />
+                      {bv.shortTier}
                     </span>
                   </p>
                 </button>

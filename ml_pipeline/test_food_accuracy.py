@@ -165,6 +165,26 @@ class TestKaizenFoodAccuracy(unittest.TestCase):
         self.assertGreater(puri, candy)
         self.assertEqual(candy, 0.0)
 
+    def test_protein_supplements_and_compact_tiers(self) -> None:
+        yeast = get_protein_bioavailability(
+            "Yeast Protein (SuperYou / Nutritional)", "supplement", 24.0, 2.0, 1.5, 119
+        )
+        self.assertEqual(yeast["bvScore"], 0.9)
+        self.assertEqual(yeast["shortTier"], "High")
+        self.assertEqual(yeast["usableProteinG"], 21.6)
+
+        soy_iso = get_protein_bioavailability("Soy Protein Isolate", "supplement", 27.0, 1.0, 0.5, 117)
+        self.assertEqual(soy_iso["bvScore"], 0.9)
+        self.assertEqual(soy_iso["shortTier"], "High")
+
+        pea_rice = get_protein_bioavailability("Plant Protein Isolate (Pea + Rice)", "supplement", 25.0, 2.0, 1.0, 118)
+        self.assertEqual(pea_rice["bvScore"], 0.9)
+        self.assertEqual(pea_rice["shortTier"], "High")
+
+        dal_short = get_protein_bioavailability("Toor Dal / Arhar Dal", None, 15.6, 40.5, 7.8, 313)
+        self.assertEqual(dal_short["shortTier"], "Low")
+        self.assertEqual(dal_short["usableProteinG"], 7.6)
+
 
 if __name__ == "__main__":
     runner = unittest.TextTestRunner(verbosity=2)

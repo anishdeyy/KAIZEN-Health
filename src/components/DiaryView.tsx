@@ -665,20 +665,42 @@ export function DiaryView({
                   </div>
                 </div>
 
-                <div>
-                  <h2 className="text-lg font-semibold">
-                    {formatFoodDisplayName(selectedFood.name)}
-                  </h2>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {computedPortion.quantityLabel} ·{" "}
-                    <strong className="text-[var(--accent)]">
-                      {computedPortion.kcal} kcal
-                    </strong>{" "}
-                    ({computedPortion.protein_g}g Protein ·{" "}
-                    {computedPortion.carbs_g}g Carbs · {computedPortion.fat_g}g
-                    Fat)
-                  </p>
-                </div>
+                {(() => {
+                  const detailBv = getProteinBioavailability(
+                    selectedFood.name,
+                    selectedFood.cuisine,
+                    computedPortion.protein_g,
+                    computedPortion.carbs_g,
+                    computedPortion.fat_g,
+                    computedPortion.kcal
+                  );
+                  const bvPillText =
+                    detailBv.shortTier === "Negligible"
+                      ? "Negligible"
+                      : `${detailBv.shortTier} BV`;
+                  return (
+                    <div>
+                      <h2 className="text-lg font-semibold">
+                        {formatFoodDisplayName(selectedFood.name)}
+                      </h2>
+                      <p className="mt-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                        {computedPortion.quantityLabel}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
+                        <strong className="text-[var(--accent)]">
+                          {computedPortion.kcal} kcal
+                        </strong>{" "}
+                        ·{" "}
+                        <strong className="text-[var(--text-primary)]">
+                          {detailBv.usableProteinG}g usable protein
+                        </strong>{" "}
+                        ({computedPortion.protein_g}g raw · {bvPillText}) ·{" "}
+                        {computedPortion.carbs_g}g Carbs ·{" "}
+                        {computedPortion.fat_g}g Fat
+                      </p>
+                    </div>
+                  );
+                })()}
 
                 <div className="flex flex-wrap gap-1.5">
                   {unitOptions.map((u) => (
@@ -1212,7 +1234,9 @@ export function DiaryView({
                                 {formatFoodDisplayName(item.food_name)}
                               </p>
                               <span className="rounded-md border border-[var(--border-card)] bg-[var(--bg-page)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--text-muted)]">
-                                {itemBv.tierLabel}
+                                {itemBv.shortTier === "Negligible"
+                                  ? "Negligible"
+                                  : `${itemBv.shortTier} BV`}
                               </span>
                             </div>
                             <p className="text-xs text-[var(--text-muted)]">

@@ -1836,7 +1836,9 @@ export function TodayDashboard({
                                           {formatFoodDisplayName(item.food_name)}
                                         </p>
                                         <span className="shrink-0 rounded-md border border-[var(--border-card)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--text-muted)]">
-                                          {itemBv.tierLabel}
+                                          {itemBv.shortTier === "Negligible"
+                                            ? "Negligible"
+                                            : `${itemBv.shortTier} BV`}
                                         </span>
                                       </div>
                                       <p className="truncate text-[11px] text-[var(--text-muted)]">
