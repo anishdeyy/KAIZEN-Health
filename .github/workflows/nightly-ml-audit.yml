@@ -1,0 +1,44 @@
+name: KAIZEN Nightly ML Food Auditor
+
+on:
+  schedule:
+    # 1:30 AM IST daily (20:00 UTC)
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+
+jobs:
+  nightly-ml-audit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install ML verification dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r ml_pipeline/requirements.txt
+
+      - name: Run ML Auto-Fix on Unverified Community & Custom Foods
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python ml_pipeline/validate_and_fix_foods.py --apply --only-unverified
+
+      - name: Run Food Accuracy & Bioavailability Regression Tests
+        run: python ml_pipeline/test_food_accuracy.py
+
+      - name: Upload Nightly Audit Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-ml-audit-report
+          path: |
+            ml_pipeline/audit_report.json
+            ml_pipeline/flagged_foods.csv

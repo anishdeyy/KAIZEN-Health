@@ -27,7 +27,10 @@ import { formatRealQuantityLabel } from "@/lib/servingUnits";
 import type { DietType } from "@/lib/nutrition";
 import type { OfflineMealLog } from "@/lib/db";
 import { saveMealOfflineFirst } from "@/lib/sync";
-import { contributeFoodToCommunityDb } from "@/lib/communityFoods";
+import {
+  contributeFoodToCommunityDb,
+  verifyFoodViaApi,
+} from "@/lib/communityFoods";
 import { safeUUID } from "@/lib/uuid";
 import { compressFoodImage } from "@/lib/imageCompress";
 import type { MealSlot } from "@/components/FoodSearchModal";
@@ -334,17 +337,27 @@ export function AiScannerModal({
           zeroOil ? null : `${scaled.effectiveOil} oil`
         );
 
+        const verified = await verifyFoodViaApi({
+          name: cleanName,
+          serving_label: formattedQty.quantityLabel,
+          serving_g: scaled.grams,
+          kcal: scaled.kcal,
+          protein_g: scaled.protein_g,
+          carbs_g: scaled.carbs_g,
+          fat_g: scaled.fat_g,
+        });
+
         const saved = await saveMealOfflineFirst(supabase, {
           id: safeUUID(),
           user_id: userId,
           log_date: todayDate,
           meal_slot: slot,
-          food_name: cleanName,
+          food_name: verified.name,
           quantity_label: formattedQty.quantityLabel,
-          kcal: scaled.kcal,
-          protein_g: scaled.protein_g,
-          carbs_g: scaled.carbs_g,
-          fat_g: scaled.fat_g,
+          kcal: verified.kcal,
+          protein_g: verified.protein_g,
+          carbs_g: verified.carbs_g,
+          fat_g: verified.fat_g,
           trust_badge:
             entry.item.trust_badge === "Verified DB"
               ? "verified_db"
@@ -356,18 +369,18 @@ export function AiScannerModal({
 
         // Save new dishes globally to public.foods ONLY after user taps Log
         void contributeFoodToCommunityDb({
-          name: cleanName,
+          name: verified.name,
           serving_label: entry.item.serving_label,
           serving_grams: entry.item.base_grams,
-          kcal: Math.round(scaled.kcal / Math.max(0.5, entry.qtyMultiplier)),
+          kcal: Math.round(verified.kcal / Math.max(0.5, entry.qtyMultiplier)),
           protein_g: Number(
-            (scaled.protein_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
+            (verified.protein_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
           ),
           carbs_g: Number(
-            (scaled.carbs_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
+            (verified.carbs_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
           ),
           fat_g: Number(
-            (scaled.fat_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
+            (verified.fat_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
           ),
           diet_type: entry.item.diet_type,
         });

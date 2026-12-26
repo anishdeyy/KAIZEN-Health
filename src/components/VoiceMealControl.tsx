@@ -18,7 +18,10 @@ import type { OfflineMealLog } from "@/lib/db";
 import { saveMealOfflineFirst } from "@/lib/sync";
 import { scaleLoggedMeal } from "@/lib/mealScaling";
 import { parseVoiceMealDeterministic } from "@/lib/voiceFallbackParser";
-import { contributeFoodToCommunityDb } from "@/lib/communityFoods";
+import {
+  contributeFoodToCommunityDb,
+  verifyFoodViaApi,
+} from "@/lib/communityFoods";
 import { safeUUID } from "@/lib/uuid";
 import type { MealSlot } from "@/components/FoodSearchModal";
 
@@ -293,30 +296,40 @@ export function VoiceMealControl({
     try {
       const savedList: OfflineMealLog[] = [];
       for (const item of detectedItems) {
+        const verified = await verifyFoodViaApi({
+          name: item.name,
+          serving_label: item.quantity_label,
+          serving_g: item.estimated_grams,
+          kcal: Math.round(item.calories),
+          protein_g: Number(item.protein_g),
+          carbs_g: Number(item.carbs_g),
+          fat_g: Number(item.fat_g),
+        });
+
         const saved = await saveMealOfflineFirst(supabase, {
           id: safeUUID(),
           user_id: userId,
           log_date: logDate,
           meal_slot: item.meal_slot,
-          food_name: item.name,
-          quantity_label: item.quantity_label,
-          kcal: Math.round(item.calories),
-          protein_g: Number(item.protein_g),
-          carbs_g: Number(item.carbs_g),
-          fat_g: Number(item.fat_g),
+          food_name: verified.name,
+          quantity_label: verified.serving_label,
+          kcal: verified.kcal,
+          protein_g: verified.protein_g,
+          carbs_g: verified.carbs_g,
+          fat_g: verified.fat_g,
           trust_badge: "ai_grounded",
           created_at: new Date().toISOString(),
         });
         savedList.push(saved);
 
         void contributeFoodToCommunityDb({
-          name: item.name,
-          serving_label: item.quantity_label,
-          serving_grams: item.estimated_grams,
-          kcal: Math.round(item.calories),
-          protein_g: Number(item.protein_g),
-          carbs_g: Number(item.carbs_g),
-          fat_g: Number(item.fat_g),
+          name: verified.name,
+          serving_label: verified.serving_label,
+          serving_grams: verified.serving_g,
+          kcal: verified.kcal,
+          protein_g: verified.protein_g,
+          carbs_g: verified.carbs_g,
+          fat_g: verified.fat_g,
         });
       }
       onMealsAdded(savedList);

@@ -1,28 +1,14 @@
 {
-  "mode": "apply",
+  "mode": "dry-run",
+  "only_unverified": true,
   "catalog_files": [
     "public\\data\\indian_foods.json"
   ],
-  "total_checked": 2581,
-  "total_flagged": 39,
-  "total_fixed": 4,
-  "benchmark_inserts": 0,
-  "before_ml_metrics": {
-    "total_foods": 2581,
-    "r2": 0.9732,
-    "mae_kcal": 7.46,
-    "pct_within_10_consensus": 98.61,
-    "ml_iso_outliers": 39
-  },
-  "after_ml_metrics": {
-    "total_foods": 2581,
-    "r2": 0.9732,
-    "mae_kcal": 7.46,
-    "pct_within_10_consensus": 98.61,
-    "ml_iso_outliers": 39
-  },
+  "total_checked": 0,
+  "total_flagged": 0,
+  "total_fixed": 0,
   "supabase": {
     "connected": false,
-    "reason": "SUPABASE_SERVICE_ROLE_KEY not set in environment/.env.local (local JSON + SQL patch generated)."
+    "reason": "SUPABASE_SERVICE_ROLE_KEY not set (no local unverified anomalies)."
   }
 }

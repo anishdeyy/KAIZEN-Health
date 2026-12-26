@@ -442,6 +442,40 @@ export async function flushOfflineQueue(
     }
   }
 
+  const pendingCustomFoods = await db.custom_foods
+    .where("user_id")
+    .equals(userId)
+    .filter((c) => c.synced === 0 && c.deleted !== 1)
+    .toArray();
+
+  if (pendingCustomFoods.length > 0) {
+    const customPayload = pendingCustomFoods.map((c) => ({
+      id: c.id,
+      user_id: userId,
+      name: c.name,
+      local_names: c.local_names,
+      aliases: c.aliases,
+      serving_label: c.serving_label,
+      serving_grams: c.serving_grams,
+      kcal_100g: c.kcal_100g,
+      protein_100g: c.protein_100g,
+      carbs_100g: c.carbs_100g,
+      fat_100g: c.fat_100g,
+      fiber_100g: c.fiber_100g,
+      diet_type: c.diet_type,
+      cuisine: c.cuisine,
+      source: c.source,
+    }));
+    const { error: customSyncErr } = await supabase
+      .from("user_custom_foods")
+      .upsert(customPayload, { onConflict: "id" });
+    if (!customSyncErr) {
+      await db.custom_foods.bulkPut(
+        pendingCustomFoods.map((c) => ({ ...c, synced: 1 as const }))
+      );
+    }
+  }
+
   return { mealsSynced, stepsSynced, workoutsSynced };
 }
 
@@ -678,6 +712,7 @@ export async function saveMealOfflineFirst(
         if (db) await db.meal_logs.put(syncedRow);
         return syncedRow;
       }
+      console.warn("[KAIZEN cloud sync] meal_logs upsert failed:", error.message);
     } catch {
       // Queued in Dexie
     }
@@ -883,6 +918,10 @@ export async function saveWorkoutOfflineFirst(
         if (db) await db.workout_logs.put(syncedRow);
         return syncedRow;
       }
+      console.warn(
+        "[KAIZEN cloud sync] workout_logs upsert failed:",
+        error.message
+      );
     } catch {
       // Remain queued
     }
@@ -1295,25 +1334,33 @@ export async function saveCustomFoodOfflineFirst(
 
   if (typeof navigator === "undefined" || navigator.onLine) {
     try {
-      const { error } = await supabase.from("user_custom_foods").insert({
-        id: row.id,
-        user_id: input.userId,
-        name: row.name,
-        local_names: row.local_names,
-        aliases: row.aliases,
-        serving_label: row.serving_label,
-        serving_grams: row.serving_grams,
-        kcal_100g: row.kcal_100g,
-        protein_100g: row.protein_100g,
-        carbs_100g: row.carbs_100g,
-        fat_100g: row.fat_100g,
-        fiber_100g: row.fiber_100g,
-        diet_type: row.diet_type,
-        cuisine: row.cuisine,
-        source: row.source,
-      });
+      const { error } = await supabase.from("user_custom_foods").upsert(
+        {
+          id: row.id,
+          user_id: input.userId,
+          name: row.name,
+          local_names: row.local_names,
+          aliases: row.aliases,
+          serving_label: row.serving_label,
+          serving_grams: row.serving_grams,
+          kcal_100g: row.kcal_100g,
+          protein_100g: row.protein_100g,
+          carbs_100g: row.carbs_100g,
+          fat_100g: row.fat_100g,
+          fiber_100g: row.fiber_100g,
+          diet_type: row.diet_type,
+          cuisine: row.cuisine,
+          source: row.source,
+        },
+        { onConflict: "id" }
+      );
       if (!error && db) {
         await db.custom_foods.put({ ...row, synced: 1 });
+      } else if (error) {
+        console.warn(
+          "[KAIZEN cloud sync] user_custom_foods upsert failed:",
+          error.message
+        );
       }
     } catch {
       // Ignore if offline

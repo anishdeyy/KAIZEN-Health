@@ -6,7 +6,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DietType } from "@/lib/nutrition";
 import type { FoodItem, OfflineMealLog } from "@/lib/db";
 import { saveCustomFoodOfflineFirst, saveMealOfflineFirst } from "@/lib/sync";
-import { contributeFoodToCommunityDb } from "@/lib/communityFoods";
+import {
+  contributeFoodToCommunityDb,
+  verifyFoodViaApi,
+} from "@/lib/communityFoods";
 import { safeUUID } from "@/lib/uuid";
 import {
   computePortionMacros,
@@ -156,26 +159,36 @@ export function FoodSearchModal({
     setErrorMsg(null);
     setSavedToast(null);
     try {
-      await saveCustomFoodOfflineFirst(supabase, {
-        userId,
-        name: trimmed,
-        servingLabel: qtyLabel,
-        servingGrams: 100,
-        kcal: Math.round(kcal),
-        proteinG: p,
-        carbsG: c,
-        fatG: f,
-        dietType: userDietType,
-        source: "My Food",
-      });
-      void contributeFoodToCommunityDb({
+      const verified = await verifyFoodViaApi({
         name: trimmed,
         serving_label: qtyLabel,
-        serving_grams: 100,
+        serving_g: 100,
         kcal: Math.round(kcal),
         protein_g: p,
         carbs_g: c,
         fat_g: f,
+      });
+
+      await saveCustomFoodOfflineFirst(supabase, {
+        userId,
+        name: verified.name,
+        servingLabel: verified.serving_label,
+        servingGrams: verified.serving_g,
+        kcal: verified.kcal,
+        proteinG: verified.protein_g,
+        carbsG: verified.carbs_g,
+        fatG: verified.fat_g,
+        dietType: userDietType,
+        source: "My Food",
+      });
+      void contributeFoodToCommunityDb({
+        name: verified.name,
+        serving_label: verified.serving_label,
+        serving_grams: verified.serving_g,
+        kcal: verified.kcal,
+        protein_g: verified.protein_g,
+        carbs_g: verified.carbs_g,
+        fat_g: verified.fat_g,
         diet_type: userDietType,
       });
 
@@ -185,12 +198,12 @@ export function FoodSearchModal({
           user_id: userId,
           log_date: todayDate,
           meal_slot: slot,
-          food_name: trimmed,
-          quantity_label: qtyLabel,
-          kcal: Math.round(kcal),
-          protein_g: p,
-          carbs_g: c,
-          fat_g: f,
+          food_name: verified.name,
+          quantity_label: verified.serving_label,
+          kcal: verified.kcal,
+          protein_g: verified.protein_g,
+          carbs_g: verified.carbs_g,
+          fat_g: verified.fat_g,
           trust_badge: "manual",
           created_at: new Date().toISOString(),
         });
@@ -207,7 +220,7 @@ export function FoodSearchModal({
         setManualProtein("");
         setManualCarbs("");
         setManualFat("");
-        setSavedToast(`Saved "${trimmed}" to My Foods!`);
+        setSavedToast(`Saved "${verified.name}" to My Foods!`);
         setTab("my_foods");
       }
     } catch {

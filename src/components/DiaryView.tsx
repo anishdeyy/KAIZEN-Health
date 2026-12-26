@@ -34,7 +34,10 @@ import {
   updateMealOfflineFirst,
 } from "@/lib/sync";
 import { scaleLoggedMeal } from "@/lib/mealScaling";
-import { contributeFoodToCommunityDb } from "@/lib/communityFoods";
+import {
+  contributeFoodToCommunityDb,
+  verifyFoodViaApi,
+} from "@/lib/communityFoods";
 import {
   computePortionMacros,
   formatFoodDisplayName,
@@ -439,26 +442,36 @@ export function DiaryView({
 
     setSavingCustom(true);
     try {
-      await saveCustomFoodOfflineFirst(supabase, {
-        userId,
-        name: cleanName,
-        servingLabel: cleanPortion,
-        servingGrams: 100,
-        kcal: Math.round(kcalVal),
-        proteinG: proteinVal,
-        carbsG: carbsVal,
-        fatG: fatVal,
-        dietType: userDietType,
-        source: "My Food",
-      });
-      void contributeFoodToCommunityDb({
+      const verified = await verifyFoodViaApi({
         name: cleanName,
         serving_label: cleanPortion,
-        serving_grams: 100,
+        serving_g: 100,
         kcal: Math.round(kcalVal),
         protein_g: proteinVal,
         carbs_g: carbsVal,
         fat_g: fatVal,
+      });
+
+      await saveCustomFoodOfflineFirst(supabase, {
+        userId,
+        name: verified.name,
+        servingLabel: verified.serving_label,
+        servingGrams: verified.serving_g,
+        kcal: verified.kcal,
+        proteinG: verified.protein_g,
+        carbsG: verified.carbs_g,
+        fatG: verified.fat_g,
+        dietType: userDietType,
+        source: "My Food",
+      });
+      void contributeFoodToCommunityDb({
+        name: verified.name,
+        serving_label: verified.serving_label,
+        serving_grams: verified.serving_g,
+        kcal: verified.kcal,
+        protein_g: verified.protein_g,
+        carbs_g: verified.carbs_g,
+        fat_g: verified.fat_g,
         diet_type: userDietType,
       });
       setMenuRefreshTick((t) => t + 1);
@@ -469,23 +482,23 @@ export function DiaryView({
           user_id: userId,
           log_date: todayDate,
           meal_slot: slot,
-          food_name: cleanName,
-          quantity_label: cleanPortion,
-          kcal: Math.round(kcalVal),
-          protein_g: proteinVal,
-          carbs_g: carbsVal,
-          fat_g: fatVal,
-          trust_badge: "ai_estimate",
+          food_name: verified.name,
+          quantity_label: verified.serving_label,
+          kcal: verified.kcal,
+          protein_g: verified.protein_g,
+          carbs_g: verified.carbs_g,
+          fat_g: verified.fat_g,
+          trust_badge: verified.ai_corrected ? "ai_estimate" : "verified_db",
           created_at: new Date().toISOString(),
         });
         setTodayMeals((prev) => [...prev, saved]);
         setStatusMessage(
-          `Saved "${cleanName}" to My Foods & added (${saved.kcal} kcal) to ${slot}.`
+          `Saved "${verified.name}" to My Foods & added (${saved.kcal} kcal) to ${slot}.`
         );
         await refreshPendingCount();
       } else {
         setDiaryTab("my_foods");
-        setStatusMessage(`Saved "${cleanName}" to My Foods & search!`);
+        setStatusMessage(`Saved "${verified.name}" to My Foods & search!`);
       }
 
       setCustomName("");

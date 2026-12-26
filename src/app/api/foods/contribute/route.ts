@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/apiSecurity";
-import { verifyNutritionItem } from "@/lib/nutritionGuard";
+import type { DbFoodCandidate } from "@/lib/nutritionGuard";
+import { verifyFoodServer } from "@/lib/verifyFoodServer";
 import type { DietType } from "@/lib/nutrition";
 
 function sanitizeText(raw: unknown, maxLen = 100): string {
@@ -66,32 +67,40 @@ export async function POST(request: Request) {
     const servingLabel = sanitizeText(body.serving_label || "1 serving", 50) || "1 serving";
     const grams = Math.max(10, Math.min(1500, Math.round(Number(body.serving_grams) || 100)));
 
-    // Run 5-layer nutrition guard to clamp Atwater drift & bounds before public write
-    const verified = verifyNutritionItem({
-      name: cleanName,
-      serving_label: servingLabel,
-      estimated_grams: grams,
-      kcal: Number(body.kcal) || 0,
-      protein_g: Number(body.protein_g) || 0,
-      carbs_g: Number(body.carbs_g) || 0,
-      fat_g: Number(body.fat_g) || 0,
-    });
-
-    const scale = 100 / Math.max(10, verified.estimated_grams);
-    let p100 = Math.round(verified.protein_g * scale * 10) / 10;
-    let c100 = Math.round(verified.carbs_g * scale * 10) / 10;
-    let f100 = Math.round(verified.fat_g * scale * 10) / 10;
-    const sum100 = p100 + c100 + f100;
-    if (sum100 > 100) {
-      const norm = 100 / sum100;
-      p100 = Math.round(p100 * norm * 10) / 10;
-      c100 = Math.round(c100 * norm * 10) / 10;
-      f100 = Math.round(f100 * norm * 10) / 10;
+    const token = cleanName.split(/\s+/)[0] || "";
+    let candidates: DbFoodCandidate[] = [];
+    if (token.length >= 3) {
+      const { data: candRows } = await supabase
+        .from("foods")
+        .select(
+          "id, name, serving_label, serving_grams, kcal_100g, protein_100g, carbs_100g, fat_100g"
+        )
+        .ilike("name", `%${token}%`)
+        .limit(15);
+      if (candRows && candRows.length > 0) {
+        candidates = candRows as DbFoodCandidate[];
+      }
     }
-    const kcal100 = Math.min(
-      900,
-      Math.round((verified.kcal * scale) * 10) / 10
+
+    // Run 2-layer verification gatekeeper before public/private Supabase writes
+    const verified = await verifyFoodServer(
+      {
+        name: cleanName,
+        serving_label: servingLabel,
+        serving_g: grams,
+        kcal: Number(body.kcal) || 0,
+        protein_g: Number(body.protein_g) || 0,
+        carbs_g: Number(body.carbs_g) || 0,
+        fat_g: Number(body.fat_g) || 0,
+        category: body.cuisine,
+      },
+      candidates
     );
+
+    const p100 = verified.protein_100g;
+    const c100 = verified.carbs_100g;
+    const f100 = verified.fat_100g;
+    const kcal100 = verified.kcal_100g;
     const dietType = inferDietType(body.diet_type, verified.name);
     const cuisine = sanitizeText(body.cuisine || "indian", 30) || "indian";
 
@@ -116,7 +125,7 @@ export async function POST(request: Request) {
           p_local_names: verified.name.toLowerCase(),
           p_aliases: verified.name.toLowerCase(),
           p_serving_label: verified.serving_label,
-          p_serving_grams: verified.estimated_grams,
+          p_serving_grams: verified.serving_g,
           p_kcal_100g: kcal100,
           p_protein_100g: p100,
           p_carbs_100g: c100,
@@ -142,7 +151,7 @@ export async function POST(request: Request) {
         local_names: verified.name.toLowerCase(),
         aliases: verified.name.toLowerCase(),
         serving_label: verified.serving_label,
-        serving_grams: verified.estimated_grams,
+        serving_grams: verified.serving_g,
         kcal_100g: kcal100,
         protein_100g: p100,
         carbs_100g: c100,

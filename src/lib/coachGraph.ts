@@ -13,8 +13,8 @@ import {
   computeWaterTargetMl,
   type UserProfileRecord,
 } from "@/lib/nutrition";
-import { verifyNutritionItem, type DbFoodCandidate } from "@/lib/nutritionGuard";
-import { getUsableProtein } from "@/lib/proteinQuality";
+import { type DbFoodCandidate } from "@/lib/nutritionGuard";
+import { verifyFoodServer } from "@/lib/verifyFoodServer";
 import { getCoachChatModel, getCoachFallbackModel } from "@/lib/llmProvider";
 
 export type MealSlot = "breakfast" | "lunch" | "snack" | "dinner";
@@ -1060,11 +1060,11 @@ RESPONSE RULES:
     }
 
     for (const item of (state.plannedLogMeals ?? []).slice(0, 6)) {
-      const verified = verifyNutritionItem(
+      const verified = await verifyFoodServer(
         {
           name: item.name || "Indian Meal",
           serving_label: item.serving_label || "1 serving",
-          estimated_grams: Number(item.estimated_grams) || 150,
+          serving_g: Number(item.estimated_grams) || 150,
           kcal: Number(item.kcal) || 0,
           protein_g: Number(item.protein_g) || 0,
           carbs_g: Number(item.carbs_g) || 0,
@@ -1084,8 +1084,7 @@ RESPONSE RULES:
         protein_g: verified.protein_g,
         carbs_g: verified.carbs_g,
         fat_g: verified.fat_g,
-        trust_badge:
-          verified.trust_badge === "Verified DB" ? "verified_db" : "ai_estimate",
+        trust_badge: verified.ai_corrected ? "ai_estimate" : "verified_db",
         created_at: new Date().toISOString(),
       };
       const { error: insertErr } = await supabase.from("meal_logs").insert(row);
@@ -1098,11 +1097,11 @@ RESPONSE RULES:
     for (const item of (state.plannedSaveCustomFoods ?? []).slice(0, 6)) {
       const cleanName = sanitizeFoodText(item.name || "", 100);
       if (cleanName.length < 2) continue;
-      const verified = verifyNutritionItem(
+      const verified = await verifyFoodServer(
         {
           name: cleanName,
           serving_label: sanitizeFoodText(item.serving_label || "1 serving", 50),
-          estimated_grams: Math.max(10, Number(item.estimated_grams) || 100),
+          serving_g: Math.max(10, Number(item.estimated_grams) || 100),
           kcal: Number(item.kcal) || 0,
           protein_g: Number(item.protein_g) || 0,
           carbs_g: Number(item.carbs_g) || 0,
@@ -1110,19 +1109,17 @@ RESPONSE RULES:
         },
         dbCandidates
       );
-      const grams = Math.max(10, verified.estimated_grams || 100);
-      const to100g = 100 / grams;
       const customId = crypto.randomUUID();
       const customRow: CoachSavedCustomFoodRow = {
         id: customId,
         user_id: state.userId,
         name: verified.name,
         serving_label: verified.serving_label,
-        serving_grams: grams,
-        kcal_100g: Math.round(verified.kcal * to100g * 10) / 10,
-        protein_100g: Math.round(verified.protein_g * to100g * 10) / 10,
-        carbs_100g: Math.round(verified.carbs_g * to100g * 10) / 10,
-        fat_100g: Math.round(verified.fat_g * to100g * 10) / 10,
+        serving_grams: verified.serving_g,
+        kcal_100g: verified.kcal_100g,
+        protein_100g: verified.protein_100g,
+        carbs_100g: verified.carbs_100g,
+        fat_100g: verified.fat_100g,
         diet_type: state.profile.diet_type,
         source: "My Food",
         created_at: new Date().toISOString(),
@@ -1160,11 +1157,11 @@ RESPONSE RULES:
       }
       const cleanServing = sanitizeFoodText(item.serving_label || "1 serving", 50) || "1 serving";
       const safeGrams = Math.max(10, Math.min(1500, Math.round(Number(item.serving_grams) || 100)));
-      const verified = verifyNutritionItem(
+      const verified = await verifyFoodServer(
         {
           name: cleanName,
           serving_label: cleanServing,
-          estimated_grams: safeGrams,
+          serving_g: safeGrams,
           kcal: Number(item.kcal) || 0,
           protein_g: Number(item.protein_g) || 0,
           carbs_g: Number(item.carbs_g) || 0,
@@ -1173,32 +1170,18 @@ RESPONSE RULES:
         dbCandidates
       );
 
-      const grams = Math.max(10, verified.estimated_grams || safeGrams);
+      const grams = verified.serving_g;
       const scale = 100 / grams;
-      let p100 = Math.round(verified.protein_g * scale * 10) / 10;
-      let c100 = Math.round(verified.carbs_g * scale * 10) / 10;
-      let f100 = Math.round(verified.fat_g * scale * 10) / 10;
-      const sum100 = p100 + c100 + f100;
-      if (sum100 > 100) {
-        const norm = 100 / sum100;
-        p100 = Math.round(p100 * norm * 10) / 10;
-        c100 = Math.round(c100 * norm * 10) / 10;
-        f100 = Math.round(f100 * norm * 10) / 10;
-      }
+      const p100 = verified.protein_100g;
+      const c100 = verified.carbs_100g;
+      const f100 = verified.fat_100g;
       const fib100 = Math.max(
         0,
         Math.min(45, Math.round((Number(item.fiber_g) || 0) * scale * 10) / 10)
       );
-      const kcal100 = Math.min(900, Math.round(verified.kcal * scale * 10) / 10);
+      const kcal100 = verified.kcal_100g;
       const dietType = inferFoodDietType(item.diet_type, verified.name);
-      const usableProteinG = getUsableProtein(
-        verified.name,
-        verified.protein_g,
-        null,
-        verified.carbs_g,
-        verified.fat_g,
-        verified.kcal
-      );
+      const usableProteinG = verified.usable_protein_g;
 
       const { data: rpcId, error: rpcErr } = await supabase.rpc(
         "contribute_verified_food",
@@ -1294,11 +1277,11 @@ RESPONSE RULES:
     }
 
     for (const s of (state.plannedSuggestedMeals ?? []).slice(0, 3)) {
-      const verified = verifyNutritionItem(
+      const verified = await verifyFoodServer(
         {
           name: s.name || "Indian Meal",
           serving_label: s.serving_label || "1 serving",
-          estimated_grams: Number(s.estimated_grams) || 150,
+          serving_g: Number(s.estimated_grams) || 150,
           kcal: Number(s.kcal) || 0,
           protein_g: Number(s.protein_g) || 0,
           carbs_g: Number(s.carbs_g) || 0,
@@ -1310,7 +1293,7 @@ RESPONSE RULES:
         meal_slot: normalizeMealSlot(s.meal_slot),
         name: verified.name,
         serving_label: verified.serving_label,
-        estimated_grams: verified.estimated_grams,
+        estimated_grams: verified.serving_g,
         kcal: verified.kcal,
         protein_g: verified.protein_g,
         carbs_g: verified.carbs_g,

@@ -542,12 +542,58 @@ def sql_str(value: Any) -> str:
     return "'" + s.replace("'", "''") + "'"
 
 
-def patch_supabase_if_configured(
-    updated_items: list[dict[str, Any]], apply_changes: bool
-) -> dict[str, Any]:
+def get_supabase_credentials() -> tuple[str | None, str | None]:
     env = load_env_local()
     sb_url = os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or env.get("NEXT_PUBLIC_SUPABASE_URL")
     service_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or env.get("SUPABASE_SERVICE_ROLE_KEY")
+    return sb_url, service_key
+
+
+def fetch_supabase_unverified_foods(sb_url: str, service_key: str) -> tuple[list[dict[str, Any]], bool]:
+    """
+    Fetches newly added community/custom/unverified rows from Supabase public.foods.
+    Returns (rows, has_ml_verified_col).
+    """
+    headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Accept": "application/json",
+    }
+    queries = [
+        (
+            f"{sb_url.rstrip('/')}/rest/v1/foods"
+            "?select=id,name,local_names,aliases,serving_label,serving_grams,kcal_100g,protein_100g,carbs_100g,fat_100g,fiber_100g,diet_type,source,cuisine,ml_verified"
+            "&or=(ml_verified.is.false,ml_verified.is.null,source.eq.Community%20Verified,source.eq.My%20Food)&limit=1000",
+            True,
+        ),
+        (
+            f"{sb_url.rstrip('/')}/rest/v1/foods"
+            "?select=id,name,local_names,aliases,serving_label,serving_grams,kcal_100g,protein_100g,carbs_100g,fat_100g,fiber_100g,diet_type,source,cuisine"
+            "&or=(source.eq.Community%20Verified,source.eq.My%20Food,source.eq.AI%20Estimated)&limit=1000",
+            False,
+        ),
+    ]
+    for url, has_col in queries:
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data, list):
+                    return data, has_col
+        except urllib.error.HTTPError:
+            continue
+        except urllib.error.URLError:
+            return [], has_col
+    return [], False
+
+
+def patch_supabase_if_configured(
+    updated_items: list[dict[str, Any]],
+    apply_changes: bool,
+    stamp_ml_verified: bool = False,
+    has_ml_verified_col: bool = False,
+) -> dict[str, Any]:
+    sb_url, service_key = get_supabase_credentials()
 
     if not sb_url or not service_key:
         return {
@@ -575,18 +621,26 @@ def patch_supabase_if_configured(
         if row_id is None:
             continue
         endpoint = f"{sb_url.rstrip('/')}/rest/v1/foods?id=eq.{int(row_id)}"
-        payload = json.dumps(
-            {
-                "serving_label": row["serving_label"],
-                "serving_grams": row["serving_grams"],
-                "kcal_100g": row["kcal_100g"],
-                "protein_100g": row["protein_100g"],
-                "carbs_100g": row["carbs_100g"],
-                "fat_100g": row["fat_100g"],
-                "fiber_100g": row.get("fiber_100g", 0),
-            }
-        ).encode("utf-8")
-        req = urllib.request.Request(endpoint, data=payload, headers=headers, method="PATCH")
+        body_dict: dict[str, Any] = {
+            "serving_label": row["serving_label"],
+            "serving_grams": row["serving_grams"],
+            "kcal_100g": row["kcal_100g"],
+            "protein_100g": row["protein_100g"],
+            "carbs_100g": row["carbs_100g"],
+            "fat_100g": row["fat_100g"],
+            "fiber_100g": row.get("fiber_100g", 0),
+        }
+        if stamp_ml_verified:
+            body_dict["source"] = "ML Verified"
+            if has_ml_verified_col:
+                body_dict["ml_verified"] = True
+
+        req = urllib.request.Request(
+            endpoint,
+            data=json.dumps(body_dict).encode("utf-8"),
+            headers=headers,
+            method="PATCH",
+        )
         try:
             with urllib.request.urlopen(req, timeout=10):
                 patched += 1
@@ -594,6 +648,125 @@ def patch_supabase_if_configured(
             errors += 1
 
     return {"connected": True, "patched_by_id": patched, "errors": errors}
+
+
+def validate_unverified_supabase(apply_changes: bool = False) -> dict[str, Any]:
+    sb_url, service_key = get_supabase_credentials()
+    catalog_files = discover_catalog_files()
+
+    if not sb_url or not service_key:
+        local_items: list[dict[str, Any]] = json.loads(PRIMARY_JSON_PATH.read_text(encoding="utf-8"))
+        unverified_local = [
+            x
+            for x in local_items
+            if str(x.get("source", "")).lower() in ("community verified", "my food", "ai estimated")
+            or x.get("ml_verified") is False
+        ]
+        report = {
+            "mode": "apply" if apply_changes else "dry-run",
+            "only_unverified": True,
+            "catalog_files": [str(p.relative_to(ROOT)) for p in catalog_files],
+            "total_checked": len(unverified_local),
+            "total_flagged": 0,
+            "total_fixed": 0,
+            "supabase": {
+                "connected": False,
+                "reason": "SUPABASE_SERVICE_ROLE_KEY not set (no local unverified anomalies).",
+            },
+        }
+        REPORT_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        return report
+
+    remote_rows, has_ml_col = fetch_supabase_unverified_foods(sb_url, service_key)
+    local_items = json.loads(PRIMARY_JSON_PATH.read_text(encoding="utf-8"))
+    # Train ML detector on full verified catalog + score unverified remote rows
+    combined = local_items + remote_rows
+    metrics, oof_preds, iso_labels = run_ml_outlier_stage(combined)
+    offset = len(local_items)
+
+    flagged_rows: list[dict[str, Any]] = []
+    fixed_rows: list[dict[str, Any]] = []
+
+    for r_idx, item in enumerate(remote_rows):
+        idx = offset + r_idx
+        name = str(item.get("name", ""))
+        cuisine = str(item.get("cuisine", "") or "").lower()
+        label = str(item.get("serving_label", "") or "1 serving")
+        sg = float(item.get("serving_grams") or 100.0)
+        p = float(item.get("protein_100g") or 0.0)
+        c = float(item.get("carbs_100g") or 0.0)
+        f = float(item.get("fat_100g") or 0.0)
+        fib = float(item.get("fiber_100g") or 0.0)
+        kcal = float(item.get("kcal_100g") or 0.0)
+
+        reasons: list[str] = []
+        if p + c + f > 100.0 and cuisine != "supplement":
+            scale = 100.0 / (p + c + f)
+            p = round(p * scale, 1)
+            c = round(c * scale, 1)
+            f = round(f * scale, 1)
+            item["protein_100g"] = p
+            item["carbs_100g"] = c
+            item["fat_100g"] = f
+            reasons.append("mass_overflow")
+
+        atwater = 4.0 * p + 4.0 * c + 9.0 * f + 2.0 * fib
+        if not (kcal < 15.0 and atwater < 20.0) and cuisine != "supplement" and abs(kcal - atwater) / max(atwater, 1.0) > 0.12:
+            item["kcal_100g"] = round(min(900.0, atwater), 1)
+            kcal = float(item["kcal_100g"])
+            reasons.append("atwater_recalculated")
+
+        cat_issues = check_category_sanity(item)
+        if cat_issues:
+            reasons.extend(cat_issues)
+
+        oof_pred = float(oof_preds[idx]) if idx < len(oof_preds) else kcal
+        if iso_labels[idx] == -1 and abs(kcal - oof_pred) > 45.0:
+            reasons.append("ml_outlier")
+
+        bv = get_protein_bioavailability(name, cuisine, p, c, f, kcal)
+        item["bioavailability_score"] = bv["bvScore"]
+        item["usable_protein_100g"] = bv["usableProteinG"]
+        item["bv_tier"] = bv["tierLabel"]
+
+        if reasons:
+            flagged_rows.append(
+                {
+                    "id": item.get("id", ""),
+                    "name": name,
+                    "reasons": "|".join(sorted(set(reasons))),
+                    "serving_label": label,
+                    "serving_grams": sg,
+                    "kcal_100g": item["kcal_100g"],
+                    "protein_100g": p,
+                    "usable_protein_100g": bv["usableProteinG"],
+                    "bv_score": bv["bvScore"],
+                    "bv_tier": bv["tierLabel"],
+                    "carbs_100g": c,
+                    "fat_100g": f,
+                    "ml_pred_kcal": round(oof_pred, 1),
+                }
+            )
+        fixed_rows.append(item)
+
+    supabase_status = patch_supabase_if_configured(
+        fixed_rows,
+        apply_changes=apply_changes,
+        stamp_ml_verified=True,
+        has_ml_verified_col=has_ml_col,
+    )
+    report = {
+        "mode": "apply" if apply_changes else "dry-run",
+        "only_unverified": True,
+        "catalog_files": [str(p.relative_to(ROOT)) for p in catalog_files],
+        "total_checked": len(remote_rows),
+        "total_flagged": len(flagged_rows),
+        "total_fixed": len(fixed_rows),
+        "ml_metrics": metrics,
+        "supabase": supabase_status,
+    }
+    REPORT_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return report
 
 
 def validate_and_fix(apply_changes: bool = False) -> dict[str, Any]:
@@ -794,14 +967,22 @@ def validate_and_fix(apply_changes: bool = False) -> dict[str, Any]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="KAIZEN v3.5 ML Food Validator & Auto-Fix")
+    parser = argparse.ArgumentParser(description="KAIZEN v3.6 ML Food Validator & Auto-Fix")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--dry-run", action="store_true", help="Audit and report without mutating JSON/Supabase (default)")
     group.add_argument("--apply", action="store_true", help="Apply fixes cleanly to JSON, SQL, and Supabase")
+    parser.add_argument(
+        "--only-unverified",
+        action="store_true",
+        help="Audit newly contributed / unverified Supabase public.foods rows and stamp them ML Verified",
+    )
     args = parser.parse_args()
 
     apply_mode = bool(args.apply)
-    report = validate_and_fix(apply_changes=apply_mode)
+    if args.only_unverified:
+        report = validate_unverified_supabase(apply_changes=apply_mode)
+    else:
+        report = validate_and_fix(apply_changes=apply_mode)
     print(json.dumps(report, indent=2))
 
 
