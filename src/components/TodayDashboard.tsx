@@ -54,6 +54,7 @@ import { KaizenLogo } from "@/components/KaizenLogo";
 import { safeUUID } from "@/lib/uuid";
 import { formatFoodDisplayName } from "@/lib/servingUnits";
 import { getProteinBioavailability } from "@/lib/proteinQuality";
+import { ProteinInfoTip } from "@/components/ProteinInfoTip";
 import {
   clearPrivateLocalCache,
   getDb,
@@ -1514,7 +1515,9 @@ export function TodayDashboard({
                         {m.label}
                       </p>
                       {m.isProtein && (
-                        <InfoTooltip text="Protein quality adjusted — eggs, whey, paneer & chicken count 100%, dal ~65%, grains ~50%, biscuits & snacks 0%." />
+                        <InfoTooltip
+                          text={`${Math.round(m.rawConsumed)}g total protein in food → ${Math.round(m.consumed)}g absorbed by your body. Eggs, whey, milk & meat absorb best; dal/grains absorb partially; sweets & fried snacks don't count.`}
+                        />
                       )}
                     </div>
                     <p className="text-sm font-extrabold tabular-nums">
@@ -1539,7 +1542,6 @@ export function TodayDashboard({
                       }`}
                     >
                       {over ? `${Math.abs(diff)}g over` : `${diff}g left`}
-                      {m.isProtein ? ` · Raw: ${Math.round(m.rawConsumed)}g` : ""}
                     </p>
                   </div>
                 );
@@ -1796,7 +1798,7 @@ export function TodayDashboard({
                               </div>
                               <p className="truncate text-[11px] text-[var(--text-muted)]">
                                 {slotMeals.length > 0
-                                  ? `${slotMeals.length} item${slotMeals.length === 1 ? "" : "s"} · ${slotUsableProtein}g usable protein`
+                                  ? `${slotMeals.length} item${slotMeals.length === 1 ? "" : "s"} · ${slotUsableProtein}g Protein`
                                   : subtitle}
                               </p>
                             </div>
@@ -1836,17 +1838,20 @@ export function TodayDashboard({
                                           {formatFoodDisplayName(item.food_name)}
                                         </p>
                                         <span className="shrink-0 rounded-md border border-[var(--border-card)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--text-muted)]">
-                                          {itemBv.shortTier === "Negligible"
-                                            ? "Negligible"
-                                            : `${itemBv.shortTier} BV`}
+                                          {itemBv.friendlyLabel}
                                         </span>
+                                        <ProteinInfoTip
+                                          rawProteinG={rawP}
+                                          usableProteinG={itemBv.usableProteinG}
+                                          friendlyLabel={itemBv.friendlyLabel}
+                                        />
                                       </div>
                                       <p className="truncate text-[11px] text-[var(--text-muted)]">
-                                        {`${item.quantity_label || "1 serving"} · ${itemBv.usableProteinG}g usable${
-                                          itemBv.bvScore < 0.98 && rawP >= 0.5
-                                            ? ` (${Math.round(rawP * 10) / 10}g raw)`
-                                            : ""
-                                        }`}
+                                        {`${item.quantity_label || "1 serving"} · ${Math.round(
+                                          itemBv.usableProteinG
+                                        )}g Protein · ${Math.round(
+                                          Number(item.carbs_g)
+                                        )}g Carbs · ${Math.round(Number(item.fat_g))}g Fat`}
                                       </p>
                                     </div>
                                     <div className="flex shrink-0 items-center gap-1.5">

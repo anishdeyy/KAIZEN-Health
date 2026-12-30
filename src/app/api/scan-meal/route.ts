@@ -203,75 +203,95 @@ Return strict JSON only.`;
 
     const attempts: Array<{
       model: string;
-      thinkingLevel?: ThinkingLevel;
+      thinkingLevel: ThinkingLevel;
       timeoutMs: number;
     }> = [
       {
         model: "gemini-3.5-flash-lite",
         thinkingLevel: ThinkingLevel.MINIMAL,
-        timeoutMs: 14_000,
+        timeoutMs: 12_000,
       },
       {
         model: "gemini-helium",
         thinkingLevel: ThinkingLevel.MINIMAL,
-        timeoutMs: 14_000,
-      },
-      {
-        model: "gemini-3.8-flash",
-        timeoutMs: 16_000,
-      },
-      {
-        model: "gemini-3.5-flash-lite",
         timeoutMs: 12_000,
       },
     ];
 
-    let responseText = "";
-    let lastErrorMsg = "Unable to reach meal vision service.";
-    let lastErrorCode = "VISION_UNAVAILABLE";
+    // Run lightweight Supabase catalog lookup in parallel with strict 1500ms cap so DB never blocks scanning
+    const supabaseLookupPromise: Promise<DbFoodCandidate[]> = Promise.race([
+      supabase
+        .from("foods")
+        .select(
+          "id, name, serving_label, serving_grams, kcal_100g, protein_100g, carbs_100g, fat_100g"
+        )
+        .eq("is_core_offline", true)
+        .limit(200)
+        .then(({ data }) => (Array.isArray(data) ? (data as DbFoodCandidate[]) : [])),
+      new Promise<DbFoodCandidate[]>((resolve) =>
+        setTimeout(() => resolve([]), 1500)
+      ),
+    ]).catch(() => []);
 
-    for (const attempt of attempts) {
-      try {
-        const res = await Promise.race([
-          ai.models.generateContent({
-            model: attempt.model,
-            contents,
-            config: {
-              ...(attempt.thinkingLevel
-                ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
-                : {}),
-              responseMimeType: "application/json",
-              responseSchema: SCAN_RESPONSE_SCHEMA,
-              temperature: 0.2,
-              maxOutputTokens: 1024,
-            },
-          }),
-          new Promise<never>((_, reject) =>
-            setTimeout(
-              () =>
-                reject(
-                  new Error(`Model ${attempt.model} timed out after ${attempt.timeoutMs}ms`)
-                ),
-              attempt.timeoutMs
-            )
-          ),
-        ]);
-        responseText = res.text ?? "";
-        if (responseText) break;
-      } catch (err) {
-        lastErrorMsg = err instanceof Error ? err.message : String(err);
-        if (lastErrorMsg.includes("429") || /quota|rate/i.test(lastErrorMsg)) {
-          lastErrorCode = "RATE_LIMITED";
-        } else if (lastErrorMsg.includes("404")) {
-          lastErrorCode = "MODEL_NOT_FOUND";
-        } else if (/timed out/i.test(lastErrorMsg)) {
-          lastErrorCode = "MODEL_TIMEOUT";
-        } else {
-          lastErrorCode = "VISION_ERROR";
+    const visionPromise = (async () => {
+      let responseText = "";
+      let lastErrorMsg = "Unable to reach meal vision service.";
+      let lastErrorCode = "VISION_UNAVAILABLE";
+
+      for (const attempt of attempts) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), attempt.timeoutMs);
+        try {
+          const res = await Promise.race([
+            ai.models.generateContent({
+              model: attempt.model,
+              contents,
+              config: {
+                thinkingConfig: { thinkingLevel: attempt.thinkingLevel },
+                responseMimeType: "application/json",
+                responseSchema: SCAN_RESPONSE_SCHEMA,
+                temperature: 0.2,
+                maxOutputTokens: 700,
+                abortSignal: controller.signal,
+              },
+            }),
+            new Promise<never>((_, reject) =>
+              setTimeout(
+                () =>
+                  reject(
+                    new Error(`Model ${attempt.model} timed out after ${attempt.timeoutMs}ms`)
+                  ),
+                attempt.timeoutMs
+              )
+            ),
+          ]);
+          clearTimeout(timer);
+          responseText = res.text ?? "";
+          if (responseText) break;
+        } catch (err) {
+          clearTimeout(timer);
+          lastErrorMsg = err instanceof Error ? err.message : String(err);
+          if (lastErrorMsg.includes("429") || /quota|rate/i.test(lastErrorMsg)) {
+            lastErrorCode = "RATE_LIMITED";
+          } else if (lastErrorMsg.includes("404")) {
+            lastErrorCode = "MODEL_NOT_FOUND";
+          } else if (/timed out|abort/i.test(lastErrorMsg)) {
+            lastErrorCode = "MODEL_TIMEOUT";
+          } else {
+            lastErrorCode = "VISION_ERROR";
+          }
+          console.warn(`[scan-meal] ${attempt.model} failed:`, lastErrorMsg);
         }
-        console.warn(`[scan-meal] ${attempt.model} failed:`, lastErrorMsg);
       }
-    }
+
+      return { responseText, lastErrorMsg, lastErrorCode };
+    })();
+
+    const [supabaseCandidates, visionResult] = await Promise.all([
+      supabaseLookupPromise,
+      visionPromise,
+    ]);
+    const { responseText, lastErrorMsg, lastErrorCode } = visionResult;
 
     if (!responseText) {
       return NextResponse.json(
@@ -306,7 +326,10 @@ Return strict JSON only.`;
     }
 
     const dishes = Array.isArray(parsed.dishes) ? parsed.dishes.slice(0, 12) : [];
-    const localCandidates = await getLocalFoodsFallback();
+    const localCandidates =
+      supabaseCandidates.length > 0
+        ? supabaseCandidates
+        : await getLocalFoodsFallback();
 
     const verifiedItems: ScanMealItemResponse[] = dishes.map((raw) => {
       const dishName = (raw.name || "Indian Dish").trim();

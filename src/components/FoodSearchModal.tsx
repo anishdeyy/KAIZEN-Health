@@ -19,6 +19,7 @@ import {
   isBeverageFood,
 } from "@/lib/servingUnits";
 import { getProteinBioavailability } from "@/lib/proteinQuality";
+import { ProteinInfoTip } from "@/components/ProteinInfoTip";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import {
   FoodSearchResultsPanel,
@@ -456,20 +457,20 @@ export function FoodSearchModal({
                       computedPortion.fat_g,
                       computedPortion.kcal
                     );
-                    const bvText =
-                      portionBv.shortTier === "Negligible"
-                        ? "Negligible"
-                        : `${portionBv.shortTier} BV`;
                     return (
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
                         <span>
                           <strong className="text-[var(--text-primary)]">
-                            {portionBv.usableProteinG}g usable protein
-                          </strong>{" "}
-                          ({computedPortion.protein_g}g raw · {bvText})
+                            {Math.round(portionBv.usableProteinG)}g Protein
+                          </strong>
                         </span>
-                        <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold">
-                          {bvText} · {Math.round(portionBv.bvScore * 100)}%
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold">
+                          <span>{portionBv.friendlyLabel}</span>
+                          <ProteinInfoTip
+                            rawProteinG={computedPortion.protein_g}
+                            usableProteinG={portionBv.usableProteinG}
+                            friendlyLabel={portionBv.friendlyLabel}
+                          />
                         </span>
                       </div>
                     );
@@ -648,18 +649,18 @@ export function FoodSearchModal({
                 return (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-[11px]">
                     <span className="text-[var(--text-muted)]">
-                      Raw:{" "}
-                      <strong className="text-[var(--text-primary)]">
-                        {rawP}g
-                      </strong>{" "}
-                      → Usable:{" "}
+                      Counted:{" "}
                       <strong className="text-[var(--accent)]">
-                        {manualBv.usableProteinG}g
+                        {Math.round(manualBv.usableProteinG)}g Protein
                       </strong>
                     </span>
-                    <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
-                      {manualBv.tierLabel} ·{" "}
-                      {Math.round(manualBv.bvScore * 100)}% BV
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                      <span>{manualBv.friendlyLabel}</span>
+                      <ProteinInfoTip
+                        rawProteinG={rawP}
+                        usableProteinG={manualBv.usableProteinG}
+                        friendlyLabel={manualBv.friendlyLabel}
+                      />
                     </span>
                   </div>
                 );

@@ -33,6 +33,23 @@ export function isZeroOilFood(name: string): boolean {
   return ZERO_OIL_INCLUDE_REGEX.test(clean);
 }
 
+const BAKED_PLAIN_BREAD_REGEX =
+  /\b(bread\s*rolls?|dinner\s*rolls?|bun|buns|pav|lamba\s*pav|laadi\s*pav|slice\s*bread|bread\s*slices?|white\s*bread|brown\s*bread|wheat\s*bread|multigrain\s*bread|milk\s*bread)\b/i;
+
+const FRIED_STUFFED_BREAD_EXCLUSION_REGEX =
+  /\b(stuffed|aloo\s*bread\s*roll|fried\s*bread\s*roll|bread\s*pakora|bread\s*pakoda|garlic\s*bread|butter\s*pav|pav\s*bhaji|cheese\s*bun)\b/i;
+
+/**
+ * True for baked western bread rolls, dinner rolls, buns, pav, and sliced bread
+ * (which must NOT match deep-fried potato-stuffed Indian bread roll ~40g fat/100g).
+ */
+export function isBakedPlainBread(name: string): boolean {
+  const clean = (name || "").trim();
+  if (!clean) return false;
+  if (FRIED_STUFFED_BREAD_EXCLUSION_REGEX.test(clean)) return false;
+  return BAKED_PLAIN_BREAD_REGEX.test(clean);
+}
+
 export interface RawAiDishInput {
   name: string;
   serving_label?: string;
@@ -94,6 +111,7 @@ function findBestDbMatch(
   const needle = dishName.toLowerCase().trim();
   if (!needle || candidates.length === 0) return null;
 
+  const bakedBread = isBakedPlainBread(needle);
   const needleTokens = needle
     .split(/[^a-z0-9]+/)
     .filter((t) => t.length >= 3);
@@ -102,6 +120,11 @@ function findBestDbMatch(
   let bestScore = 0;
 
   for (const cand of candidates) {
+    // Never let deep-fried Indian stuffed bread roll (40g fat/100g) match baked rolls/buns/pav
+    if (bakedBread && Number(cand.fat_100g || 0) > 15) {
+      continue;
+    }
+
     const hay = cand.name.toLowerCase();
     let score = 0;
     if (hay === needle) score = 100;
@@ -198,7 +221,7 @@ export function verifyNutritionItem(
       Math.max(1, dbKcal);
 
     const driftLimit = zeroOil ? 0.15 : 0.3;
-    if (dbDrift > driftLimit) {
+    if (dbDrift > driftLimit && !(isBakedPlainBread(cleanName) && dbMatch.fat_100g > 12)) {
       kcal = Math.round(clamp(dbKcal, minKcalForMass, maxKcalForMass));
       protein = dbMatch.protein_100g * factor;
       carbs = dbMatch.carbs_100g * factor;
@@ -217,6 +240,19 @@ export function verifyNutritionItem(
       protein = (2.7 * grams) / 100;
       carbs = (28.2 * grams) / 100;
       fat = (0.3 * grams) / 100;
+      atwaterCorrected = true;
+    }
+  }
+
+  // Hard category sanity cap: baked bread/rolls/buns/pav cannot exceed 12g fat per 100g (~260-310 kcal/100g)
+  if (isBakedPlainBread(cleanName)) {
+    const maxBreadFat = Number(((12 * grams) / 100).toFixed(1));
+    const maxBreadKcal = Math.round((320 * grams) / 100);
+    const minBreadKcal = Math.round((220 * grams) / 100);
+    if (fat > maxBreadFat || kcal > maxBreadKcal + 20) {
+      fat = Math.min(fat, maxBreadFat);
+      const recomputed = Math.round(4 * protein + 4 * carbs + 9 * fat);
+      kcal = Math.round(clamp(recomputed, minBreadKcal, maxBreadKcal));
       atwaterCorrected = true;
     }
   }

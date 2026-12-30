@@ -46,6 +46,7 @@ import {
   isBeverageFood,
 } from "@/lib/servingUnits";
 import { getProteinBioavailability } from "@/lib/proteinQuality";
+import { ProteinInfoTip } from "@/components/ProteinInfoTip";
 import { compressFoodImage } from "@/lib/imageCompress";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -687,10 +688,6 @@ export function DiaryView({
                     computedPortion.fat_g,
                     computedPortion.kcal
                   );
-                  const bvPillText =
-                    detailBv.shortTier === "Negligible"
-                      ? "Negligible"
-                      : `${detailBv.shortTier} BV`;
                   return (
                     <div>
                       <h2 className="text-lg font-semibold">
@@ -699,17 +696,26 @@ export function DiaryView({
                       <p className="mt-0.5 text-[11px] font-medium text-[var(--text-muted)]">
                         {computedPortion.quantityLabel}
                       </p>
-                      <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
-                        <strong className="text-[var(--accent)]">
-                          {computedPortion.kcal} kcal
-                        </strong>{" "}
-                        ·{" "}
-                        <strong className="text-[var(--text-primary)]">
-                          {detailBv.usableProteinG}g usable protein
-                        </strong>{" "}
-                        ({computedPortion.protein_g}g raw · {bvPillText}) ·{" "}
-                        {computedPortion.carbs_g}g Carbs ·{" "}
-                        {computedPortion.fat_g}g Fat
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                        <span>
+                          <strong className="text-[var(--accent)]">
+                            {computedPortion.kcal} kcal
+                          </strong>{" "}
+                          ·{" "}
+                          <strong className="text-[var(--text-primary)]">
+                            {Math.round(detailBv.usableProteinG)}g Protein
+                          </strong>{" "}
+                          · {Math.round(computedPortion.carbs_g)}g Carbs ·{" "}
+                          {Math.round(computedPortion.fat_g)}g Fat
+                        </span>
+                        <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2 py-0.5 text-[10px] font-semibold">
+                          {detailBv.friendlyLabel}
+                        </span>
+                        <ProteinInfoTip
+                          rawProteinG={computedPortion.protein_g}
+                          usableProteinG={detailBv.usableProteinG}
+                          friendlyLabel={detailBv.friendlyLabel}
+                        />
                       </p>
                     </div>
                   );
@@ -1087,18 +1093,18 @@ export function DiaryView({
                             return (
                               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-[11px]">
                                 <span className="text-[var(--text-muted)]">
-                                  Raw:{" "}
-                                  <strong className="text-[var(--text-primary)]">
-                                    {rawP}g
-                                  </strong>{" "}
-                                  → Usable:{" "}
+                                  Counted:{" "}
                                   <strong className="text-[var(--accent)]">
-                                    {customBv.usableProteinG}g
+                                    {Math.round(customBv.usableProteinG)}g Protein
                                   </strong>
                                 </span>
-                                <span className="rounded-full border border-[var(--border-card)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
-                                  {customBv.tierLabel} ·{" "}
-                                  {Math.round(customBv.bvScore * 100)}% BV
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-card)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                                  <span>{customBv.friendlyLabel}</span>
+                                  <ProteinInfoTip
+                                    rawProteinG={rawP}
+                                    usableProteinG={customBv.usableProteinG}
+                                    friendlyLabel={customBv.friendlyLabel}
+                                  />
                                 </span>
                               </div>
                             );
@@ -1190,7 +1196,7 @@ export function DiaryView({
                       )}
                       <span className="text-xs font-semibold text-[var(--accent)]">
                         {items.length > 0
-                          ? `${slotKcal} kcal · ${slotUsableProtein}g usable protein`
+                          ? `${slotKcal} kcal · ${slotUsableProtein}g Protein`
                           : "0 kcal"}
                       </span>
                     </div>
@@ -1247,17 +1253,18 @@ export function DiaryView({
                                 {formatFoodDisplayName(item.food_name)}
                               </p>
                               <span className="rounded-md border border-[var(--border-card)] bg-[var(--bg-page)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--text-muted)]">
-                                {itemBv.shortTier === "Negligible"
-                                  ? "Negligible"
-                                  : `${itemBv.shortTier} BV`}
+                                {itemBv.friendlyLabel}
                               </span>
+                              <ProteinInfoTip
+                                rawProteinG={rawP}
+                                usableProteinG={itemBv.usableProteinG}
+                                friendlyLabel={itemBv.friendlyLabel}
+                              />
                             </div>
                             <p className="text-xs text-[var(--text-muted)]">
-                              {`${item.quantity_label || "1 serving"} · ${itemBv.usableProteinG}g usable${
-                                itemBv.bvScore < 0.98 && rawP >= 0.5
-                                  ? ` (${Math.round(rawP * 10) / 10}g raw)`
-                                  : ""
-                              } · ${Math.round(
+                              {`${item.quantity_label || "1 serving"} · ${Math.round(
+                                itemBv.usableProteinG
+                              )}g Protein · ${Math.round(
                                 Number(item.carbs_g)
                               )}g Carbs · ${Math.round(Number(item.fat_g))}g Fat`}
                               {item.synced === 0 ? " · Queued offline" : ""}

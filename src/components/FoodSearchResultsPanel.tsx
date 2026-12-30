@@ -21,6 +21,7 @@ import {
   formatServingSubtitle,
 } from "@/lib/servingUnits";
 import { getProteinBioavailability } from "@/lib/proteinQuality";
+import { ProteinInfoTip } from "@/components/ProteinInfoTip";
 
 const DIET_CHIPS: Array<{ id: DietFilter; label: string }> = [
   { id: "all", label: "All Diets" },
@@ -304,10 +305,17 @@ export function FoodSearchResultsPanel({
                 key={`${item.id}-${item.name}`}
                 className="flex items-center justify-between gap-2 px-3 py-2.5 transition-colors hover:bg-[var(--bg-elevated)]"
               >
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => onSelectFood(item)}
-                  className="min-w-0 flex-1 text-left"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelectFood(item);
+                    }
+                  }}
+                  className="min-w-0 flex-1 cursor-pointer text-left"
                 >
                   <div className="flex items-center gap-1.5">
                     <p className="truncate text-sm font-medium">
@@ -324,31 +332,36 @@ export function FoodSearchResultsPanel({
                   )}
                   <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
                     <span>
-                      {formatServingSubtitle(item)} · {bv.usableProteinG}g usable
-                      protein
+                      {formatServingSubtitle(item)} ·{" "}
+                      {Math.round(bv.usableProteinG)}g Protein
                     </span>
                     <span
                       className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${
-                        bv.shortTier === "High"
+                        bv.bvScore >= 0.75
                           ? "border-[var(--accent)]/40 text-[var(--accent)]"
-                          : bv.shortTier === "Negligible"
+                          : bv.bvScore < 0.3
                             ? "border-[var(--coral)]/40 text-[var(--coral)]"
                             : "border-[var(--border-card)] text-[var(--text-muted)]"
                       }`}
                     >
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
-                          bv.shortTier === "High"
+                          bv.bvScore >= 0.75
                             ? "bg-[var(--accent)]"
-                            : bv.shortTier === "Negligible"
+                            : bv.bvScore < 0.3
                               ? "bg-[var(--coral)]"
                               : "bg-[var(--text-muted)]"
                         }`}
                       />
-                      {bv.shortTier}
+                      {bv.friendlyLabel}
                     </span>
+                    <ProteinInfoTip
+                      rawProteinG={rawSrvProtein}
+                      usableProteinG={bv.usableProteinG}
+                      friendlyLabel={bv.friendlyLabel}
+                    />
                   </p>
-                </button>
+                </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <span className="text-sm font-semibold tabular-nums text-[var(--accent)]">
                     {srvKcal} kcal

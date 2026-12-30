@@ -11,6 +11,16 @@ export interface ProteinBioavailabilityResult {
   usableProteinG: number;
   tierLabel: BioavailabilityTierLabel;
   shortTier: CompactBvLabel;
+  friendlyLabel: string;
+  tooltipText: string;
+}
+
+export function getFriendlyProteinLabel(bvScore: number): string {
+  const pct = Math.round(Math.min(1, Math.max(0, bvScore)) * 100);
+  if (bvScore >= 0.75) return `Great protein · ${pct}% absorbed`;
+  if (bvScore >= 0.55) return `Good protein · ${pct}% absorbed`;
+  if (bvScore >= 0.3) return `Low-quality protein · ${pct}% absorbed`;
+  return "Mostly carbs & fat";
 }
 
 const EXPLICIT_PROTEIN_SUPPLEMENT_REGEX =
@@ -207,12 +217,16 @@ export function getProteinBioavailability(
 
   const clampedBv = Math.min(1.0, Math.max(0.0, Number(bvScore.toFixed(2))));
   const usableProteinG = Number((safeProtein * clampedBv).toFixed(1));
+  const friendlyLabel = getFriendlyProteinLabel(clampedBv);
+  const tooltipText = `${Math.round(safeProtein)}g total protein in food → ${Math.round(usableProteinG)}g absorbed by your body`;
 
   return {
     bvScore: clampedBv,
     usableProteinG,
     tierLabel: tierLabelFromBv(clampedBv),
     shortTier: getCompactBvLabel(clampedBv),
+    friendlyLabel,
+    tooltipText,
   };
 }
 

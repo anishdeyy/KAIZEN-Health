@@ -27,14 +27,12 @@ import { formatRealQuantityLabel } from "@/lib/servingUnits";
 import type { DietType } from "@/lib/nutrition";
 import type { OfflineMealLog } from "@/lib/db";
 import { saveMealOfflineFirst } from "@/lib/sync";
-import {
-  contributeFoodToCommunityDb,
-  verifyFoodViaApi,
-} from "@/lib/communityFoods";
+import { contributeFoodToCommunityDb } from "@/lib/communityFoods";
 import { safeUUID } from "@/lib/uuid";
 import { compressFoodImage } from "@/lib/imageCompress";
 import type { MealSlot } from "@/components/FoodSearchModal";
 import { HealthyTipLoader } from "@/components/HealthyTipLoader";
+import { ProteinInfoTip } from "@/components/ProteinInfoTip";
 
 export type ScannerTab = "meal" | "steps";
 
@@ -134,7 +132,7 @@ export function AiScannerModal({
     setScanning(true);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 50_000);
+    const timeoutId = setTimeout(() => controller.abort(), 22_000);
 
     try {
       const fd = new FormData();
@@ -337,27 +335,17 @@ export function AiScannerModal({
           zeroOil ? null : `${scaled.effectiveOil} oil`
         );
 
-        const verified = await verifyFoodViaApi({
-          name: cleanName,
-          serving_label: formattedQty.quantityLabel,
-          serving_g: scaled.grams,
-          kcal: scaled.kcal,
-          protein_g: scaled.protein_g,
-          carbs_g: scaled.carbs_g,
-          fat_g: scaled.fat_g,
-        });
-
         const saved = await saveMealOfflineFirst(supabase, {
           id: safeUUID(),
           user_id: userId,
           log_date: todayDate,
           meal_slot: slot,
-          food_name: verified.name,
+          food_name: cleanName,
           quantity_label: formattedQty.quantityLabel,
-          kcal: verified.kcal,
-          protein_g: verified.protein_g,
-          carbs_g: verified.carbs_g,
-          fat_g: verified.fat_g,
+          kcal: scaled.kcal,
+          protein_g: scaled.protein_g,
+          carbs_g: scaled.carbs_g,
+          fat_g: scaled.fat_g,
           trust_badge:
             entry.item.trust_badge === "Verified DB"
               ? "verified_db"
@@ -369,18 +357,18 @@ export function AiScannerModal({
 
         // Save new dishes globally to public.foods ONLY after user taps Log
         void contributeFoodToCommunityDb({
-          name: verified.name,
+          name: cleanName,
           serving_label: entry.item.serving_label,
           serving_grams: entry.item.base_grams,
-          kcal: Math.round(verified.kcal / Math.max(0.5, entry.qtyMultiplier)),
+          kcal: Math.round(scaled.kcal / Math.max(0.5, entry.qtyMultiplier)),
           protein_g: Number(
-            (verified.protein_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
+            (scaled.protein_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
           ),
           carbs_g: Number(
-            (verified.carbs_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
+            (scaled.carbs_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
           ),
           fat_g: Number(
-            (verified.fat_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
+            (scaled.fat_g / Math.max(0.5, entry.qtyMultiplier)).toFixed(1)
           ),
           diet_type: entry.item.diet_type,
         });
@@ -571,13 +559,9 @@ export function AiScannerModal({
                   type="button"
                   disabled={isBusy}
                   onClick={() => cameraInputRef.current?.click()}
-                  className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-5 text-center transition-colors hover:border-[var(--accent)] disabled:opacity-60"
+                  className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-5 text-center transition-colors hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {isBusy ? (
-                    <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
-                  ) : (
-                    <Camera className="h-5 w-5 text-[var(--accent)]" />
-                  )}
+                  <Camera className="h-5 w-5 text-[var(--accent)]" />
                   <span className="mt-2 text-xs font-semibold">Take Photo</span>
                   <span className="mt-0.5 text-[10px] text-[var(--text-muted)]">
                     Snap plate directly
@@ -588,13 +572,9 @@ export function AiScannerModal({
                   type="button"
                   disabled={isBusy}
                   onClick={() => galleryInputRef.current?.click()}
-                  className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-5 text-center transition-colors hover:border-[var(--accent)] disabled:opacity-60"
+                  className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-5 text-center transition-colors hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {isBusy ? (
-                    <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
-                  ) : (
-                    <ImageIcon className="h-5 w-5 text-[var(--accent)]" />
-                  )}
+                  <ImageIcon className="h-5 w-5 text-[var(--accent)]" />
                   <span className="mt-2 text-xs font-semibold">
                     Upload from Gallery
                   </span>
@@ -604,7 +584,7 @@ export function AiScannerModal({
                 </button>
               </div>
 
-              {(photoPreviewUrl || lastPayload || optimizing) && (
+              {(photoPreviewUrl || lastPayload) && (
                 <div className="flex items-center gap-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] p-2.5">
                   {photoPreviewUrl && !previewFailed ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
@@ -616,23 +596,15 @@ export function AiScannerModal({
                     />
                   ) : (
                     <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)]">
-                      {optimizing ? (
-                        <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
-                      ) : (
-                        <Camera className="h-5 w-5 text-[var(--accent)]" />
-                      )}
+                      <Camera className="h-5 w-5 text-[var(--accent)]" />
                     </div>
                   )}
                   <div className="min-w-0 flex-1 text-xs">
                     <p className="font-semibold text-[var(--text-primary)]">
-                      {optimizing
-                        ? "Optimizing photo..."
-                        : scanning
-                          ? "Identifying dishes on your plate..."
-                          : "Plate captured"}
+                      Plate captured
                     </p>
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      {compressedInfo || "Preparing image for AI recognition"}
+                      {compressedInfo || "Ready"}
                     </p>
                   </div>
                 </div>
@@ -640,10 +612,11 @@ export function AiScannerModal({
 
               {isBusy && (
                 <HealthyTipLoader
+                  compact
                   label={
                     optimizing
                       ? "Optimizing photo..."
-                      : "Identifying dishes on your plate..."
+                      : "Analyzing your plate..."
                   }
                 />
               )}
@@ -740,15 +713,24 @@ export function AiScannerModal({
                         </div>
 
                         <p className="mt-1 text-xs text-[var(--text-muted)]">
-                          {`${formattedPreview.quantityLabel} · ${bv.usableProteinG}g usable (${scaled.protein_g}g raw) · ${scaled.carbs_g}g Carbs · ${scaled.fat_g}g Fat`}
+                          {`${formattedPreview.quantityLabel} · ${Math.round(
+                            bv.usableProteinG
+                          )}g Protein · ${Math.round(
+                            scaled.carbs_g
+                          )}g Carbs · ${Math.round(scaled.fat_g)}g Fat`}
                         </p>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           <span className="rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
-                            {bv.tierLabel} · {Math.round(bv.bvScore * 100)}% BV
+                            {bv.friendlyLabel}
                           </span>
+                          <ProteinInfoTip
+                            rawProteinG={scaled.protein_g}
+                            usableProteinG={bv.usableProteinG}
+                            friendlyLabel={bv.friendlyLabel}
+                          />
                           {zeroOil && (
                             <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
-                              Zero-Oil Lock
+                              No added oil
                             </span>
                           )}
                         </div>
@@ -847,32 +829,20 @@ export function AiScannerModal({
                 type="button"
                 disabled={isBusy}
                 onClick={() => stepsInputRef.current?.click()}
-                className="flex w-full cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-4 py-6 text-center transition-colors hover:border-[var(--accent)] disabled:opacity-60"
+                className="flex w-full cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-card)] bg-[var(--bg-page)] px-4 py-6 text-center transition-colors hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {isBusy ? (
-                  <>
-                    <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
-                    <span className="mt-2 text-xs font-semibold">
-                      {optimizing
-                        ? "Optimizing photo..."
-                        : "Reading step count from screenshot..."}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Upload className="h-6 w-6 text-[var(--accent)]" />
-                    <span className="mt-2 text-sm font-semibold">
-                      Upload Samsung / Google / Apple Health Screenshot
-                    </span>
-                    <span className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      Extracts exact all-day hardware step count
-                    </span>
-                  </>
-                )}
+                <Upload className="h-6 w-6 text-[var(--accent)]" />
+                <span className="mt-2 text-sm font-semibold">
+                  Upload Samsung / Google / Apple Health Screenshot
+                </span>
+                <span className="mt-0.5 text-xs text-[var(--text-muted)]">
+                  Extracts exact all-day hardware step count
+                </span>
               </button>
 
               {isBusy && tab === "steps" && (
                 <HealthyTipLoader
+                  compact
                   label={
                     optimizing
                       ? "Optimizing photo..."
