@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { CapacitorOAuthListener } from "@/components/CapacitorOAuthListener";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -66,6 +67,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-full flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
+        <CapacitorOAuthListener />
         {children}
       </body>
     </html>

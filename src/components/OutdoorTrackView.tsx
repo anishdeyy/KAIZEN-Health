@@ -28,6 +28,10 @@ import {
   type GpsPoint,
   type OutdoorActivityKind,
 } from "@/lib/gpsTracker";
+import {
+  startHybridGpsWatch,
+  type NativeGpsWatchHandle,
+} from "@/lib/nativeGps";
 import { RouteMap } from "@/components/RouteMap";
 import { ShareCardModal, type StoryShareData } from "@/components/ShareCardModal";
 import { useThemeMode } from "@/components/ThemeToggle";
@@ -74,30 +78,29 @@ export function OutdoorTrackView({
     null
   );
 
-  const watchIdRef = useRef<number | null>(null);
-  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
-  const statusRef = useRef(status);
+  const gpsHandleRef = useRef<NativeGpsWatchHandle | null>(null);
+  const mountedRef = useRef(true);
+  const statusRef = useRef<"idle" | "recording" | "paused">(status);
   useEffect(() => {
     statusRef.current = status;
   }, [status]);
 
+  const getCurrentStatus = useCallback(() => statusRef.current, []);
+
   const stopGpsAndWakeLock = useCallback(() => {
-    if (
-      typeof navigator !== "undefined" &&
-      navigator.geolocation &&
-      watchIdRef.current !== null
-    ) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
-    }
-    if (wakeLockRef.current) {
-      void wakeLockRef.current.release().catch(() => undefined);
-      wakeLockRef.current = null;
+    if (gpsHandleRef.current) {
+      const handle = gpsHandleRef.current;
+      gpsHandleRef.current = null;
+      void handle.stop();
     }
   }, []);
 
   useEffect(() => {
-    return () => stopGpsAndWakeLock();
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopGpsAndWakeLock();
+    };
   }, [stopGpsAndWakeLock]);
 
   // Moving timer tick while recording
@@ -110,10 +113,6 @@ export function OutdoorTrackView({
   }, [status]);
 
   const startTracking = async () => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGpsError("GPS is not supported in this browser.");
-      return;
-    }
     setGpsError(null);
     setSavedNotice(null);
     setCompletedStory(null);
@@ -125,30 +124,14 @@ export function OutdoorTrackView({
     statusRef.current = "recording";
     setStatus("recording");
 
-    // Request Screen Wake Lock so phone stays awake on handle-bars / arm
-    try {
-      if ("wakeLock" in navigator && navigator.wakeLock) {
-        wakeLockRef.current = await navigator.wakeLock.request("screen");
-      }
-    } catch {
-      // Optional API; continue cleanly
-    }
-
-    if (watchIdRef.current === null) {
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        (pos) => {
-          const acc = Number(pos.coords.accuracy || 0);
+    if (!gpsHandleRef.current) {
+      const handle = await startHybridGpsWatch({
+        onPoint: (nextPoint) => {
+          const acc = Number(nextPoint.accuracy || 0);
           setAccuracyMeters(Math.round(acc));
           // Filter noisy GPS jumps (>50m accuracy)
           if (acc > 50) return;
           if (statusRef.current !== "recording") return;
-
-          const nextPoint: GpsPoint = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            timestamp: pos.timestamp || Date.now(),
-            accuracy: acc,
-          };
 
           setPoints((prev) => {
             if (prev.length === 0) return [nextPoint];
@@ -163,19 +146,23 @@ export function OutdoorTrackView({
             return [...prev, nextPoint];
           });
         },
-        (err) => {
-          setGpsError(
-            err.code === 1
-              ? "Location permission denied. Allow GPS access to record your route."
-              : "Searching for GPS signal — step outdoors for a stronger lock."
-          );
+        onError: (msg) => {
+          setGpsError(msg);
         },
-        {
-          enableHighAccuracy: true,
-          maximumAge: 2000,
-          timeout: 15000,
-        }
-      );
+      });
+
+      if (!handle) {
+        statusRef.current = "idle";
+        setStatus("idle");
+        return;
+      }
+
+      // Guard if the user stopped/unmounted while permissions were being requested
+      if (!mountedRef.current || getCurrentStatus() === "idle") {
+        void handle.stop();
+        return;
+      }
+      gpsHandleRef.current = handle;
     }
   };
 

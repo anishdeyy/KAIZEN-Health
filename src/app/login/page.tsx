@@ -14,6 +14,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { isCapacitorNative } from "@/lib/nativeGps";
 import { ThemeToggle, useThemeMode } from "@/components/ThemeToggle";
 import { KaizenLogo } from "@/components/KaizenLogo";
 
@@ -117,6 +118,41 @@ function LoginForm() {
     setInfoMessage(null);
     setOauthLoading(true);
     try {
+      const native = await isCapacitorNative();
+
+      if (native) {
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: "com.kaizen.health://auth/callback",
+            skipBrowserRedirect: true,
+            queryParams: {
+              prompt: "select_account",
+            },
+          },
+        });
+        if (error) {
+          setErrorMessage(error.message);
+          setOauthLoading(false);
+          return;
+        }
+        if (data?.url) {
+          const { Browser } = await import("@capacitor/browser");
+          const finishHandle = await Browser.addListener(
+            "browserFinished",
+            () => {
+              setOauthLoading(false);
+              void finishHandle.remove().catch(() => undefined);
+            }
+          );
+          await Browser.open({ url: data.url });
+          return;
+        }
+        setErrorMessage("Unable to open Google sign-in.");
+        setOauthLoading(false);
+        return;
+      }
+
       const origin =
         typeof window !== "undefined" ? window.location.origin : "";
       const { error } = await supabase.auth.signInWithOAuth({
