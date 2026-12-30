@@ -31,7 +31,6 @@ import {
   Target,
   Trash2,
   TrendingDown,
-  Trophy,
   Utensils,
   X,
 } from "lucide-react";
@@ -81,7 +80,8 @@ import {
   evaluateAndAwardDailyQuests,
   persistPawCoinsToProfile,
 } from "@/lib/pawCoins";
-import { recordCommunityMilestone } from "@/lib/communityClub";
+import { awardWeeklyXpAndPostMilestone } from "@/lib/communityClub";
+import { LeagueBadge, normalizeLeagueTier } from "@/components/LeagueBadge";
 import { PawCoinIcon } from "@/components/PawCoinIcon";
 import type { AiMealPick } from "@/app/api/ai-picks/route";
 import { formatAiErrorMessage } from "@/lib/aiError";
@@ -473,11 +473,16 @@ export function TodayDashboard({
     function handleOnline() {
       void runSync();
     }
+    function handleSyncUpdated() {
+      void refreshPendingCount();
+    }
     window.addEventListener("online", handleOnline);
+    window.addEventListener("kaizen-sync-updated", handleSyncUpdated);
     return () => {
       active = false;
       clearInterval(hourTimer);
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("kaizen-sync-updated", handleSyncUpdated);
     };
   }, [
     userId,
@@ -486,6 +491,7 @@ export function TodayDashboard({
     initialStepLog,
     initialWorkouts,
     runSync,
+    refreshPendingCount,
     supabase,
   ]);
 
@@ -689,24 +695,50 @@ export function TodayDashboard({
     supabase,
   ]);
 
-  // Auto-post deduplicated daily milestones (+10/+15/+20 XP) when viewing Today
+  // Auto-post deduplicated daily milestones (+10/+15/+20/+25 XP) when viewing Today
   useEffect(() => {
     if (!isViewingToday) return;
     if (questMeal) {
-      void recordCommunityMilestone({
+      void awardWeeklyXpAndPostMilestone({
         supabase,
         userId,
         dateStr: todayDate,
         displayName: profile.full_name,
-        activityType: "streak",
+        activityType: "first_meal",
         title: "Started Today's Fuel",
         subtitle: "+10 XP · First meal added",
         xpEarned: 10,
         streak: liveStrictStreak,
       });
     }
+    if (questWater) {
+      void awardWeeklyXpAndPostMilestone({
+        supabase,
+        userId,
+        dateStr: todayDate,
+        displayName: profile.full_name,
+        activityType: "water",
+        title: "Hit 4L+ Hydration Goal",
+        subtitle: `+15 XP · ${(waterMl / 1000).toFixed(1)}L water completed`,
+        xpEarned: 15,
+        streak: liveStrictStreak,
+      });
+    }
+    if (workoutSummary.totalSets > 0) {
+      void awardWeeklyXpAndPostMilestone({
+        supabase,
+        userId,
+        dateStr: todayDate,
+        displayName: profile.full_name,
+        activityType: "workout",
+        title: "Completed Daily Workout",
+        subtitle: `+25 XP · ${workoutSummary.totalSets} sets logged`,
+        xpEarned: 25,
+        streak: liveStrictStreak,
+      });
+    }
     if (steps >= 6000) {
-      void recordCommunityMilestone({
+      void awardWeeklyXpAndPostMilestone({
         supabase,
         userId,
         dateStr: todayDate,
@@ -719,7 +751,7 @@ export function TodayDashboard({
       });
     }
     if (questProtein) {
-      void recordCommunityMilestone({
+      void awardWeeklyXpAndPostMilestone({
         supabase,
         userId,
         dateStr: todayDate,
@@ -734,62 +766,10 @@ export function TodayDashboard({
   }, [
     isViewingToday,
     questMeal,
+    questWater,
     questProtein,
-    steps,
-    totals.usableProtein,
-    liveStrictStreak,
-    supabase,
-    userId,
-    todayDate,
-    profile.full_name,
-  ]);
-
-  // Auto-post deduplicated daily milestones (+10/+15/+20 XP) when viewing Today
-  useEffect(() => {
-    if (!isViewingToday) return;
-    if (questMeal) {
-      void recordCommunityMilestone({
-        supabase,
-        userId,
-        dateStr: todayDate,
-        displayName: profile.full_name,
-        activityType: "streak",
-        title: "Started Today's Fuel",
-        subtitle: "+10 XP · First meal added",
-        xpEarned: 10,
-        streak: liveStrictStreak,
-      });
-    }
-    if (steps >= 6000) {
-      void recordCommunityMilestone({
-        supabase,
-        userId,
-        dateStr: todayDate,
-        displayName: profile.full_name,
-        activityType: "steps",
-        title: `Hit ${steps.toLocaleString("en-IN")} Steps`,
-        subtitle: "+15 XP · Daily step goal crushed",
-        xpEarned: 15,
-        streak: liveStrictStreak,
-      });
-    }
-    if (questProtein) {
-      void recordCommunityMilestone({
-        supabase,
-        userId,
-        dateStr: todayDate,
-        displayName: profile.full_name,
-        activityType: "protein_goal",
-        title: "Hit Daily Protein Goal",
-        subtitle: `+20 XP · ${Math.round(totals.usableProtein)}g Protein reached`,
-        xpEarned: 20,
-        streak: liveStrictStreak,
-      });
-    }
-  }, [
-    isViewingToday,
-    questMeal,
-    questProtein,
+    waterMl,
+    workoutSummary.totalSets,
     steps,
     totals.usableProtein,
     liveStrictStreak,
@@ -1347,11 +1327,11 @@ export function TodayDashboard({
               <div className="flex items-center gap-1.5">
                 <Link
                   href="/progress?tab=club"
-                  title="Club Feed & Weekly Leagues"
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/45 bg-[var(--bg-card)]/90 px-2.5 py-1.5 text-xs font-bold text-[var(--accent)] hover:bg-[var(--bg-elevated)]"
+                  title={`${normalizeLeagueTier(initialLeague)} League · Tap for Club & Leagues`}
+                  aria-label={`${normalizeLeagueTier(initialLeague)} League`}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--accent)]/45 bg-[var(--bg-card)]/90 transition-colors hover:bg-[var(--bg-elevated)]"
                 >
-                  <Trophy className="h-3.5 w-3.5" />
-                  <span>{initialLeague}</span>
+                  <LeagueBadge tier={initialLeague} size={20} />
                 </Link>
                 <span
                   title="Daily 4-Quest Streak"
@@ -1621,12 +1601,14 @@ export function TodayDashboard({
                   isProtein: false,
                 },
               ].map((m) => {
+                const roundedConsumed = Math.round(m.consumed);
+                const roundedTarget = Math.round(m.target);
                 const pct = Math.min(
                   100,
-                  Math.round((m.consumed / Math.max(1, m.target)) * 100)
+                  Math.round((roundedConsumed / Math.max(1, roundedTarget)) * 100)
                 );
-                const over = m.consumed > m.target;
-                const diff = Math.round(m.target - m.consumed);
+                const over = roundedConsumed > roundedTarget;
+                const diff = Math.abs(roundedTarget - roundedConsumed);
                 return (
                   <div key={m.label} className="space-y-1.5">
                     <div className="flex items-center gap-1">
@@ -1638,15 +1620,15 @@ export function TodayDashboard({
                       </p>
                       {m.isProtein && (
                         <InfoTooltip
-                          text={`${Math.round(m.rawConsumed)}g total protein in food → ${Math.round(m.consumed)}g absorbed by your body. Eggs, whey, milk & meat absorb best; dal/grains absorb partially; sweets & fried snacks don't count.`}
+                          text={`${Math.round(m.rawConsumed)}g total protein in food → ${roundedConsumed}g absorbed by your body. Eggs, whey, milk & meat absorb best; dal/grains absorb partially; sweets & fried snacks don't count.`}
                         />
                       )}
                     </div>
                     <p className="text-sm font-extrabold tabular-nums">
-                      {Math.round(m.consumed)}g
+                      {roundedConsumed}g
                       <span className="text-[11px] font-medium text-[var(--text-muted)]">
                         {" "}
-                        / {m.target}g
+                        / {roundedTarget}g
                       </span>
                     </p>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-page)]">

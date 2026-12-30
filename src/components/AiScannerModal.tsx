@@ -17,6 +17,7 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   applyOilAndGrams,
+  isBakedLowOilFood,
   isZeroOilFood,
   OIL_OPTIONS,
   type OilLevel,
@@ -164,9 +165,10 @@ export function AiScannerModal({
         item,
         editedName: item.name,
         qtyMultiplier: Math.max(0.5, Number(item.quantity) || 1),
-        oil: isZeroOilFood(item.name)
-          ? "light"
-          : item.detected_oil_level || "home",
+        oil:
+          isZeroOilFood(item.name) || isBakedLowOilFood(item.name)
+            ? "light"
+            : item.detected_oil_level || "home",
         explicitOilOverride: false,
       }));
 

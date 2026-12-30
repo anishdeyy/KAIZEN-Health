@@ -57,7 +57,8 @@ import { PageHeroBanner } from "@/components/PageHeroBanner";
 import { DynamicQuoteFooter } from "@/components/DynamicQuoteFooter";
 import { WeeklyShareCardModal } from "@/components/WeeklyShareCardModal";
 import { OutdoorTrackView } from "@/components/OutdoorTrackView";
-import { recordCommunityMilestone } from "@/lib/communityClub";
+import { awardWeeklyXpAndPostMilestone } from "@/lib/communityClub";
+import { getProteinBioavailability } from "@/lib/proteinQuality";
 
 interface WorkoutsViewProps {
   userId: string;
@@ -375,6 +376,7 @@ export function WorkoutsView({
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
 
+  const [liveNutritionSync, setLiveNutritionSync] = useState(nutritionSync);
   const [workoutMode, setWorkoutMode] = useState<"strength" | "outdoor">(
     "strength"
   );
@@ -543,15 +545,58 @@ export function WorkoutsView({
     }
     void syncLocal();
 
+    async function syncLiveFuelFromLocal() {
+      const db = getDb();
+      if (!db || !userId) return;
+      const localMeals = await db.meal_logs
+        .where("[user_id+log_date]")
+        .equals([userId, selectedDate])
+        .filter((m) => m.deleted !== 1)
+        .toArray();
+      if (!active || localMeals.length === 0) return;
+      const kcalSum = Math.round(
+        localMeals.reduce((s, m) => s + Number(m.kcal || 0), 0)
+      );
+      const usableProt = Math.round(
+        localMeals.reduce(
+          (s, m) =>
+            s +
+            getProteinBioavailability(
+              m.food_name,
+              null,
+              Number(m.protein_g || 0),
+              Number(m.carbs_g || 0),
+              Number(m.fat_g || 0),
+              Number(m.kcal || 0)
+            ).usableProteinG,
+          0
+        )
+      );
+      setLiveNutritionSync((prev) => ({
+        ...prev,
+        remainingKcal: Math.round(prev.calorieGoal) - kcalSum,
+        remainingProteinG: Math.max(
+          0,
+          Math.round(prev.proteinTargetG) - usableProt
+        ),
+      }));
+    }
+    void syncLiveFuelFromLocal();
+
     function handleOnline() {
       void runSync();
     }
+    function handleSyncUpdated() {
+      void refreshPending();
+    }
     window.addEventListener("online", handleOnline);
+    window.addEventListener("kaizen-sync-updated", handleSyncUpdated);
     return () => {
       active = false;
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("kaizen-sync-updated", handleSyncUpdated);
     };
-  }, [userId, selectedDate, initialTodayWorkouts, runSync]);
+  }, [userId, selectedDate, initialTodayWorkouts, runSync, refreshPending]);
 
   const filteredExercises = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -630,7 +675,7 @@ export function WorkoutsView({
       });
       setTodayLogs((prev) => [...prev, saved]);
       const savedTitle = activeExercise.name;
-      void recordCommunityMilestone({
+      void awardWeeklyXpAndPostMilestone({
         supabase,
         userId,
         dateStr: selectedDate,
@@ -1299,7 +1344,7 @@ export function WorkoutsView({
                     Protein Left
                   </p>
                   <p className="mt-0.5 text-base font-bold text-[var(--accent)]">
-                    {nutritionSync.remainingProteinG}g
+                    {liveNutritionSync.remainingProteinG}g
                   </p>
                 </div>
                 <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2.5">
@@ -1308,14 +1353,14 @@ export function WorkoutsView({
                   </p>
                   <p
                     className={`mt-0.5 text-base font-bold ${
-                      nutritionSync.remainingKcal < 0
+                      liveNutritionSync.remainingKcal < 0
                         ? "text-[var(--coral)]"
                         : "text-[var(--text-primary)]"
                     }`}
                   >
-                    {nutritionSync.remainingKcal < 0
-                      ? `${Math.abs(nutritionSync.remainingKcal)} over`
-                      : `${nutritionSync.remainingKcal} kcal`}
+                    {liveNutritionSync.remainingKcal < 0
+                      ? `${Math.abs(liveNutritionSync.remainingKcal)} over`
+                      : `${liveNutritionSync.remainingKcal} kcal`}
                   </p>
                 </div>
               </div>
@@ -1335,8 +1380,8 @@ export function WorkoutsView({
                     } today (${sessionStats.totalSets} sets, +${
                       sessionStats.totalBurn
                     } kcal). What Indian post-workout meal fits my ${
-                      nutritionSync.remainingKcal
-                    } kcal and ${nutritionSync.remainingProteinG}g protein left?`
+                      liveNutritionSync.remainingKcal
+                    } kcal and ${liveNutritionSync.remainingProteinG}g protein left?`
                   )}`}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
                 >

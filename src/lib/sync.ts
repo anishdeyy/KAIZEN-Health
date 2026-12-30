@@ -16,6 +16,63 @@ import {
 
 const FOODS_SYNC_TTL_MS = 24 * 60 * 60 * 1000;
 const FOODS_CACHE_VERSION = "v11";
+const SYNC_TIMEOUT_MS = 12_000;
+const BACKOFF_DELAYS_MS = [1500, 3500, 7000] as const;
+const activeRetryTimers = new Set<string>();
+
+function dispatchSyncUpdated() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("kaizen-sync-updated"));
+}
+
+async function withSyncTimeout<T>(
+  promise: PromiseLike<T>,
+  ms = SYNC_TIMEOUT_MS,
+  label = "supabase-sync"
+): Promise<T> {
+  return await Promise.race([
+    Promise.resolve(promise),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
+    ),
+  ]);
+}
+
+function isUnrecoverableSqlError(err: {
+  code?: string | null;
+  message?: string | null;
+}): boolean {
+  const code = String(err.code || "");
+  if (code === "22P02" || code === "23502" || code === "23503") return true;
+  const msg = String(err.message || "").toLowerCase();
+  return (
+    msg.includes("invalid input syntax") ||
+    msg.includes("violates not-null") ||
+    msg.includes("foreign key constraint")
+  );
+}
+
+function buildWorkoutPayload(
+  w: Omit<OfflineWorkoutLog, "synced" | "deleted">,
+  activeUserId: string
+) {
+  return {
+    id: String(w.id),
+    user_id: activeUserId,
+    log_date: String(w.log_date),
+    exercise_id: String(w.exercise_id || "custom").slice(0, 2000),
+    exercise_name: String(w.exercise_name || "Workout").slice(0, 200),
+    muscle_group: String(w.muscle_group || "General").slice(0, 80),
+    equipment: String(w.equipment || "body weight").slice(0, 80),
+    sets: Math.max(1, Math.round(Number(w.sets) || 1)),
+    reps: Math.max(1, Math.round(Number(w.reps) || 1)),
+    weight_kg: Number.isFinite(Number(w.weight_kg))
+      ? Math.max(0, Number(w.weight_kg))
+      : 0,
+    estimated_kcal: Math.max(0, Math.round(Number(w.estimated_kcal) || 0)),
+    created_at: w.created_at || new Date().toISOString(),
+  };
+}
 
 function sanitizeText(raw: string, maxLen = 100): string {
   return String(raw || "")
@@ -181,7 +238,8 @@ async function recordRetryOrDrop(
   db: NonNullable<ReturnType<typeof getDb>>,
   table: "meal_logs" | "step_logs" | "workout_logs",
   ids: string[],
-  errMsg: string
+  errMsg: string,
+  allowDrop = true
 ) {
   if (ids.length === 0) return;
   try {
@@ -192,11 +250,11 @@ async function recordRetryOrDrop(
     const dropIds: string[] = [];
     for (const id of ids) {
       const next = (counts[id] || 0) + 1;
-      if (next >= 3) {
+      if (allowDrop && next >= 3) {
         dropIds.push(id);
         delete counts[id];
       } else {
-        counts[id] = next;
+        counts[id] = Math.min(next, 3);
       }
     }
     await db.meta.put({
@@ -211,6 +269,7 @@ async function recordRetryOrDrop(
       if (table === "meal_logs") await db.meal_logs.bulkDelete(dropIds);
       if (table === "step_logs") await db.step_logs.bulkDelete(dropIds);
       if (table === "workout_logs") await db.workout_logs.bulkDelete(dropIds);
+      dispatchSyncUpdated();
     }
   } catch {
     // ignore metadata failure
@@ -262,6 +321,20 @@ export async function flushOfflineQueue(
   let stepsSynced = 0;
   let workoutsSynced = 0;
 
+  let activeUserId = userId;
+  try {
+    const authRes = await withSyncTimeout(
+      supabase.auth.getUser(),
+      5000,
+      "auth-check"
+    );
+    if (authRes.data?.user?.id) {
+      activeUserId = authRes.data.user.id;
+    }
+  } catch {
+    // Continue with provided userId on transient auth check timeout
+  }
+
   const pendingMeals = await db.meal_logs
     .where("user_id")
     .equals(userId)
@@ -273,24 +346,39 @@ export async function flushOfflineQueue(
 
   if (toDelete.length > 0) {
     const deleteIds = toDelete.map((m) => m.id);
-    const { error } = await supabase
-      .from("meal_logs")
-      .delete()
-      .in("id", deleteIds)
-      .eq("user_id", userId);
-    if (!error) {
-      await db.meal_logs.bulkDelete(deleteIds);
-      await clearRetryIds(db, deleteIds);
-      mealsSynced += deleteIds.length;
-    } else {
-      await recordRetryOrDrop(db, "meal_logs", deleteIds, error.message);
+    try {
+      const { error } = await withSyncTimeout(
+        supabase
+          .from("meal_logs")
+          .delete()
+          .in("id", deleteIds)
+          .eq("user_id", activeUserId),
+        SYNC_TIMEOUT_MS,
+        "meal-delete"
+      );
+      if (!error) {
+        await db.meal_logs.bulkDelete(deleteIds);
+        await clearRetryIds(db, deleteIds);
+        mealsSynced += deleteIds.length;
+      } else {
+        console.error("[KAIZEN sync] meal_logs delete failed:", error.message);
+        await recordRetryOrDrop(
+          db,
+          "meal_logs",
+          deleteIds,
+          error.message,
+          isUnrecoverableSqlError(error)
+        );
+      }
+    } catch (err) {
+      console.error("[KAIZEN sync] meal_logs delete exception:", err);
     }
   }
 
   if (toUpsert.length > 0) {
     const payload = toUpsert.map((m) => ({
       id: m.id,
-      user_id: userId,
+      user_id: activeUserId,
       log_date: m.log_date,
       meal_slot: m.meal_slot,
       food_name: m.food_name,
@@ -303,26 +391,34 @@ export async function flushOfflineQueue(
       created_at: m.created_at,
     }));
 
-    const { error } = await supabase
-      .from("meal_logs")
-      .upsert(payload, { onConflict: "id" });
+    try {
+      const { error } = await withSyncTimeout(
+        supabase.from("meal_logs").upsert(payload, { onConflict: "id" }),
+        SYNC_TIMEOUT_MS,
+        "meal-upsert"
+      );
 
-    if (!error) {
-      await db.meal_logs.bulkPut(
-        toUpsert.map((m) => ({ ...m, synced: 1 as const }))
-      );
-      await clearRetryIds(
-        db,
-        toUpsert.map((m) => m.id)
-      );
-      mealsSynced += toUpsert.length;
-    } else {
-      await recordRetryOrDrop(
-        db,
-        "meal_logs",
-        toUpsert.map((m) => m.id),
-        error.message
-      );
+      if (!error) {
+        await db.meal_logs.bulkPut(
+          toUpsert.map((m) => ({ ...m, synced: 1 as const }))
+        );
+        await clearRetryIds(
+          db,
+          toUpsert.map((m) => m.id)
+        );
+        mealsSynced += toUpsert.length;
+      } else {
+        console.error("[KAIZEN sync] meal_logs upsert failed:", error.message);
+        await recordRetryOrDrop(
+          db,
+          "meal_logs",
+          toUpsert.map((m) => m.id),
+          error.message,
+          isUnrecoverableSqlError(error)
+        );
+      }
+    } catch (err) {
+      console.error("[KAIZEN sync] meal_logs upsert exception:", err);
     }
   }
 
@@ -335,46 +431,60 @@ export async function flushOfflineQueue(
   if (pendingSteps.length > 0) {
     const payload = pendingSteps.map((s) => ({
       id: s.id,
-      user_id: userId,
+      user_id: activeUserId,
       log_date: s.log_date,
       steps: s.steps,
       weight_kg: s.weight_kg,
       water_ml: s.water_ml ?? 0,
     }));
 
-    let { error } = await supabase
-      .from("step_logs")
-      .upsert(payload, { onConflict: "user_id,log_date" });
+    try {
+      let { error } = await withSyncTimeout(
+        supabase
+          .from("step_logs")
+          .upsert(payload, { onConflict: "user_id,log_date" }),
+        SYNC_TIMEOUT_MS,
+        "step-upsert"
+      );
 
-    if (error && error.message.toLowerCase().includes("water_ml")) {
-      const fallbackPayload = pendingSteps.map((s) => ({
-        id: s.id,
-        user_id: userId,
-        log_date: s.log_date,
-        steps: s.steps,
-        weight_kg: s.weight_kg,
-      }));
-      ({ error } = await supabase
-        .from("step_logs")
-        .upsert(fallbackPayload, { onConflict: "user_id,log_date" }));
-    }
+      if (error && error.message.toLowerCase().includes("water_ml")) {
+        const fallbackPayload = pendingSteps.map((s) => ({
+          id: s.id,
+          user_id: activeUserId,
+          log_date: s.log_date,
+          steps: s.steps,
+          weight_kg: s.weight_kg,
+        }));
+        ({ error } = await withSyncTimeout(
+          supabase
+            .from("step_logs")
+            .upsert(fallbackPayload, { onConflict: "user_id,log_date" }),
+          SYNC_TIMEOUT_MS,
+          "step-upsert-fallback"
+        ));
+      }
 
-    if (!error) {
-      await db.step_logs.bulkPut(
-        pendingSteps.map((s) => ({ ...s, synced: 1 as const }))
-      );
-      await clearRetryIds(
-        db,
-        pendingSteps.map((s) => s.id)
-      );
-      stepsSynced += pendingSteps.length;
-    } else {
-      await recordRetryOrDrop(
-        db,
-        "step_logs",
-        pendingSteps.map((s) => s.id),
-        error.message
-      );
+      if (!error) {
+        await db.step_logs.bulkPut(
+          pendingSteps.map((s) => ({ ...s, synced: 1 as const }))
+        );
+        await clearRetryIds(
+          db,
+          pendingSteps.map((s) => s.id)
+        );
+        stepsSynced += pendingSteps.length;
+      } else {
+        console.error("[KAIZEN sync] step_logs upsert failed:", error.message);
+        await recordRetryOrDrop(
+          db,
+          "step_logs",
+          pendingSteps.map((s) => s.id),
+          error.message,
+          isUnrecoverableSqlError(error)
+        );
+      }
+    } catch (err) {
+      console.error("[KAIZEN sync] step_logs upsert exception:", err);
     }
   }
 
@@ -389,56 +499,107 @@ export async function flushOfflineQueue(
 
   if (wToDelete.length > 0) {
     const deleteIds = wToDelete.map((w) => w.id);
-    const { error } = await supabase
-      .from("workout_logs")
-      .delete()
-      .in("id", deleteIds)
-      .eq("user_id", userId);
-    if (!error) {
-      await db.workout_logs.bulkDelete(deleteIds);
-      await clearRetryIds(db, deleteIds);
-      workoutsSynced += deleteIds.length;
-    } else {
-      await recordRetryOrDrop(db, "workout_logs", deleteIds, error.message);
+    try {
+      const { error } = await withSyncTimeout(
+        supabase
+          .from("workout_logs")
+          .delete()
+          .in("id", deleteIds)
+          .eq("user_id", activeUserId),
+        SYNC_TIMEOUT_MS,
+        "workout-delete"
+      );
+      if (!error) {
+        await db.workout_logs.bulkDelete(deleteIds);
+        await clearRetryIds(db, deleteIds);
+        workoutsSynced += deleteIds.length;
+      } else {
+        console.error(
+          "[KAIZEN sync] workout_logs delete failed:",
+          error.code,
+          error.message
+        );
+        await recordRetryOrDrop(
+          db,
+          "workout_logs",
+          deleteIds,
+          error.message,
+          isUnrecoverableSqlError(error)
+        );
+      }
+    } catch (err) {
+      console.error("[KAIZEN sync] workout_logs delete exception:", err);
     }
   }
 
   if (wToUpsert.length > 0) {
-    const payload = wToUpsert.map((w) => ({
-      id: w.id,
-      user_id: userId,
-      log_date: w.log_date,
-      exercise_id: w.exercise_id,
-      exercise_name: w.exercise_name,
-      muscle_group: w.muscle_group,
-      equipment: w.equipment,
-      sets: w.sets,
-      reps: w.reps,
-      weight_kg: w.weight_kg,
-      estimated_kcal: w.estimated_kcal,
-      created_at: w.created_at,
-    }));
+    const payload = wToUpsert.map((w) =>
+      buildWorkoutPayload(w, activeUserId)
+    );
 
-    const { error } = await supabase
-      .from("workout_logs")
-      .upsert(payload, { onConflict: "id" });
+    try {
+      const { error } = await withSyncTimeout(
+        supabase.from("workout_logs").upsert(payload, { onConflict: "id" }),
+        SYNC_TIMEOUT_MS,
+        "workout-upsert"
+      );
 
-    if (!error) {
-      await db.workout_logs.bulkPut(
-        wToUpsert.map((w) => ({ ...w, synced: 1 as const }))
-      );
-      await clearRetryIds(
-        db,
-        wToUpsert.map((w) => w.id)
-      );
-      workoutsSynced += wToUpsert.length;
-    } else {
-      await recordRetryOrDrop(
-        db,
-        "workout_logs",
-        wToUpsert.map((w) => w.id),
-        error.message
-      );
+      if (!error) {
+        await db.workout_logs.bulkPut(
+          wToUpsert.map((w) => ({ ...w, synced: 1 as const }))
+        );
+        await clearRetryIds(
+          db,
+          wToUpsert.map((w) => w.id)
+        );
+        workoutsSynced += wToUpsert.length;
+      } else {
+        console.error(
+          "[KAIZEN sync] workout_logs batch upsert failed:",
+          error.code,
+          error.message,
+          error.details
+        );
+        // Isolate bad rows: attempt individual upserts so valid workouts flush immediately
+        for (const w of wToUpsert) {
+          try {
+            const singleRes = await withSyncTimeout(
+              supabase
+                .from("workout_logs")
+                .upsert(buildWorkoutPayload(w, activeUserId), {
+                  onConflict: "id",
+                }),
+              SYNC_TIMEOUT_MS,
+              "workout-single-upsert"
+            );
+            if (!singleRes.error) {
+              await db.workout_logs.put({ ...w, synced: 1 as const });
+              await clearRetryIds(db, [w.id]);
+              workoutsSynced += 1;
+            } else {
+              console.error(
+                `[KAIZEN sync] workout_logs item ${w.id} failed:`,
+                singleRes.error.code,
+                singleRes.error.message
+              );
+              await recordRetryOrDrop(
+                db,
+                "workout_logs",
+                [w.id],
+                singleRes.error.message,
+                isUnrecoverableSqlError(singleRes.error)
+              );
+            }
+          } catch (singleErr) {
+            console.error(
+              `[KAIZEN sync] workout_logs item ${w.id} exception:`,
+              singleErr
+            );
+          }
+        }
+      }
+    } catch (err) {
+      console.error("[KAIZEN sync] workout_logs batch exception:", err);
     }
   }
 
@@ -451,7 +612,7 @@ export async function flushOfflineQueue(
   if (pendingCustomFoods.length > 0) {
     const customPayload = pendingCustomFoods.map((c) => ({
       id: c.id,
-      user_id: userId,
+      user_id: activeUserId,
       name: c.name,
       local_names: c.local_names,
       aliases: c.aliases,
@@ -466,14 +627,26 @@ export async function flushOfflineQueue(
       cuisine: c.cuisine,
       source: c.source,
     }));
-    const { error: customSyncErr } = await supabase
-      .from("user_custom_foods")
-      .upsert(customPayload, { onConflict: "id" });
-    if (!customSyncErr) {
-      await db.custom_foods.bulkPut(
-        pendingCustomFoods.map((c) => ({ ...c, synced: 1 as const }))
+    try {
+      const { error: customSyncErr } = await withSyncTimeout(
+        supabase
+          .from("user_custom_foods")
+          .upsert(customPayload, { onConflict: "id" }),
+        SYNC_TIMEOUT_MS,
+        "custom-foods-upsert"
       );
+      if (!customSyncErr) {
+        await db.custom_foods.bulkPut(
+          pendingCustomFoods.map((c) => ({ ...c, synced: 1 as const }))
+        );
+      }
+    } catch (err) {
+      console.error("[KAIZEN sync] custom_foods exception:", err);
     }
+  }
+
+  if (mealsSynced > 0 || stepsSynced > 0 || workoutsSynced > 0) {
+    dispatchSyncUpdated();
   }
 
   return { mealsSynced, stepsSynced, workoutsSynced };
@@ -878,14 +1051,87 @@ export async function saveStepsOfflineFirst(
   return localRow;
 }
 
+function scheduleWorkoutRetryWithBackoff(
+  supabase: SupabaseClient,
+  localRow: OfflineWorkoutLog,
+  attempt = 0
+) {
+  if (typeof window === "undefined") return;
+  if (attempt >= BACKOFF_DELAYS_MS.length) {
+    activeRetryTimers.delete(localRow.id);
+    return;
+  }
+  activeRetryTimers.add(localRow.id);
+  const delayMs = BACKOFF_DELAYS_MS[attempt];
+
+  setTimeout(async () => {
+    try {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        scheduleWorkoutRetryWithBackoff(supabase, localRow, attempt + 1);
+        return;
+      }
+      const db = getDb();
+      let activeUserId = localRow.user_id;
+      try {
+        const authRes = await withSyncTimeout(
+          supabase.auth.getUser(),
+          5000,
+          "workout-retry-auth"
+        );
+        if (authRes.data?.user?.id) activeUserId = authRes.data.user.id;
+      } catch {
+        // continue with localRow.user_id
+      }
+
+      const { error } = await withSyncTimeout(
+        supabase
+          .from("workout_logs")
+          .upsert(buildWorkoutPayload(localRow, activeUserId), {
+            onConflict: "id",
+          }),
+        SYNC_TIMEOUT_MS,
+        "workout-retry-upsert"
+      );
+
+      if (!error) {
+        if (db) {
+          await db.workout_logs.put({ ...localRow, synced: 1 as const });
+          await clearRetryIds(db, [localRow.id]);
+        }
+        activeRetryTimers.delete(localRow.id);
+        dispatchSyncUpdated();
+        return;
+      }
+
+      console.error(
+        `[KAIZEN sync] workout_logs retry #${attempt + 1} failed:`,
+        error.code,
+        error.message
+      );
+      if (isUnrecoverableSqlError(error)) {
+        activeRetryTimers.delete(localRow.id);
+        return;
+      }
+      scheduleWorkoutRetryWithBackoff(supabase, localRow, attempt + 1);
+    } catch (err) {
+      console.error(
+        `[KAIZEN sync] workout_logs retry #${attempt + 1} exception:`,
+        err
+      );
+      scheduleWorkoutRetryWithBackoff(supabase, localRow, attempt + 1);
+    }
+  }, delayMs);
+}
+
 export async function saveWorkoutOfflineFirst(
   supabase: SupabaseClient,
   workout: Omit<OfflineWorkoutLog, "synced" | "deleted">
 ): Promise<OfflineWorkoutLog> {
   await ensureActiveUserCache(workout.user_id);
   const db = getDb();
+  const normalized = buildWorkoutPayload(workout, workout.user_id);
   const localRow: OfflineWorkoutLog = {
-    ...workout,
+    ...normalized,
     synced: 0,
     deleted: 0,
   };
@@ -896,34 +1142,52 @@ export async function saveWorkoutOfflineFirst(
 
   if (typeof navigator === "undefined" || navigator.onLine) {
     try {
-      const { error } = await supabase.from("workout_logs").upsert(
-        {
-          id: workout.id,
-          user_id: workout.user_id,
-          log_date: workout.log_date,
-          exercise_id: workout.exercise_id,
-          exercise_name: workout.exercise_name,
-          muscle_group: workout.muscle_group,
-          equipment: workout.equipment,
-          sets: workout.sets,
-          reps: workout.reps,
-          weight_kg: workout.weight_kg,
-          estimated_kcal: workout.estimated_kcal,
-          created_at: workout.created_at,
-        },
-        { onConflict: "id" }
+      let activeUserId = workout.user_id;
+      try {
+        const authRes = await withSyncTimeout(
+          supabase.auth.getUser(),
+          5000,
+          "workout-save-auth"
+        );
+        if (authRes.data?.user?.id) activeUserId = authRes.data.user.id;
+      } catch {
+        // continue with workout.user_id
+      }
+
+      const { error } = await withSyncTimeout(
+        supabase
+          .from("workout_logs")
+          .upsert(buildWorkoutPayload(localRow, activeUserId), {
+            onConflict: "id",
+          }),
+        SYNC_TIMEOUT_MS,
+        "workout-save-upsert"
       );
+
       if (!error) {
         const syncedRow: OfflineWorkoutLog = { ...localRow, synced: 1 };
-        if (db) await db.workout_logs.put(syncedRow);
+        if (db) {
+          await db.workout_logs.put(syncedRow);
+          await clearRetryIds(db, [syncedRow.id]);
+        }
+        dispatchSyncUpdated();
         return syncedRow;
       }
-      console.warn(
+
+      console.error(
         "[KAIZEN cloud sync] workout_logs upsert failed:",
-        error.message
+        error.code,
+        error.message,
+        error.details
       );
-    } catch {
-      // Remain queued
+      if (!isUnrecoverableSqlError(error) && !activeRetryTimers.has(localRow.id)) {
+        scheduleWorkoutRetryWithBackoff(supabase, localRow, 0);
+      }
+    } catch (err) {
+      console.error("[KAIZEN cloud sync] workout_logs upsert exception:", err);
+      if (!activeRetryTimers.has(localRow.id)) {
+        scheduleWorkoutRetryWithBackoff(supabase, localRow, 0);
+      }
     }
   }
 

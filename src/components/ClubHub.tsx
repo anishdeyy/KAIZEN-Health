@@ -11,7 +11,6 @@ import {
   Footprints,
   Plus,
   RefreshCw,
-  Share2,
   Shield,
   ThumbsUp,
   Trophy,
@@ -20,8 +19,7 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { saveMealOfflineFirst } from "@/lib/sync";
 import { safeUUID } from "@/lib/uuid";
-import { ShareCardModal } from "@/components/ShareCardModal";
-import { useThemeMode } from "@/components/ThemeToggle";
+import { LeagueBadge, normalizeLeagueTier } from "@/components/LeagueBadge";
 import {
   formatRelativeTime,
   getInitials,
@@ -42,12 +40,6 @@ interface ClubHubProps {
   initialWeeklyXp?: number;
   initialLifestylePlan?: string;
   initialShareActivity?: boolean;
-  recapStats?: {
-    streakDays: number;
-    proteinG: number;
-    proteinGoalG: number;
-    caloriesKcal: number;
-  };
 }
 
 type ClubSubTab = "feed" | "leagues" | "plans";
@@ -60,12 +52,13 @@ export function ClubHub({
   initialWeeklyXp = 0,
   initialLifestylePlan = "general",
   initialShareActivity = true,
-  recapStats,
 }: ClubHubProps) {
-  const theme = useThemeMode();
-  const isLight = theme === "light";
   const [subTab, setSubTab] = useState<ClubSubTab>("feed");
-  const [storyOpen, setStoryOpen] = useState(false);
+  const [liveLeague, setLiveLeague] = useState<string>(initialLeague);
+  const [liveWeeklyXp, setLiveWeeklyXp] = useState<number>(initialWeeklyXp);
+  const [selectedPreviewTier, setSelectedPreviewTier] = useState<string>(() =>
+    normalizeLeagueTier(initialLeague)
+  );
 
   // Privacy & user metadata state
   const [shareActivity, setShareActivity] = useState<boolean>(
@@ -103,7 +96,31 @@ export function ClubHub({
 
   const countdown = useMemo(() => getSundayResetCountdownIST(), []);
 
+  const refreshLiveClubStats = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("league, weekly_xp, lifestyle_plan, share_activity")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (!error && data) {
+        if (typeof data.league === "string" && data.league.trim()) {
+          setLiveLeague(data.league.trim());
+        }
+        if (data.weekly_xp !== null && data.weekly_xp !== undefined) {
+          setLiveWeeklyXp(Math.max(0, Number(data.weekly_xp) || 0));
+        }
+        if (typeof data.share_activity === "boolean") {
+          setShareActivity(data.share_activity);
+        }
+      }
+    } catch {
+      // Ignore profile club refresh errors
+    }
+  }, [supabase, userId]);
+
   const loadFeed = useCallback(async () => {
+    setLoadingFeed(true);
     try {
       const [{ data: activities, error: feedErr }, { data: myKudos }] =
         await Promise.all([
@@ -131,12 +148,14 @@ export function ClubHub({
           }))
         );
       }
+      await refreshLiveClubStats();
     } finally {
       setLoadingFeed(false);
     }
-  }, [supabase, userId]);
+  }, [supabase, userId, refreshLiveClubStats]);
 
   const loadLeaderboard = useCallback(async () => {
+    setLoadingBoard(true);
     try {
       const istStartIso = `${todayDate}T00:00:00+05:30`;
       const [boardRes, nudgeRes] = await Promise.all([
@@ -158,24 +177,33 @@ export function ClubHub({
           )
         );
       }
+      await refreshLiveClubStats();
     } finally {
       setLoadingBoard(false);
     }
-  }, [supabase, todayDate, userId]);
+  }, [supabase, todayDate, userId, refreshLiveClubStats]);
 
   useEffect(() => {
     let active = true;
     const t = setTimeout(() => {
       if (active) void loadFeed();
     }, 0);
+    function onClubUpdated() {
+      void loadFeed();
+      if (subTab === "leagues") {
+        void loadLeaderboard();
+      }
+    }
+    window.addEventListener("kaizen-club-updated", onClubUpdated);
     return () => {
       active = false;
       clearTimeout(t);
+      window.removeEventListener("kaizen-club-updated", onClubUpdated);
     };
-  }, [loadFeed]);
+  }, [loadFeed, loadLeaderboard, subTab]);
 
   useEffect(() => {
-    if (subTab !== "leagues" || leaderboard.length > 0) return;
+    if (subTab !== "leagues") return;
     let active = true;
     const t = setTimeout(() => {
       if (active) void loadLeaderboard();
@@ -184,7 +212,7 @@ export function ClubHub({
       active = false;
       clearTimeout(t);
     };
-  }, [subTab, leaderboard.length, loadLeaderboard]);
+  }, [subTab, loadLeaderboard]);
 
   async function handleTogglePrivacy() {
     if (savingPrivacy) return;
@@ -369,20 +397,15 @@ export function ClubHub({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-page)] px-3 py-1.5 text-xs font-semibold">
-            <Trophy className="h-3.5 w-3.5 text-[var(--accent)]" />
-            <span>{initialLeague} League</span>
-            <span className="text-[var(--text-muted)]">·</span>
-            <span className="text-[var(--accent)]">{initialWeeklyXp} XP</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setStoryOpen(true)}
-            className="dm-btn-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs"
+          <span
+            title={`${normalizeLeagueTier(liveLeague)} League`}
+            className="inline-flex items-center gap-2 rounded-full border border-[var(--accent)]/45 bg-[var(--bg-page)] px-3 py-1.5 text-xs font-semibold"
           >
-            <Share2 className="h-3.5 w-3.5" />
-            <span>Share Story</span>
-          </button>
+            <LeagueBadge tier={liveLeague} size={20} />
+            <span className="text-[var(--accent)] tabular-nums">
+              {liveWeeklyXp} XP
+            </span>
+          </span>
         </div>
       </div>
 
@@ -521,19 +544,32 @@ export function ClubHub({
         <div className="space-y-4">
           <div className="dm-card space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                  Weekly League Standings
-                </p>
-                <h2 className="mt-0.5 text-lg font-bold">
-                  {initialLeague} Tier
-                </h2>
+              <div className="flex items-center gap-3">
+                <LeagueBadge tier={selectedPreviewTier} size={34} />
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                    Weekly League Standings
+                  </p>
+                  <h2 className="mt-0.5 text-lg font-bold">
+                    {selectedPreviewTier} League
+                  </h2>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-3 py-1.5 text-xs font-medium text-[var(--text-muted)]">
                   <Clock className="h-3.5 w-3.5 text-[var(--accent)]" />
                   <span>Reset: {countdown}</span>
                 </span>
+                <button
+                  type="button"
+                  onClick={() => void loadLeaderboard()}
+                  aria-label="Refresh leaderboard"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)] hover:text-[var(--accent)]"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${loadingBoard ? "animate-spin" : ""}`}
+                  />
+                </button>
                 <button
                   type="button"
                   onClick={() => void handleCopyInvite()}
@@ -554,35 +590,53 @@ export function ClubHub({
               </div>
             </div>
 
-            {/* Tier Progress Strip */}
-            <div className="grid grid-cols-5 gap-1.5">
+            {/* Tier Emblem Selector Strip (Custom Chess-Crest Symbols Only) */}
+            <div className="grid grid-cols-5 gap-2">
               {LEAGUE_TIERS.map((tier) => {
                 const isCurrent =
-                  tier.toLowerCase() === initialLeague.toLowerCase();
+                  tier.toLowerCase() === liveLeague.toLowerCase();
+                const isSelected =
+                  tier.toLowerCase() === selectedPreviewTier.toLowerCase();
                 return (
-                  <div
+                  <button
                     key={tier}
-                    className={`rounded-xl border py-2 text-center text-[11px] font-semibold ${
-                      isCurrent
-                        ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--accent)]"
-                        : "border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)]"
+                    type="button"
+                    title={`${tier} League${isCurrent ? " (Your Tier)" : ""}`}
+                    aria-label={`${tier} League`}
+                    onClick={() => setSelectedPreviewTier(tier)}
+                    className={`relative flex items-center justify-center rounded-2xl border py-2.5 transition-all ${
+                      isSelected
+                        ? "border-[var(--accent)] bg-[var(--bg-elevated)] shadow-sm"
+                        : isCurrent
+                          ? "border-[var(--accent)]/50 bg-[var(--bg-page)]"
+                          : "border-[var(--border-card)] bg-[var(--bg-page)]/75 opacity-80 hover:opacity-100"
                     }`}
                   >
-                    {tier}
-                  </div>
+                    <LeagueBadge tier={tier} size={28} />
+                    {isCurrent && (
+                      <span
+                        title="Your current league"
+                        className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+                      />
+                    )}
+                  </button>
                 );
               })}
             </div>
 
             <div className="flex flex-wrap gap-3 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 text-[var(--accent)]">
-                <span>↑</span>
-                <span>Top 30% Promote</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-[var(--coral)]">
-                <span>↓</span>
-                <span>Bottom 20% Demote</span>
-              </span>
+              {liveLeague.toLowerCase() !== "diamond" && (
+                <span className="inline-flex items-center gap-1.5 text-[var(--accent)]">
+                  <span>↑</span>
+                  <span>Top 30% Promote</span>
+                </span>
+              )}
+              {liveLeague.toLowerCase() !== "bronze" && (
+                <span className="inline-flex items-center gap-1.5 text-[var(--coral)]">
+                  <span>↓</span>
+                  <span>Bottom 20% Demote</span>
+                </span>
+              )}
             </div>
           </div>
 
@@ -598,8 +652,15 @@ export function ClubHub({
             <div className="dm-card divide-y divide-[var(--border-card)] overflow-hidden">
               {leaderboard.map((athlete, idx) => {
                 const isSelf = athlete.user_id === userId;
-                const inPromo = idx <= promoCutoffIndex && athlete.weekly_xp > 0;
-                const inDemo = !inPromo && idx >= demoStartIndex;
+                const tierLower = (athlete.league || "Bronze").toLowerCase();
+                const inPromo =
+                  idx <= promoCutoffIndex &&
+                  athlete.weekly_xp > 0 &&
+                  tierLower !== "diamond";
+                const inDemo =
+                  !inPromo &&
+                  idx >= demoStartIndex &&
+                  tierLower !== "bronze";
                 const nudged = nudgedTodayIds.has(athlete.user_id);
 
                 return (
@@ -625,8 +686,11 @@ export function ClubHub({
                       >
                         #{idx + 1}
                       </span>
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-xs font-bold">
-                        {getInitials(athlete.display_name)}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] text-xs font-bold">
+                          {getInitials(athlete.display_name)}
+                        </div>
+                        <LeagueBadge tier={athlete.league} size={18} />
                       </div>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -646,7 +710,7 @@ export function ClubHub({
                           )}
                         </div>
                         <p className="text-[11px] text-[var(--text-muted)]">
-                          {athlete.league} · 🔥 {athlete.streak}d streak
+                          🔥 {athlete.streak}d streak
                         </p>
                       </div>
                     </div>
@@ -808,22 +872,6 @@ export function ClubHub({
         </div>
       )}
 
-      <ShareCardModal
-        open={storyOpen}
-        onClose={() => setStoryOpen(false)}
-        isLightTheme={isLight}
-        data={{
-          mode: "recap",
-          title: "Daily Progress & Streak",
-          subtitle: todayDate,
-          streakDays: recapStats?.streakDays ?? 0,
-          proteinG: recapStats?.proteinG ?? 0,
-          proteinGoalG: recapStats?.proteinGoalG ?? 120,
-          caloriesKcal: recapStats?.caloriesKcal ?? 0,
-          league: initialLeague,
-          weeklyXp: initialWeeklyXp,
-        }}
-      />
     </div>
   );
 }

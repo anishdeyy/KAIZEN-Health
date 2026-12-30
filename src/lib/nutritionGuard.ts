@@ -33,21 +33,43 @@ export function isZeroOilFood(name: string): boolean {
   return ZERO_OIL_INCLUDE_REGEX.test(clean);
 }
 
+export const BAKED_LOW_OIL_FOODS = [
+  "dinner roll",
+  "bread roll",
+  "breadstick",
+  "breadsticks",
+  "bun",
+  "pav",
+  "slice bread",
+  "white bread",
+  "brown bread",
+  "wheat bread",
+  "multigrain bread",
+  "milk bread",
+  "garlic bread",
+  "toast",
+  "bagel",
+] as const;
+
 const BAKED_PLAIN_BREAD_REGEX =
-  /\b(bread\s*rolls?|dinner\s*rolls?|bun|buns|pav|lamba\s*pav|laadi\s*pav|slice\s*bread|bread\s*slices?|white\s*bread|brown\s*bread|wheat\s*bread|multigrain\s*bread|milk\s*bread)\b/i;
+  /\b(bread\s*rolls?|dinner\s*rolls?|breadsticks?|bread\s*sticks?|buns?|pav|lamba\s*pav|laadi\s*pav|slice\s*bread|bread\s*slices?|white\s*bread|brown\s*bread|wheat\s*bread|multigrain\s*bread|milk\s*bread|garlic\s*bread|toasts?|bagels?)\b/i;
 
 const FRIED_STUFFED_BREAD_EXCLUSION_REGEX =
-  /\b(stuffed|aloo\s*bread\s*roll|fried\s*bread\s*roll|bread\s*pakora|bread\s*pakoda|garlic\s*bread|butter\s*pav|pav\s*bhaji|cheese\s*bun)\b/i;
+  /\b(stuffed|aloo\s*bread\s*roll|fried\s*bread\s*roll|bread\s*pakora|bread\s*pakoda|pav\s*bhaji)\b/i;
 
 /**
- * True for baked western bread rolls, dinner rolls, buns, pav, and sliced bread
- * (which must NOT match deep-fried potato-stuffed Indian bread roll ~40g fat/100g).
+ * True for baked breads, dinner rolls, breadsticks, buns, pav, garlic bread, toast, and bagels.
+ * Always defaults to 0g added oil (`light`) instead of `rich` oil, and avoids matching deep-fried stuffed bread rolls.
  */
-export function isBakedPlainBread(name: string): boolean {
+export function isBakedLowOilFood(name: string): boolean {
   const clean = (name || "").trim();
   if (!clean) return false;
   if (FRIED_STUFFED_BREAD_EXCLUSION_REGEX.test(clean)) return false;
   return BAKED_PLAIN_BREAD_REGEX.test(clean);
+}
+
+export function isBakedPlainBread(name: string): boolean {
+  return isBakedLowOilFood(name);
 }
 
 export interface RawAiDishInput {
@@ -92,7 +114,7 @@ export interface VerifiedNutritionItem {
 }
 
 function normalizeOilLevel(raw: unknown, foodName: string): OilLevel {
-  if (isZeroOilFood(foodName)) return "light";
+  if (isZeroOilFood(foodName) || isBakedLowOilFood(foodName)) return "light";
   const s = String(raw || "").toLowerCase().trim();
   if (s === "rich" || s === "heavy") return "rich";
   if (s === "light" || s === "low") return "light";
@@ -244,13 +266,20 @@ export function verifyNutritionItem(
     }
   }
 
-  // Hard category sanity cap: baked bread/rolls/buns/pav cannot exceed 12g fat per 100g (~260-310 kcal/100g)
-  if (isBakedPlainBread(cleanName)) {
-    const maxBreadFat = Number(((12 * grams) / 100).toFixed(1));
-    const maxBreadKcal = Math.round((320 * grams) / 100);
-    const minBreadKcal = Math.round((220 * grams) / 100);
-    if (fat > maxBreadFat || kcal > maxBreadKcal + 20) {
+  // Hard category sanity cap: plain baked bread/rolls/breadsticks/toast/bagel cannot exceed 10g fat per 100g (~250-340 kcal/100g)
+  if (isBakedLowOilFood(cleanName)) {
+    const maxBreadFat = Number(((10 * grams) / 100).toFixed(1));
+    const maxBreadKcal = Math.round((340 * grams) / 100);
+    const minBreadKcal = Math.round((250 * grams) / 100);
+    if (fat > maxBreadFat || kcal > maxBreadKcal || kcal < minBreadKcal) {
       fat = Math.min(fat, maxBreadFat);
+      // Guard against inflated carbs/protein inflating baked bread above 340 kcal/100g
+      const maxNonFatKcal = maxBreadKcal - fat * 9;
+      if (4 * protein + 4 * carbs > maxNonFatKcal && maxNonFatKcal > 0) {
+        const carbScale = maxNonFatKcal / Math.max(1, 4 * protein + 4 * carbs);
+        protein = Number((protein * carbScale).toFixed(1));
+        carbs = Number((carbs * carbScale).toFixed(1));
+      }
       const recomputed = Math.round(4 * protein + 4 * carbs + 9 * fat);
       kcal = Math.round(clamp(recomputed, minBreadKcal, maxBreadKcal));
       atwaterCorrected = true;
@@ -284,13 +313,13 @@ export function verifyNutritionItem(
     atwater_corrected: atwaterCorrected,
     db_matched_name: dbMatchedName,
     detected_oil_level: normalizeOilLevel(raw.oil_level, cleanName),
-    zero_oil_locked: zeroOil,
+    zero_oil_locked: zeroOil || isBakedLowOilFood(cleanName),
   };
 }
 
 /**
  * Layer 5 helper: Scales verified item to edited grams and applies Light/Home/Rich oil toggle.
- * Never adds oil calories/fat to ZERO_OIL_FOODS unless allowExplicitOilOverride is true.
+ * Never adds oil calories/fat to ZERO_OIL_FOODS or BAKED_LOW_OIL_FOODS unless allowExplicitOilOverride is true.
  */
 export function applyOilAndGrams(
   item: VerifiedNutritionItem,
@@ -308,7 +337,7 @@ export function applyOilAndGrams(
   effectiveOil: OilLevel;
 } {
   const effectiveName = editedName || item.name;
-  const zeroOil = isZeroOilFood(effectiveName);
+  const zeroOil = isZeroOilFood(effectiveName) || isBakedLowOilFood(effectiveName);
   const safeGrams = Math.round(clamp(editedGrams, 10, 1500));
   const scale = safeGrams / Math.max(1, item.base_grams);
 

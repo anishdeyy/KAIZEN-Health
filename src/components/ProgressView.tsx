@@ -53,7 +53,7 @@ import {
   type BanditContext,
   type BanditStateJson,
 } from "@/lib/bandit";
-import { saveMealOfflineFirst } from "@/lib/sync";
+import { flushOfflineQueue, saveMealOfflineFirst } from "@/lib/sync";
 import { safeUUID } from "@/lib/uuid";
 import { getDb, type OfflineWorkoutLog } from "@/lib/db";
 import type { AiMealPick } from "@/app/api/ai-picks/route";
@@ -244,6 +244,7 @@ export function ProgressView({
     async function mergeLocalWorkouts() {
       const db = getDb();
       if (!db || !userId) return;
+      await flushOfflineQueue(supabase, userId);
       const localLogs = await db.workout_logs
         .where("user_id")
         .equals(userId)
@@ -296,7 +297,7 @@ export function ProgressView({
     return () => {
       active = false;
     };
-  }, [userId, workoutLogs]);
+  }, [userId, workoutLogs, supabase]);
 
   const [hoveredCalDay, setHoveredCalDay] = useState<DailyAggregate | null>(
     null
@@ -1335,12 +1336,6 @@ export function ProgressView({
             initialWeeklyXp={initialWeeklyXp}
             initialLifestylePlan={initialLifestylePlan}
             initialShareActivity={initialShareActivity}
-            recapStats={{
-              streakDays: kpis.currentStreak,
-              proteinG: todayStats?.protein ?? kpis.avgProtein,
-              proteinGoalG: targets.proteinTargetG,
-              caloriesKcal: todayStats?.kcal ?? kpis.avgKcal,
-            }}
           />
         ) : (
           <>

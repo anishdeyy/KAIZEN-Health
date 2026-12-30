@@ -4,7 +4,9 @@ import type { MealSlot } from "@/components/FoodSearchModal";
 export type LeagueTier = "Bronze" | "Silver" | "Gold" | "Platinum" | "Diamond";
 export type LifestylePlanId = "college" | "office" | "general";
 export type CommunityActivityType =
+  | "first_meal"
   | "workout"
+  | "water"
   | "steps"
   | "streak"
   | "protein_goal";
@@ -264,10 +266,11 @@ export function getSundayResetCountdownIST(): string {
 /**
  * Deduplicated daily milestone publisher:
  * - Fires at most once per activityType per local YYYY-MM-DD per user
+ * - Strictly queries & updates `public.profiles` via `.eq("user_id", userId)`
  * - Respects `profiles.share_activity` for public feed cards
- * - Increments `profiles.weekly_xp` (and optional streak) cleanly
+ * - Increments `profiles.weekly_xp` (and optional streak) cleanly and notifies UI listeners
  */
-export async function recordCommunityMilestone(params: {
+export async function awardWeeklyXpAndPostMilestone(params: {
   supabase: SupabaseClient;
   userId: string;
   dateStr: string;
@@ -279,6 +282,8 @@ export async function recordCommunityMilestone(params: {
   streak?: number;
 }): Promise<boolean> {
   if (typeof navigator !== "undefined" && !navigator.onLine) return false;
+  if (!params.userId) return false;
+
   const storageKey = `kaizen-v4-milestone:${params.userId}:${params.dateStr}:${params.activityType}`;
   try {
     if (
@@ -292,7 +297,7 @@ export async function recordCommunityMilestone(params: {
   }
 
   try {
-    // Server-side same-day dedupe check
+    // Server-side same-day dedupe check for this user + milestone type
     const istStartIso = `${params.dateStr}T00:00:00+05:30`;
     const { data: existingToday, error: existErr } = await params.supabase
       .from("community_activities")
@@ -303,7 +308,10 @@ export async function recordCommunityMilestone(params: {
       .limit(1);
 
     if (existErr) {
-      // Migration tables not applied yet — skip quietly without crashing UI
+      console.warn(
+        "[KAIZEN Club] community_activities check failed:",
+        existErr.message
+      );
       return false;
     }
     if (existingToday && existingToday.length > 0) {
@@ -317,14 +325,20 @@ export async function recordCommunityMilestone(params: {
 
     const { data: profData, error: profErr } = await params.supabase
       .from("profiles")
-      .select("full_name, weekly_xp, share_activity, streak")
+      .select("full_name, weekly_xp, share_activity, streak, league")
       .eq("user_id", params.userId)
       .maybeSingle();
 
-    if (profErr || !profData) return false;
+    if (profErr || !profData) {
+      if (profErr) {
+        console.warn("[KAIZEN Club] profiles lookup failed:", profErr.message);
+      }
+      return false;
+    }
 
-    const currentXp = Number(profData.weekly_xp ?? 0);
-    const nextXp = currentXp + Math.max(0, Math.round(params.xpEarned));
+    const currentXp = Math.max(0, Number(profData.weekly_xp ?? 0));
+    const earned = Math.max(0, Math.round(params.xpEarned));
+    const nextXp = currentXp + earned;
     const shareActivity = profData.share_activity !== false;
     const cleanName =
       (profData.full_name as string | null)?.trim() ||
@@ -336,21 +350,37 @@ export async function recordCommunityMilestone(params: {
       updatePayload.streak = Math.max(0, Math.round(params.streak));
     }
 
-    await params.supabase
+    const { error: updateErr } = await params.supabase
       .from("profiles")
       .update(updatePayload)
       .eq("user_id", params.userId);
 
+    if (updateErr) {
+      console.error(
+        "[KAIZEN Club] Failed to update profiles.weekly_xp:",
+        updateErr.message
+      );
+      return false;
+    }
+
     if (shareActivity) {
-      await params.supabase.from("community_activities").insert({
-        user_id: params.userId,
-        display_name: cleanName,
-        activity_type: params.activityType,
-        title: params.title,
-        subtitle:
-          params.subtitle || `+${Math.round(params.xpEarned)} XP earned`,
-        xp_earned: Math.max(0, Math.round(params.xpEarned)),
-      });
+      const { error: insertErr } = await params.supabase
+        .from("community_activities")
+        .insert({
+          user_id: params.userId,
+          display_name: cleanName,
+          activity_type: params.activityType,
+          title: params.title,
+          subtitle: params.subtitle || `+${earned} XP earned`,
+          xp_earned: earned,
+        });
+
+      if (insertErr) {
+        console.error(
+          "[KAIZEN Club] Failed to insert community_activities:",
+          insertErr.message
+        );
+      }
     }
 
     try {
@@ -358,8 +388,23 @@ export async function recordCommunityMilestone(params: {
     } catch {
       // ignore
     }
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("kaizen-club-updated", {
+          detail: {
+            weeklyXp: nextXp,
+            league: (profData.league as string | null) ?? "Bronze",
+            activityType: params.activityType,
+          },
+        })
+      );
+    }
     return true;
-  } catch {
+  } catch (err) {
+    console.error("[KAIZEN Club] Unexpected milestone error:", err);
     return false;
   }
 }
+
+export const recordCommunityMilestone = awardWeeklyXpAndPostMilestone;

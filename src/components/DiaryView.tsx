@@ -46,6 +46,7 @@ import {
   isBeverageFood,
 } from "@/lib/servingUnits";
 import { getProteinBioavailability } from "@/lib/proteinQuality";
+import { awardWeeklyXpAndPostMilestone } from "@/lib/communityClub";
 import { ProteinInfoTip } from "@/components/ProteinInfoTip";
 import { compressFoodImage } from "@/lib/imageCompress";
 import { QuantityStepper } from "@/components/QuantityStepper";
@@ -182,10 +183,15 @@ export function DiaryView({
     function handleOnline() {
       void runSync();
     }
+    function handleSyncUpdated() {
+      void refreshPendingCount();
+    }
     window.addEventListener("online", handleOnline);
+    window.addEventListener("kaizen-sync-updated", handleSyncUpdated);
     return () => {
       active = false;
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("kaizen-sync-updated", handleSyncUpdated);
     };
   }, [
     userId,
@@ -194,6 +200,7 @@ export function DiaryView({
     initialTodayMeals,
     initialYesterdayMeals,
     runSync,
+    refreshPendingCount,
     supabase,
   ]);
 
@@ -533,6 +540,52 @@ export function DiaryView({
       { kcal: 0, protein: 0, usableProtein: 0, carbs: 0, fat: 0 }
     );
   }, [safeTodayMeals]);
+
+  useEffect(() => {
+    if (safeTodayMeals.length === 0) return;
+    void awardWeeklyXpAndPostMilestone({
+      supabase,
+      userId,
+      dateStr: todayDate,
+      displayName: profile?.full_name,
+      activityType: "first_meal",
+      title: "Started Today's Fuel",
+      subtitle: "+10 XP · First meal added",
+      xpEarned: 10,
+    });
+    const proteinGoal =
+      profile?.protein_target_g ??
+      (profile
+        ? computeNutritionTargets({
+            gender: profile.gender,
+            age: profile.age,
+            heightCm: Number(profile.height_cm),
+            weightKg: Number(profile.weight_kg),
+            baselineSteps: profile.baseline_steps,
+            goal: profile.goal,
+            dietType: profile.diet_type,
+          }).proteinTargetG
+        : 120);
+    if (totals.usableProtein >= proteinGoal * 0.85) {
+      void awardWeeklyXpAndPostMilestone({
+        supabase,
+        userId,
+        dateStr: todayDate,
+        displayName: profile?.full_name,
+        activityType: "protein_goal",
+        title: "Hit Daily Protein Goal",
+        subtitle: `+20 XP · ${Math.round(totals.usableProtein)}g Protein reached`,
+        xpEarned: 20,
+      });
+    }
+  }, [
+    safeTodayMeals.length,
+    totals.usableProtein,
+    profile,
+    supabase,
+    userId,
+    todayDate,
+  ]);
 
   const smartReminderText = useMemo(() => {
     const baseKcal =

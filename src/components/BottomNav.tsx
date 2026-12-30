@@ -14,6 +14,8 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { getDb, type OfflineMealLog } from "@/lib/db";
 import { saveStepsOfflineFirst } from "@/lib/sync";
+import { awardWeeklyXpAndPostMilestone } from "@/lib/communityClub";
+import { computeWaterTargetMl } from "@/lib/nutrition";
 import { safeUUID } from "@/lib/uuid";
 import { AiScannerModal } from "@/components/AiScannerModal";
 import { FoodSearchModal } from "@/components/FoodSearchModal";
@@ -176,14 +178,32 @@ export function BottomNav({
       }
     }
 
+    const nextWaterMl = Math.min(10000, existingWater + 250);
     await saveStepsOfflineFirst(supabase, {
       id: existingId,
       user_id: uid,
       log_date: dateStr,
       steps: existingSteps,
       weight_kg: existingWeight,
-      water_ml: Math.min(10000, existingWater + 250),
+      water_ml: nextWaterMl,
     });
+    const waterTarget = computeWaterTargetMl(
+      Number(profile?.weight_kg) || 70,
+      existingSteps,
+      false
+    );
+    if (nextWaterMl >= waterTarget) {
+      void awardWeeklyXpAndPostMilestone({
+        supabase,
+        userId: uid,
+        dateStr,
+        displayName: profile?.full_name,
+        activityType: "water",
+        title: "Hit 4L+ Hydration Goal",
+        subtitle: `+15 XP · ${(nextWaterMl / 1000).toFixed(1)}L water completed`,
+        xpEarned: 15,
+      });
+    }
     router.refresh();
   }
 

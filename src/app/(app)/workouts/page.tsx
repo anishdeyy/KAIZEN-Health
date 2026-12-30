@@ -7,6 +7,7 @@ import {
   type Goal,
   type TrainingEnv,
 } from "@/lib/nutrition";
+import { getProteinBioavailability } from "@/lib/proteinQuality";
 import type { OfflineWorkoutLog } from "@/lib/db";
 import { InstantTabFallback } from "@/components/InstantTabFallback";
 import { WorkoutsView } from "@/components/WorkoutsView";
@@ -101,7 +102,7 @@ async function WorkoutsContent({
       .order("created_at", { ascending: true }),
     supabase
       .from("meal_logs")
-      .select("kcal, protein_g")
+      .select("food_name, kcal, protein_g, carbs_g, fat_g")
       .eq("user_id", user.id)
       .eq("log_date", selectedDate),
     supabase
@@ -135,13 +136,29 @@ async function WorkoutsContent({
   const consumedKcal = Math.round(
     (mealsRes.data ?? []).reduce((s, m) => s + Number(m.kcal || 0), 0)
   );
-  const consumedProteinG = Math.round(
-    (mealsRes.data ?? []).reduce((s, m) => s + Number(m.protein_g || 0), 0)
+  const usableProteinG = (mealsRes.data ?? []).reduce(
+    (s, m) =>
+      s +
+      getProteinBioavailability(
+        String(m.food_name || ""),
+        null,
+        Number(m.protein_g || 0),
+        Number(m.carbs_g || 0),
+        Number(m.fat_g || 0),
+        Number(m.kcal || 0)
+      ).usableProteinG,
+    0
   );
+  const consumedProteinG = Math.round(usableProteinG);
   const stepsToday = stepRes.data?.steps ?? 0;
-  const effectiveBudget = calorieGoal + computeStepBurn(weightKg, stepsToday);
+  const effectiveBudget = Math.round(
+    calorieGoal + computeStepBurn(weightKg, stepsToday)
+  );
   const remainingKcal = effectiveBudget - consumedKcal;
-  const remainingProteinG = Math.max(0, proteinTargetG - consumedProteinG);
+  const remainingProteinG = Math.max(
+    0,
+    Math.round(proteinTargetG) - consumedProteinG
+  );
 
   const todayWorkouts = allRecentWorkouts.filter(
     (w) => w.log_date === selectedDate

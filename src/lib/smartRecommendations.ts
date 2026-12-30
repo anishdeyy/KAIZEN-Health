@@ -262,17 +262,20 @@ export function computeSmartActionPlan(params: {
     consumedFatG,
   } = params;
 
-  const remainingKcal = Math.round(effectiveBudget - consumedKcal);
-  const surplusKcal = Math.max(0, consumedKcal - effectiveBudget);
+  const remainingKcal = Math.round(effectiveBudget) - Math.round(consumedKcal);
+  const surplusKcal = Math.max(0, Math.round(consumedKcal) - Math.round(effectiveBudget));
   const remainingProteinG = Math.max(
     0,
-    Math.round(proteinTargetG - consumedProteinG)
+    Math.round(proteinTargetG) - Math.round(consumedProteinG)
   );
   const remainingCarbsG = Math.max(
     0,
-    Math.round(carbsTargetG - consumedCarbsG)
+    Math.round(carbsTargetG) - Math.round(consumedCarbsG)
   );
-  const remainingFatG = Math.max(0, Math.round(fatTargetG - consumedFatG));
+  const remainingFatG = Math.max(
+    0,
+    Math.round(fatTargetG) - Math.round(consumedFatG)
+  );
   const fatNearLimit =
     consumedFatG >= fatTargetG * 0.9 || remainingFatG <= 5;
 

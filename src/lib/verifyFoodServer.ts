@@ -1,6 +1,11 @@
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { getProteinBioavailability, type BioavailabilityTierLabel, type CompactBvLabel } from "@/lib/proteinQuality";
-import { isZeroOilFood, verifyNutritionItem, type DbFoodCandidate } from "@/lib/nutritionGuard";
+import {
+  isBakedLowOilFood,
+  isZeroOilFood,
+  verifyNutritionItem,
+  type DbFoodCandidate,
+} from "@/lib/nutritionGuard";
 
 export interface VerifyFoodInput {
   name: string;
@@ -62,11 +67,19 @@ function detectCategoryBoundViolations(
   const lower = name.toLowerCase();
   const isSupplement = (category || "").toLowerCase() === "supplement";
 
+  if (isBakedLowOilFood(name) && (f100 > 10 || kcal100 > 345)) {
+    reasons.push("baked_bread_fat_or_kcal_cap_exceeded");
+  }
+
   if (!isSupplement && p100 + c100 + f100 > 102) {
     reasons.push("macro_mass_overflow");
   }
 
   const atwater = 4 * proteinG + 4 * carbsG + 9 * fatG;
+  if (isBakedLowOilFood(name) && (f100 > 10 || kcal100 > 345)) {
+    reasons.push("baked_bread_fat_or_kcal_cap_exceeded");
+  }
+
   if (atwater > 10 || kcal > 15) {
     const drift = Math.abs(kcal - atwater) / Math.max(atwater, 1);
     if (drift > 0.15) {
