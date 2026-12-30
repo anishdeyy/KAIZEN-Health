@@ -4,23 +4,28 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Check,
+  ChevronRight,
   Clock,
   Copy,
   Dumbbell,
   Flame,
   Footprints,
+  Lightbulb,
   Plus,
   RefreshCw,
   Shield,
+  Shuffle,
   ThumbsUp,
   Trophy,
   Users,
 } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { DietType } from "@/lib/nutrition";
 import { saveMealOfflineFirst } from "@/lib/sync";
 import { safeUUID } from "@/lib/uuid";
 import { LeagueBadge, normalizeLeagueTier } from "@/components/LeagueBadge";
 import {
+  filterCombosByDiet,
   formatRelativeTime,
   getInitials,
   getSundayResetCountdownIST,
@@ -36,6 +41,7 @@ interface ClubHubProps {
   supabase: SupabaseClient;
   userId: string;
   todayDate: string;
+  userDietType?: DietType;
   initialLeague?: string;
   initialWeeklyXp?: number;
   initialLifestylePlan?: string;
@@ -48,6 +54,7 @@ export function ClubHub({
   supabase,
   userId,
   todayDate,
+  userDietType = "veg",
   initialLeague = "Bronze",
   initialWeeklyXp = 0,
   initialLifestylePlan = "general",
@@ -88,6 +95,9 @@ export function ClubHub({
   const [copiedInvite, setCopiedInvite] = useState(false);
 
   // Plans state
+  const [tipIndex, setTipIndex] = useState(0);
+  const [tipPaused, setTipPaused] = useState(false);
+  const [comboOffset, setComboOffset] = useState(0);
   const [addingComboId, setAddingComboId] = useState<string | null>(null);
   const [addedComboIds, setAddedComboIds] = useState<Set<string>>(
     () => new Set()
@@ -316,6 +326,8 @@ export function ClubHub({
 
   async function handleSelectLifestyle(planId: LifestylePlanId) {
     setLifestylePlan(planId);
+    setTipIndex(0);
+    setComboOffset(0);
     setSavingPlan(true);
     try {
       await supabase
@@ -356,6 +368,32 @@ export function ClubHub({
 
   const activePlanConfig =
     LIFESTYLE_PLANS.find((p) => p.id === lifestylePlan) ?? LIFESTYLE_PLANS[2];
+
+  const tipsCount = activePlanConfig.tips.length;
+  useEffect(() => {
+    if (subTab !== "plans" || tipPaused || tipsCount <= 1) return;
+    const timer = setInterval(() => {
+      setTipIndex((i) => (i + 1) % tipsCount);
+    }, 7000);
+    return () => clearInterval(timer);
+  }, [subTab, tipPaused, tipsCount, lifestylePlan]);
+
+  const safeTipIdx = tipsCount > 0 ? tipIndex % tipsCount : 0;
+  const activeTip = activePlanConfig.tips[safeTipIdx] ?? activePlanConfig.summary;
+
+  const dietSafeCombos = useMemo(
+    () => filterCombosByDiet(activePlanConfig.combos, userDietType),
+    [activePlanConfig.combos, userDietType]
+  );
+
+  const displayedCombos = useMemo(() => {
+    if (dietSafeCombos.length <= 3) return dietSafeCombos;
+    const out: LifestyleComboPreset[] = [];
+    for (let i = 0; i < 3; i++) {
+      out.push(dietSafeCombos[(comboOffset + i) % dietSafeCombos.length]);
+    }
+    return out;
+  }, [dietSafeCombos, comboOffset]);
 
   const totalBoard = leaderboard.length;
   const promoCutoffIndex = Math.max(0, Math.ceil(totalBoard * 0.3) - 1);
@@ -786,14 +824,68 @@ export function ClubHub({
               })}
             </div>
 
-            <p className="mt-3 text-xs text-[var(--text-muted)]">
-              {activePlanConfig.summary}
-            </p>
+            <div
+              onMouseEnter={() => setTipPaused(true)}
+              onMouseLeave={() => setTipPaused(false)}
+              onFocus={() => setTipPaused(true)}
+              onBlur={() => setTipPaused(false)}
+              className="mt-3.5 flex items-start justify-between gap-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)]/85 px-3.5 py-2.5"
+            >
+              <div
+                key={`${lifestylePlan}-${safeTipIdx}`}
+                className="flex min-w-0 items-start gap-2 transition-opacity duration-300"
+              >
+                <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
+                <div className="min-w-0">
+                  <p className="text-xs leading-relaxed text-[var(--text-primary)]">
+                    {activeTip}
+                  </p>
+                  <p className="mt-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                    Tip {safeTipIdx + 1} of {tipsCount} ·{" "}
+                    {tipPaused ? "Paused" : "Auto-updates every 7s"}
+                  </p>
+                </div>
+              </div>
+              {tipsCount > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setTipIndex((i) => (i + 1) % tipsCount)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="h-3 w-3" />
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* 3 Ready-Made 1-Tap Meal Combos */}
+          {/* 3 Ready-Made Diet-Matched 1-Tap Meal Combos */}
+          <div className="flex items-center justify-between gap-2 px-1">
+            <p className="text-xs font-semibold text-[var(--text-muted)]">
+              Curated{" "}
+              {userDietType === "veg"
+                ? "Vegetarian"
+                : userDietType === "egg"
+                  ? "Eggetarian"
+                  : "High-Protein"}{" "}
+              Combos ({dietSafeCombos.length} options)
+            </p>
+            {dietSafeCombos.length > 3 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setComboOffset((o) => (o + 3) % dietSafeCombos.length)
+                }
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                <span>Shuffle Combos</span>
+              </button>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            {activePlanConfig.combos.map((combo) => {
+            {displayedCombos.map((combo) => {
               const added = addedComboIds.has(combo.id);
               const busy = addingComboId === combo.id;
               return (

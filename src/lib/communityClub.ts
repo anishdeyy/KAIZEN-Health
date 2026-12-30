@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MealSlot } from "@/components/FoodSearchModal";
+import type { DietType } from "@/lib/nutrition";
 
 export type LeagueTier = "Bronze" | "Silver" | "Gold" | "Platinum" | "Diamond";
 export type LifestylePlanId = "college" | "office" | "general";
@@ -38,6 +39,7 @@ export interface LifestyleComboPreset {
   title: string;
   subtitle: string;
   mealSlot: MealSlot;
+  dietType: DietType;
   portionLabel: string;
   kcal: number;
   proteinG: number;
@@ -50,10 +52,23 @@ export interface LifestyleTrackConfig {
   title: string;
   badge: string;
   summary: string;
+  tips: string[];
   workoutTitle: string;
   workoutDuration: string;
   workoutExercises: string[];
   combos: LifestyleComboPreset[];
+}
+
+export function filterCombosByDiet(
+  combos: LifestyleComboPreset[],
+  dietType: DietType
+): LifestyleComboPreset[] {
+  return combos.filter((c) => {
+    if (dietType === "veg") return c.dietType === "veg";
+    if (dietType === "egg")
+      return c.dietType === "veg" || c.dietType === "egg";
+    return true;
+  });
 }
 
 export const LEAGUE_TIERS: LeagueTier[] = [
@@ -71,6 +86,14 @@ export const LIFESTYLE_PLANS: LifestyleTrackConfig[] = [
     badge: "Budget & Mess-Friendly",
     summary:
       "Cheap high-protein upgrades you can make in a hostel kettle or add straight on top of mess meals.",
+    tips: [
+      "Keep a jar of roasted chana + ₹20 sattu packets in your hostel desk — instant 15g protein anytime without a kitchen.",
+      "Soak 50g soya chunks in boiling electric-kettle water for 10 mins, squeeze dry, and mix straight into mess dal-chawal.",
+      "Ask the mess bhaiya for double dal + 1 extra katori curd instead of extra pooris or fried papad to save 250+ kcal.",
+      "Swap late-night ₹20 instant noodles or cream biscuits for 150g dahi + roasted peanuts or 2 boiled eggs.",
+      "Knock out a 20-min dorm floor push-up, squat, and plank circuit right before evening shower — zero gym fees needed.",
+      "Carry a 1L steel bottle to every lecture and finish 3 refills before 7 PM so 4L hydration feels effortless.",
+    ],
     workoutTitle: "20-Min No-Equipment Room Workout",
     workoutDuration: "20 mins · Room / Hostel",
     workoutExercises: [
@@ -81,21 +104,11 @@ export const LIFESTYLE_PLANS: LifestyleTrackConfig[] = [
     ],
     combos: [
       {
-        id: "college_eggs_sattu",
-        title: "Boiled Eggs + Sattu / Dahi Combo",
-        subtitle: "3 Boiled Eggs + 150g Dahi + 30g Roasted Sattu",
-        mealSlot: "breakfast",
-        portionLabel: "1 hostel combo",
-        kcal: 435,
-        proteinG: 31,
-        carbsG: 26,
-        fatG: 21,
-      },
-      {
         id: "college_mess_soya",
         title: "Mess Dal-Chawal + Soya Bhurji Hack",
         subtitle: "1 katori Dal + 1 katori Steamed Rice + 50g Boiled Soya",
         mealSlot: "lunch",
+        dietType: "veg",
         portionLabel: "1 mess upgrade plate",
         kcal: 485,
         proteinG: 34,
@@ -105,13 +118,74 @@ export const LIFESTYLE_PLANS: LifestyleTrackConfig[] = [
       {
         id: "college_sprouts_peanut",
         title: "Sprouts & Peanut Kettle Snack",
-        subtitle: "100g Moong Sprouts + 20g Roasted Peanuts",
+        subtitle: "100g Moong Sprouts + 20g Roasted Peanuts + Lemon",
         mealSlot: "snack",
+        dietType: "veg",
         portionLabel: "1 bowl",
         kcal: 225,
         proteinG: 14,
         carbsG: 24,
         fatG: 9,
+      },
+      {
+        id: "college_sattu_dahi",
+        title: "Hostel Sattu & Curd Power Bowl",
+        subtitle: "40g Chana Sattu + 200g Dahi + Pinch of Jeera",
+        mealSlot: "breakfast",
+        dietType: "veg",
+        portionLabel: "1 hostel bowl",
+        kcal: 285,
+        proteinG: 18,
+        carbsG: 36,
+        fatG: 7,
+      },
+      {
+        id: "college_paneer_bhurji_roti",
+        title: "Tiffin Paneer Bhurji + 2 Rotis",
+        subtitle: "100g Low-Fat Paneer + 2 Mess Rotis + Onion Salad",
+        mealSlot: "dinner",
+        dietType: "veg",
+        portionLabel: "1 plate",
+        kcal: 465,
+        proteinG: 24,
+        carbsG: 48,
+        fatG: 19,
+      },
+      {
+        id: "college_eggs_sattu",
+        title: "Kettle Boiled Eggs + Dahi Combo",
+        subtitle: "3 Boiled Eggs + 150g Dahi + 30g Roasted Sattu",
+        mealSlot: "breakfast",
+        dietType: "egg",
+        portionLabel: "1 hostel combo",
+        kcal: 435,
+        proteinG: 31,
+        carbsG: 26,
+        fatG: 21,
+      },
+      {
+        id: "college_egg_fried_rice",
+        title: "Mess Rice + 3-Egg Masala Bhurji",
+        subtitle: "1 katori Mess Rice + 3-Egg Bhurji",
+        mealSlot: "dinner",
+        dietType: "egg",
+        portionLabel: "1 plate",
+        kcal: 470,
+        proteinG: 23,
+        carbsG: 45,
+        fatG: 21,
+      },
+      {
+        id: "college_chicken_curry_rice",
+        title: "Hostel Canteen Chicken + Rice",
+        subtitle: "150g Homestyle Chicken Curry + 1 katori Steamed Rice",
+        mealSlot: "dinner",
+        dietType: "non_veg",
+        portionLabel: "1 plate",
+        kcal: 495,
+        proteinG: 33,
+        carbsG: 44,
+        fatG: 19,
       },
     ],
   },
@@ -121,6 +195,14 @@ export const LIFESTYLE_PLANS: LifestyleTrackConfig[] = [
     badge: "Desk & Tiffin-Friendly",
     summary:
       "Fast 5-minute breakfasts, portable dabba meals, and realistic step + evening training splits.",
+    tips: [
+      "Prep a 5-min morning breakfast (whey/curd + overnight oats + soaked chia) before opening Slack so breakfast never skips.",
+      "Upgrade office canteen thalis by ordering an extra bowl of plain dahi or paneer/egg bhurji while cutting half the white rice.",
+      "Walk 15 brisk minutes right after lunch — adds ~1,800 steps effortlessly and stops the 3 PM desk energy crash.",
+      "Keep a 1L marked water bottle right next to your laptop; take 4 big sips between every meeting to cross 4L easily.",
+      "Use a focused 30-min evening gym or home dumbbell split 3x a week instead of exhausting 90-min sessions.",
+      "Stock roasted makhana, chana, or Greek yogurt in your office drawer to dodge samosa/chai biscuit cravings at 4 PM.",
+    ],
     workoutTitle: "6k-Step Walk + 30-Min Evening Split",
     workoutDuration: "30 mins · Gym or Home",
     workoutExercises: [
@@ -131,21 +213,11 @@ export const LIFESTYLE_PLANS: LifestyleTrackConfig[] = [
     ],
     combos: [
       {
-        id: "office_whey_oats",
-        title: "5-Min Whey + Oats + Egg Breakfast",
-        subtitle: "1 Scoop Whey + 40g Oats + 2 Boiled Eggs",
-        mealSlot: "breakfast",
-        portionLabel: "1 quick breakfast",
-        kcal: 465,
-        proteinG: 39,
-        carbsG: 34,
-        fatG: 16,
-      },
-      {
         id: "office_tiffin_wrap",
-        title: "Office Tiffin Paneer / Egg Wrap",
+        title: "Office Tiffin Grilled Paneer Wrap",
         subtitle: "2 Wheat Rotis + 120g Grilled Paneer & Veggies",
         mealSlot: "lunch",
+        dietType: "veg",
         portionLabel: "1 tiffin roll",
         kcal: 515,
         proteinG: 29,
@@ -157,10 +229,71 @@ export const LIFESTYLE_PLANS: LifestyleTrackConfig[] = [
         title: "4 PM Desk Greek Yogurt Bowl",
         subtitle: "200g Hung Curd / Greek Yogurt + 1 Apple + 10 Almonds",
         mealSlot: "snack",
+        dietType: "veg",
         portionLabel: "1 snack box",
         kcal: 275,
         proteinG: 18,
         carbsG: 26,
+        fatG: 10,
+      },
+      {
+        id: "office_whey_oats_veg",
+        title: "5-Min Whey + Overnight Oats Shake",
+        subtitle: "1 Scoop Whey + 40g Oats + 200ml Skim Milk",
+        mealSlot: "breakfast",
+        dietType: "veg",
+        portionLabel: "1 shaker / jar",
+        kcal: 365,
+        proteinG: 34,
+        carbsG: 44,
+        fatG: 5,
+      },
+      {
+        id: "office_besan_cheela_paneer",
+        title: "Stuffed Paneer Besan Cheela",
+        subtitle: "2 Besan Cheelas + 80g Grated Paneer + Mint Chutney",
+        mealSlot: "breakfast",
+        dietType: "veg",
+        portionLabel: "2 cheelas",
+        kcal: 420,
+        proteinG: 24,
+        carbsG: 38,
+        fatG: 18,
+      },
+      {
+        id: "office_whey_oats_eggs",
+        title: "Whey + Oats + 2 Boiled Eggs",
+        subtitle: "1 Scoop Whey + 40g Oats + 2 Boiled Eggs",
+        mealSlot: "breakfast",
+        dietType: "egg",
+        portionLabel: "1 quick breakfast",
+        kcal: 465,
+        proteinG: 39,
+        carbsG: 34,
+        fatG: 16,
+      },
+      {
+        id: "office_canteen_egg_bhurji",
+        title: "Canteen 3-Egg Bhurji + 2 Phulkas",
+        subtitle: "3-Egg Masala Bhurji + 2 Tawa Phulkas",
+        mealSlot: "lunch",
+        dietType: "egg",
+        portionLabel: "1 lunch plate",
+        kcal: 430,
+        proteinG: 24,
+        carbsG: 38,
+        fatG: 19,
+      },
+      {
+        id: "office_grilled_chicken_box",
+        title: "Tiffin Grilled Chicken + Salad Box",
+        subtitle: "150g Herb Chicken Breast + 1 katori Rice + Cucumber",
+        mealSlot: "lunch",
+        dietType: "non_veg",
+        portionLabel: "1 tiffin box",
+        kcal: 445,
+        proteinG: 42,
+        carbsG: 42,
         fatG: 10,
       },
     ],
@@ -171,6 +304,14 @@ export const LIFESTYLE_PLANS: LifestyleTrackConfig[] = [
     badge: "Balanced Everyday",
     summary:
       "Sustainable everyday Indian meals paired with daily walking and 3x/week strength progression.",
+    tips: [
+      "Pair dal with rice (3:1 or 2:1) or mix besan into roti atta (Missi Roti) — complementary grains + lentils raise usable protein!",
+      "Use steamed, tawa-grilled, or light-tadka versions of your home favorites to save 120+ hidden oil calories every meal.",
+      "Aim for 25–30g usable protein at breakfast so hitting your daily protein target feels easy by dinner.",
+      "7+ hours of sleep plus steady 4L hydration keeps hunger hormones calm and speeds up muscle recovery after workouts.",
+      "Track progressive overload: add just 1 extra rep or 2.5 kg next week on your main lifts to keep building lean strength.",
+      "A gentle 10-minute walk after dinner smooths post-meal glucose spikes and makes 6,000+ daily steps automatic.",
+    ],
     workoutTitle: "25-Min Full-Body Strength & Walk",
     workoutDuration: "25 mins · Flexible",
     workoutExercises: [
@@ -181,10 +322,59 @@ export const LIFESTYLE_PLANS: LifestyleTrackConfig[] = [
     ],
     combos: [
       {
-        id: "general_omelette_roti",
-        title: "High-Protein Morning Plate",
-        subtitle: "2-Egg Masala Omelette + 2 Tawa Roti + Tea",
+        id: "general_recovery_shake",
+        title: "Post-Workout Whey & Banana",
+        subtitle: "1 Scoop Whey + 1 Banana + 200ml Skim Milk",
+        mealSlot: "snack",
+        dietType: "veg",
+        portionLabel: "1 shaker",
+        kcal: 295,
+        proteinG: 29,
+        carbsG: 38,
+        fatG: 2,
+      },
+      {
+        id: "general_khichdi_curd",
+        title: "Moong Dal Khichdi + Dahi Bowl",
+        subtitle: "1.5 katori Moong Khichdi + 150g Plain Curd + Papad",
+        mealSlot: "dinner",
+        dietType: "veg",
+        portionLabel: "1 comforting bowl",
+        kcal: 410,
+        proteinG: 19,
+        carbsG: 62,
+        fatG: 9,
+      },
+      {
+        id: "general_paneer_thali",
+        title: "Balanced Paneer Thali",
+        subtitle: "150g Home Paneer Curry + 2 Rotis + 100g Curd",
+        mealSlot: "lunch",
+        dietType: "veg",
+        portionLabel: "1 thali",
+        kcal: 535,
+        proteinG: 26,
+        carbsG: 50,
+        fatG: 24,
+      },
+      {
+        id: "general_moong_chilla_curd",
+        title: "Moong Dal Chilla + Mint Dahi",
+        subtitle: "2 Moong Dal Chillas + 150g Dahi",
         mealSlot: "breakfast",
+        dietType: "veg",
+        portionLabel: "1 plate",
+        kcal: 360,
+        proteinG: 21,
+        carbsG: 48,
+        fatG: 9,
+      },
+      {
+        id: "general_omelette_roti",
+        title: "High-Protein Egg Morning Plate",
+        subtitle: "2-Egg Masala Omelette + 2 Tawa Roti + Chai",
+        mealSlot: "breakfast",
+        dietType: "egg",
         portionLabel: "1 breakfast plate",
         kcal: 430,
         proteinG: 21,
@@ -192,26 +382,28 @@ export const LIFESTYLE_PLANS: LifestyleTrackConfig[] = [
         fatG: 18,
       },
       {
-        id: "general_thali_upgrade",
-        title: "Balanced Thali Upgrade",
-        subtitle: "150g Paneer / Chicken Curry + 2 Roti + 100g Curd",
-        mealSlot: "lunch",
-        portionLabel: "1 thali",
-        kcal: 535,
-        proteinG: 33,
-        carbsG: 48,
-        fatG: 21,
+        id: "general_boiled_egg_salad",
+        title: "4 Egg Whites + Whole Egg Chaat",
+        subtitle: "4 Boiled Egg Whites + 1 Whole Egg + Onion/Tomato",
+        mealSlot: "snack",
+        dietType: "egg",
+        portionLabel: "1 bowl",
+        kcal: 175,
+        proteinG: 22,
+        carbsG: 6,
+        fatG: 6,
       },
       {
-        id: "general_recovery_shake",
-        title: "Post-Workout Whey & Banana",
-        subtitle: "1 Scoop Whey + 1 Banana + 200ml Skim Milk",
-        mealSlot: "snack",
-        portionLabel: "1 shaker",
-        kcal: 295,
-        proteinG: 29,
-        carbsG: 38,
-        fatG: 2,
+        id: "general_chicken_thali",
+        title: "Balanced Chicken Curry Thali",
+        subtitle: "150g Homestyle Chicken Curry + 2 Rotis + 100g Curd",
+        mealSlot: "lunch",
+        dietType: "non_veg",
+        portionLabel: "1 thali",
+        kcal: 515,
+        proteinG: 35,
+        carbsG: 46,
+        fatG: 19,
       },
     ],
   },

@@ -1332,6 +1332,7 @@ export function ProgressView({
             supabase={supabase}
             userId={userId}
             todayDate={todayDate}
+            userDietType={profile.diet_type}
             initialLeague={initialLeague}
             initialWeeklyXp={initialWeeklyXp}
             initialLifestylePlan={initialLifestylePlan}
