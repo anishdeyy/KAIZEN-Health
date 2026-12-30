@@ -123,13 +123,14 @@ async function DashboardContent({
         .lte("log_date", selectedDate),
       supabase
         .from("profiles")
-        .select("last_freeze_week, paw_coins")
+        .select("last_freeze_week, paw_coins, league")
         .eq("user_id", user.id)
         .maybeSingle(),
     ]);
 
   let initialLastFreezeWeek: string | null = null;
   let initialPawCoins = 0;
+  let initialLeague = "Bronze";
   if (!extraProfileRes.error && extraProfileRes.data) {
     initialLastFreezeWeek =
       (extraProfileRes.data.last_freeze_week as string | null) ?? null;
@@ -137,6 +138,8 @@ async function DashboardContent({
       0,
       Math.round(Number(extraProfileRes.data.paw_coins ?? 0))
     );
+    initialLeague =
+      (extraProfileRes.data.league as string | null)?.trim() || "Bronze";
   } else {
     const freezeOnly = await supabase
       .from("profiles")
@@ -293,6 +296,7 @@ async function DashboardContent({
       initialLastFreezeWeek={initialLastFreezeWeek}
       initialPriorStrictStreak={strictStreak.priorStreak}
       initialPawCoins={initialPawCoins}
+      initialLeague={initialLeague}
       weekStripDays={weekStripDays}
     />
   );

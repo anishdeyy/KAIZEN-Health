@@ -31,6 +31,7 @@ import {
   Target,
   Trash2,
   TrendingDown,
+  Trophy,
   Utensils,
   X,
 } from "lucide-react";
@@ -80,6 +81,7 @@ import {
   evaluateAndAwardDailyQuests,
   persistPawCoinsToProfile,
 } from "@/lib/pawCoins";
+import { recordCommunityMilestone } from "@/lib/communityClub";
 import { PawCoinIcon } from "@/components/PawCoinIcon";
 import type { AiMealPick } from "@/app/api/ai-picks/route";
 import { formatAiErrorMessage } from "@/lib/aiError";
@@ -144,6 +146,7 @@ interface TodayDashboardProps {
   initialLastFreezeWeek?: string | null;
   initialPriorStrictStreak?: number;
   initialPawCoins?: number;
+  initialLeague?: string;
   weekStripDays?: WeekStripDay[];
 }
 
@@ -273,6 +276,7 @@ export function TodayDashboard({
   initialLastFreezeWeek = null,
   initialPriorStrictStreak = 0,
   initialPawCoins = 0,
+  initialLeague = "Bronze",
   weekStripDays = [],
 }: TodayDashboardProps) {
   const isViewingToday = todayDate === maxDate;
@@ -683,6 +687,116 @@ export function TodayDashboard({
     questMove,
     questProtein,
     supabase,
+  ]);
+
+  // Auto-post deduplicated daily milestones (+10/+15/+20 XP) when viewing Today
+  useEffect(() => {
+    if (!isViewingToday) return;
+    if (questMeal) {
+      void recordCommunityMilestone({
+        supabase,
+        userId,
+        dateStr: todayDate,
+        displayName: profile.full_name,
+        activityType: "streak",
+        title: "Started Today's Fuel",
+        subtitle: "+10 XP · First meal added",
+        xpEarned: 10,
+        streak: liveStrictStreak,
+      });
+    }
+    if (steps >= 6000) {
+      void recordCommunityMilestone({
+        supabase,
+        userId,
+        dateStr: todayDate,
+        displayName: profile.full_name,
+        activityType: "steps",
+        title: `Hit ${steps.toLocaleString("en-IN")} Steps`,
+        subtitle: "+15 XP · Daily step goal crushed",
+        xpEarned: 15,
+        streak: liveStrictStreak,
+      });
+    }
+    if (questProtein) {
+      void recordCommunityMilestone({
+        supabase,
+        userId,
+        dateStr: todayDate,
+        displayName: profile.full_name,
+        activityType: "protein_goal",
+        title: "Hit Daily Protein Goal",
+        subtitle: `+20 XP · ${Math.round(totals.usableProtein)}g Protein reached`,
+        xpEarned: 20,
+        streak: liveStrictStreak,
+      });
+    }
+  }, [
+    isViewingToday,
+    questMeal,
+    questProtein,
+    steps,
+    totals.usableProtein,
+    liveStrictStreak,
+    supabase,
+    userId,
+    todayDate,
+    profile.full_name,
+  ]);
+
+  // Auto-post deduplicated daily milestones (+10/+15/+20 XP) when viewing Today
+  useEffect(() => {
+    if (!isViewingToday) return;
+    if (questMeal) {
+      void recordCommunityMilestone({
+        supabase,
+        userId,
+        dateStr: todayDate,
+        displayName: profile.full_name,
+        activityType: "streak",
+        title: "Started Today's Fuel",
+        subtitle: "+10 XP · First meal added",
+        xpEarned: 10,
+        streak: liveStrictStreak,
+      });
+    }
+    if (steps >= 6000) {
+      void recordCommunityMilestone({
+        supabase,
+        userId,
+        dateStr: todayDate,
+        displayName: profile.full_name,
+        activityType: "steps",
+        title: `Hit ${steps.toLocaleString("en-IN")} Steps`,
+        subtitle: "+15 XP · Daily step goal crushed",
+        xpEarned: 15,
+        streak: liveStrictStreak,
+      });
+    }
+    if (questProtein) {
+      void recordCommunityMilestone({
+        supabase,
+        userId,
+        dateStr: todayDate,
+        displayName: profile.full_name,
+        activityType: "protein_goal",
+        title: "Hit Daily Protein Goal",
+        subtitle: `+20 XP · ${Math.round(totals.usableProtein)}g Protein reached`,
+        xpEarned: 20,
+        streak: liveStrictStreak,
+      });
+    }
+  }, [
+    isViewingToday,
+    questMeal,
+    questProtein,
+    steps,
+    totals.usableProtein,
+    liveStrictStreak,
+    supabase,
+    userId,
+    todayDate,
+    profile.full_name,
   ]);
   const waterPct = Math.min(
     100,
@@ -1231,6 +1345,14 @@ export function TodayDashboard({
           topRightSlot={
             <>
               <div className="flex items-center gap-1.5">
+                <Link
+                  href="/progress?tab=club"
+                  title="Club Feed & Weekly Leagues"
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/45 bg-[var(--bg-card)]/90 px-2.5 py-1.5 text-xs font-bold text-[var(--accent)] hover:bg-[var(--bg-elevated)]"
+                >
+                  <Trophy className="h-3.5 w-3.5" />
+                  <span>{initialLeague}</span>
+                </Link>
                 <span
                   title="Daily 4-Quest Streak"
                   className="inline-flex items-center gap-1 rounded-full border border-orange-500/40 bg-[var(--bg-card)]/90 px-2.5 py-1.5 text-xs font-extrabold tabular-nums text-[var(--text-primary)]"

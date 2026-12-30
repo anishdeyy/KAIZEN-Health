@@ -22,6 +22,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   TrendingUp,
+  Trophy,
 } from "lucide-react";
 import {
   Bar,
@@ -72,6 +73,7 @@ import { InfoTooltip } from "@/components/InfoTooltip";
 import { ThemeToggle, useThemeMode } from "@/components/ThemeToggle";
 import { BottomNav } from "@/components/BottomNav";
 import { useUserSession } from "@/components/UserSessionProvider";
+import { ClubHub } from "@/components/ClubHub";
 
 export interface DailyAggregate {
   date: string;
@@ -97,6 +99,11 @@ interface ProgressViewProps {
   workoutLogs: OfflineWorkoutLog[];
   todayStepLogId: string | null;
   initialBanditState: BanditStateJson;
+  initialMainHub?: "progress" | "club";
+  initialLeague?: string;
+  initialWeeklyXp?: number;
+  initialLifestylePlan?: string;
+  initialShareActivity?: boolean;
 }
 
 const MONTH_NAMES = [
@@ -181,12 +188,19 @@ export function ProgressView({
   workoutLogs = [],
   todayStepLogId,
   initialBanditState = {},
+  initialMainHub = "progress",
+  initialLeague = "Bronze",
+  initialWeeklyXp = 0,
+  initialLifestylePlan = "general",
+  initialShareActivity = true,
 }: ProgressViewProps) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const { setTabCache } = useUserSession();
   const theme = useThemeMode();
   const isLight = theme === "light";
+
+  const [mainHub, setMainHub] = useState<"progress" | "club">(initialMainHub);
 
   const [todayYear, todayMonth] = useMemo(
     () => todayDate.split("-").map(Number),
@@ -1275,7 +1289,56 @@ export function ProgressView({
           }
         />
 
-        {/* Prominent Streak Banner */}
+        {/* Top Switch: My Progress | Club & Leagues */}
+        <div className="mt-5 flex justify-center sm:justify-start">
+          <div
+            role="tablist"
+            aria-label="Progress or Club hub"
+            className="inline-grid grid-cols-2 gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)]/90 p-1 backdrop-blur-md"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mainHub === "progress"}
+              onClick={() => setMainHub("progress")}
+              className={`rounded-full px-5 py-2 text-xs font-semibold transition-colors ${
+                mainHub === "progress"
+                  ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              My Progress
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mainHub === "club"}
+              onClick={() => setMainHub("club")}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold transition-colors ${
+                mainHub === "club"
+                  ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Trophy className="h-3.5 w-3.5" />
+              <span>Club &amp; Leagues</span>
+            </button>
+          </div>
+        </div>
+
+        {mainHub === "club" ? (
+          <ClubHub
+            supabase={supabase}
+            userId={userId}
+            todayDate={todayDate}
+            initialLeague={initialLeague}
+            initialWeeklyXp={initialWeeklyXp}
+            initialLifestylePlan={initialLifestylePlan}
+            initialShareActivity={initialShareActivity}
+          />
+        ) : (
+          <>
+            {/* Prominent Streak Banner */}
         <section className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-[var(--accent)]/55 bg-[var(--bg-card)]/95 p-4 shadow-md backdrop-blur-md">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-orange-500/40 bg-orange-500/15 text-lg">
@@ -2619,6 +2682,8 @@ export function ProgressView({
               </section>
             </div>
           </div>
+        )}
+          </>
         )}
 
         <DynamicQuoteFooter pageContext="progress" />

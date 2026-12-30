@@ -40,9 +40,16 @@ function getISTParts() {
   };
 }
 
-async function ProgressContent() {
+async function ProgressContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   await connection();
-  const supabase = await createClient();
+  const [resolvedParams, supabase] = await Promise.all([
+    searchParams,
+    createClient(),
+  ]);
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -80,7 +87,7 @@ async function ProgressContent() {
   const { todayDate, hourOfDayIST, isWeekendTomorrow, fetchFrom } =
     getISTParts();
 
-  const [mealsRes, banditRes, workoutsRes] = await Promise.all([
+  const [mealsRes, banditRes, workoutsRes, clubProfileRes] = await Promise.all([
     supabase
       .from("meal_logs")
       .select("log_date, kcal, protein_g, carbs_g, fat_g")
@@ -101,6 +108,11 @@ async function ProgressContent() {
       .gte("log_date", fetchFrom)
       .lte("log_date", todayDate)
       .order("log_date", { ascending: true }),
+    supabase
+      .from("profiles")
+      .select("league, weekly_xp, lifestyle_plan, share_activity")
+      .eq("user_id", user.id)
+      .maybeSingle(),
   ]);
 
   let stepRows: Array<{
@@ -214,6 +226,8 @@ async function ProgressContent() {
     a.date.localeCompare(b.date)
   );
 
+  const clubData = !clubProfileRes.error ? clubProfileRes.data : null;
+
   return (
     <ProgressView
       userId={user.id}
@@ -227,14 +241,25 @@ async function ProgressContent() {
       initialBanditState={
         (banditRes.data?.weights_json as BanditStateJson | null) ?? {}
       }
+      initialMainHub={resolvedParams?.tab === "club" ? "club" : "progress"}
+      initialLeague={(clubData?.league as string | undefined) ?? "Bronze"}
+      initialWeeklyXp={Number(clubData?.weekly_xp ?? 0)}
+      initialLifestylePlan={
+        (clubData?.lifestyle_plan as string | undefined) ?? "general"
+      }
+      initialShareActivity={clubData?.share_activity !== false}
     />
   );
 }
 
-export default function ProgressPage() {
+export default function ProgressPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   return (
     <Suspense fallback={<InstantTabFallback tab="progress" />}>
-      <ProgressContent />
+      <ProgressContent searchParams={searchParams} />
     </Suspense>
   );
 }

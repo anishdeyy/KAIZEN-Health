@@ -55,6 +55,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { PageHeroBanner } from "@/components/PageHeroBanner";
 import { DynamicQuoteFooter } from "@/components/DynamicQuoteFooter";
 import { WeeklyShareCardModal } from "@/components/WeeklyShareCardModal";
+import { recordCommunityMilestone } from "@/lib/communityClub";
 
 interface WorkoutsViewProps {
   userId: string;
@@ -622,6 +623,15 @@ export function WorkoutsView({
       });
       setTodayLogs((prev) => [...prev, saved]);
       const savedTitle = activeExercise.name;
+      void recordCommunityMilestone({
+        supabase,
+        userId,
+        dateStr: selectedDate,
+        activityType: "workout",
+        title: `Completed ${activeExercise.muscle_group} Workout`,
+        subtitle: `+25 XP · ${savedTitle}`,
+        xpEarned: 25,
+      });
       setActiveExercise(null);
       setSavedToast(
         `Saved ${savedTitle} (${numSets} set${numSets === 1 ? "" : "s"} × ${numReps} reps)!`

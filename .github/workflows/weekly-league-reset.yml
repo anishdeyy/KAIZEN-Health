@@ -1,0 +1,26 @@
+name: KAIZEN Weekly League Reset
+
+on:
+  schedule:
+    # Sunday 6:30 PM UTC (Monday 12:00 AM IST)
+    - cron: "30 18 * * 0"
+  workflow_dispatch:
+
+jobs:
+  reset-leagues:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Weekly League Promotion, Demotion & XP Reset
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python ml_pipeline/reset_weekly_leagues.py --apply
