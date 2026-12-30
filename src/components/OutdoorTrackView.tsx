@@ -77,7 +77,9 @@ export function OutdoorTrackView({
   const watchIdRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const statusRef = useRef(status);
-  statusRef.current = status;
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
 
   const stopGpsAndWakeLock = useCallback(() => {
     if (
@@ -120,6 +122,7 @@ export function OutdoorTrackView({
       setPoints([]);
       setMovingSec(0);
     }
+    statusRef.current = "recording";
     setStatus("recording");
 
     // Request Screen Wake Lock so phone stays awake on handle-bars / arm
@@ -177,6 +180,7 @@ export function OutdoorTrackView({
   };
 
   const pauseTracking = () => {
+    statusRef.current = "paused";
     setStatus("paused");
   };
 
@@ -205,6 +209,7 @@ export function OutdoorTrackView({
   async function handleFinishAndSave() {
     if (saving) return;
     stopGpsAndWakeLock();
+    statusRef.current = "idle";
     setStatus("idle");
 
     if (movingSec < 5 && points.length < 2) {

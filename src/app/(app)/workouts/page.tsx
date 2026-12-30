@@ -168,6 +168,7 @@ async function WorkoutsContent({
       trainingEnv={trainingEnv}
       goal={profileGoal}
       age={profileAge}
+      weightKg={weightKg}
       initialTodayWorkouts={todayWorkouts}
       recent48hMuscles={recent48hMuscles}
       recent48hLogs={recent48hLogs}

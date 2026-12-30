@@ -1335,6 +1335,12 @@ export function ProgressView({
             initialWeeklyXp={initialWeeklyXp}
             initialLifestylePlan={initialLifestylePlan}
             initialShareActivity={initialShareActivity}
+            recapStats={{
+              streakDays: kpis.currentStreak,
+              proteinG: todayStats?.protein ?? kpis.avgProtein,
+              proteinGoalG: targets.proteinTargetG,
+              caloriesKcal: todayStats?.kcal ?? kpis.avgKcal,
+            }}
           />
         ) : (
           <>

@@ -11,6 +11,7 @@ import {
   Footprints,
   Plus,
   RefreshCw,
+  Share2,
   Shield,
   ThumbsUp,
   Trophy,
@@ -19,6 +20,8 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { saveMealOfflineFirst } from "@/lib/sync";
 import { safeUUID } from "@/lib/uuid";
+import { ShareCardModal } from "@/components/ShareCardModal";
+import { useThemeMode } from "@/components/ThemeToggle";
 import {
   formatRelativeTime,
   getInitials,
@@ -39,6 +42,12 @@ interface ClubHubProps {
   initialWeeklyXp?: number;
   initialLifestylePlan?: string;
   initialShareActivity?: boolean;
+  recapStats?: {
+    streakDays: number;
+    proteinG: number;
+    proteinGoalG: number;
+    caloriesKcal: number;
+  };
 }
 
 type ClubSubTab = "feed" | "leagues" | "plans";
@@ -51,8 +60,12 @@ export function ClubHub({
   initialWeeklyXp = 0,
   initialLifestylePlan = "general",
   initialShareActivity = true,
+  recapStats,
 }: ClubHubProps) {
+  const theme = useThemeMode();
+  const isLight = theme === "light";
   const [subTab, setSubTab] = useState<ClubSubTab>("feed");
+  const [storyOpen, setStoryOpen] = useState(false);
 
   // Privacy & user metadata state
   const [shareActivity, setShareActivity] = useState<boolean>(
@@ -362,6 +375,14 @@ export function ClubHub({
             <span className="text-[var(--text-muted)]">·</span>
             <span className="text-[var(--accent)]">{initialWeeklyXp} XP</span>
           </span>
+          <button
+            type="button"
+            onClick={() => setStoryOpen(true)}
+            className="dm-btn-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            <span>Share Story</span>
+          </button>
         </div>
       </div>
 
@@ -786,6 +807,23 @@ export function ClubHub({
           </div>
         </div>
       )}
+
+      <ShareCardModal
+        open={storyOpen}
+        onClose={() => setStoryOpen(false)}
+        isLightTheme={isLight}
+        data={{
+          mode: "recap",
+          title: "Daily Progress & Streak",
+          subtitle: todayDate,
+          streakDays: recapStats?.streakDays ?? 0,
+          proteinG: recapStats?.proteinG ?? 0,
+          proteinGoalG: recapStats?.proteinGoalG ?? 120,
+          caloriesKcal: recapStats?.caloriesKcal ?? 0,
+          league: initialLeague,
+          weeklyXp: initialWeeklyXp,
+        }}
+      />
     </div>
   );
 }

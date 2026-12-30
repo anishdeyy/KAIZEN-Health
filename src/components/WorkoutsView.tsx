@@ -14,6 +14,7 @@ import {
   Edit3,
   Flame,
   Info,
+  MapPin,
   MessageSquare,
   Pause,
   Play,
@@ -55,6 +56,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { PageHeroBanner } from "@/components/PageHeroBanner";
 import { DynamicQuoteFooter } from "@/components/DynamicQuoteFooter";
 import { WeeklyShareCardModal } from "@/components/WeeklyShareCardModal";
+import { OutdoorTrackView } from "@/components/OutdoorTrackView";
 import { recordCommunityMilestone } from "@/lib/communityClub";
 
 interface WorkoutsViewProps {
@@ -64,6 +66,7 @@ interface WorkoutsViewProps {
   trainingEnv: TrainingEnv;
   goal: Goal;
   age: number;
+  weightKg?: number;
   initialTodayWorkouts: OfflineWorkoutLog[];
   recent48hMuscles: string[];
   recent48hLogs?: OfflineWorkoutLog[];
@@ -362,6 +365,7 @@ export function WorkoutsView({
   trainingEnv,
   goal,
   age,
+  weightKg = 70,
   initialTodayWorkouts = [],
   recent48hMuscles = [],
   recent48hLogs = [],
@@ -371,6 +375,9 @@ export function WorkoutsView({
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
 
+  const [workoutMode, setWorkoutMode] = useState<"strength" | "outdoor">(
+    "strength"
+  );
   const [exercises, setExercises] = useState<ExerciseItem[]>([]);
   const [loadingExercises, setLoadingExercises] = useState(true);
   const [todayLogs, setTodayLogs] = useState<OfflineWorkoutLog[]>(() =>
@@ -803,7 +810,57 @@ export function WorkoutsView({
           </p>
         </PageHeroBanner>
 
-        {/* Recommended Split Card */}
+        {/* Strength & Splits | Outdoor Track Switch */}
+        <div className="mt-5 flex justify-center sm:justify-start">
+          <div
+            role="tablist"
+            aria-label="Workout mode"
+            className="inline-grid grid-cols-2 gap-1.5 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)]/90 p-1 backdrop-blur-md"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workoutMode === "strength"}
+              onClick={() => setWorkoutMode("strength")}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold transition-colors ${
+                workoutMode === "strength"
+                  ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Dumbbell className="h-3.5 w-3.5" />
+              <span>Strength &amp; Splits</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workoutMode === "outdoor"}
+              onClick={() => setWorkoutMode("outdoor")}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold transition-colors ${
+                workoutMode === "outdoor"
+                  ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              <span>Outdoor Track</span>
+            </button>
+          </div>
+        </div>
+
+        {workoutMode === "outdoor" ? (
+          <OutdoorTrackView
+            supabase={supabase}
+            userId={userId}
+            selectedDate={selectedDate}
+            weightKg={weightKg}
+            onWorkoutLogged={(saved) =>
+              setTodayLogs((prev) => [...prev, saved])
+            }
+          />
+        ) : (
+          <>
+            {/* Recommended Split Card */}
         <section className="dm-card mt-5 p-5 transition-all duration-200 hover:-translate-y-0.5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1290,6 +1347,8 @@ export function WorkoutsView({
             </section>
           </div>
         </div>
+          </>
+        )}
 
         <DynamicQuoteFooter pageContext="workouts" />
       </div>
