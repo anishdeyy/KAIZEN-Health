@@ -1083,6 +1083,12 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
                   Why KAIZEN
                 </a>
                 <Link
+                  href="/privacy"
+                  className="hover:text-[var(--text-primary)]"
+                >
+                  Privacy Policy
+                </Link>
+                <Link
                   href={primaryHref}
                   className="hover:text-[var(--text-primary)]"
                 >

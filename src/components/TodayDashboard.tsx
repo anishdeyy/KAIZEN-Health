@@ -26,6 +26,7 @@ import {
   Plus,
   RefreshCw,
   Scale,
+  Shield,
   ShieldCheck,
   Smartphone,
   Sun,
@@ -1400,6 +1401,14 @@ export function TodayDashboard({
                         <span>Download Android App</span>
                       </a>
                     )}
+                    <Link
+                      href="/privacy"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                    >
+                      <Shield className="h-3.5 w-3.5 text-[var(--accent)]" />
+                      <span>Privacy Policy</span>
+                    </Link>
                     <button
                       type="button"
                       onClick={handleSignOut}
