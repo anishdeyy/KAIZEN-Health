@@ -7,7 +7,7 @@ import { DiaryView } from "@/components/DiaryView";
 import { WorkoutsView } from "@/components/WorkoutsView";
 import { CoachChat } from "@/components/CoachChat";
 import { ProgressView } from "@/components/ProgressView";
-import { BottomNav } from "@/components/BottomNav";
+import { KaizenPulseLoader } from "@/components/KaizenPulseLoader";
 
 export type AppTabKey = "dashboard" | "diary" | "workouts" | "coach" | "progress";
 
@@ -57,16 +57,5 @@ export function InstantTabFallback({ tab }: { tab: AppTabKey }) {
     }
   }
 
-  return (
-    <div className="min-h-screen bg-[var(--bg-page)] pb-28 text-[var(--text-primary)]">
-      <div className="mx-auto max-w-6xl space-y-5 px-3 pt-4 sm:px-6 sm:pt-6">
-        <div className="dm-card h-36 animate-pulse p-6" />
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="dm-card h-72 animate-pulse lg:col-span-7" />
-          <div className="dm-card h-72 animate-pulse lg:col-span-5" />
-        </div>
-      </div>
-      <BottomNav />
-    </div>
-  );
+  return <KaizenPulseLoader />;
 }

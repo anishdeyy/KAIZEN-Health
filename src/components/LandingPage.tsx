@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Camera,
   Check,
+  Download,
   Droplets,
   Dumbbell,
   Flame,
@@ -18,6 +19,7 @@ import {
   Timer,
   X,
 } from "lucide-react";
+import { isCapacitorNative } from "@/lib/nativeGps";
 import { ThemeToggle, useThemeMode } from "@/components/ThemeToggle";
 import { KaizenLogo } from "@/components/KaizenLogo";
 import { PawCoinIcon } from "@/components/PawCoinIcon";
@@ -113,8 +115,8 @@ function RevealBlock({
 const LIFESTYLE_PHOTO_CARDS = [
   {
     id: "snap-plate",
-    darkImage: "/images/lifestyle-thali-scan.png",
-    lightImage: "/images/lifestyle-thali-scan.png",
+    darkImage: "/images/lifestyle-thali-scan.webp",
+    lightImage: "/images/lifestyle-thali-scan.webp",
     alt: "Camera scanning an Indian thali with rotis, dal, and sabzi",
     pill: "AI PHOTO & VOICE",
     title: "Snap Your Plate",
@@ -124,8 +126,8 @@ const LIFESTYLE_PHOTO_CARDS = [
   },
   {
     id: "strength-workouts",
-    darkImage: "/images/lifestyle-workout.png",
-    lightImage: "/images/lifestyle-workout.png",
+    darkImage: "/images/lifestyle-workout.webp",
+    lightImage: "/images/lifestyle-workout.webp",
     alt: "Strength training with weights and exercise tracking",
     pill: "873 EXERCISES",
     title: "Home & Gym Strength",
@@ -135,8 +137,8 @@ const LIFESTYLE_PHOTO_CARDS = [
   },
   {
     id: "hydration-streaks",
-    darkImage: "/images/lifestyle-hydration.png",
-    lightImage: "/images/lifestyle-hydration.png",
+    darkImage: "/images/lifestyle-hydration.webp",
+    lightImage: "/images/lifestyle-hydration.webp",
     alt: "Daily 4L hydration bottle and habit streak",
     pill: "DAILY HABITS",
     title: "4L Daily Hydration & Streaks",
@@ -217,6 +219,17 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
   const theme = useThemeMode();
   const isLight = theme === "light";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isNativeApp, setIsNativeApp] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void isCapacitorNative().then((native) => {
+      if (active && native) setIsNativeApp(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const primaryHref = isAuthenticated ? "/dashboard" : "/login";
   const primaryNavLabel = isAuthenticated ? "Open Dashboard" : "Sign In";
@@ -412,6 +425,21 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
                     <span>{heroPrimaryLabel}</span>
                     <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                   </Link>
+                  {!isNativeApp && (
+                    <a
+                      href="https://github.com/anishdeyy/KAIZEN-Health/releases/latest/download/KAIZEN-Android.apk"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-2 rounded-full border px-5 py-3.5 text-xs font-bold uppercase tracking-[0.14em] transition-colors ${
+                        isLight
+                          ? "border-[#14213D]/30 bg-[#FAF6EE]/88 text-[#14213D] hover:border-[#14213D]"
+                          : "border-white/25 bg-[#141416]/85 text-white hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                      }`}
+                    >
+                      <Download className="h-4 w-4 text-[var(--accent)]" />
+                      <span>Download Android App</span>
+                    </a>
+                  )}
                   <a
                     href="#features"
                     className={`inline-flex items-center gap-2 rounded-full border px-6 py-3.5 text-xs font-bold uppercase tracking-[0.14em] transition-colors ${
@@ -997,17 +1025,30 @@ export function LandingPage({ isAuthenticated }: LandingPageProps) {
                 </p>
               </div>
 
-              <Link
-                href={primaryHref}
-                className="group dm-btn-primary inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-7 py-4 text-xs font-bold uppercase tracking-[0.14em] transition-transform duration-200 hover:-translate-y-0.5"
-              >
-                <span>
-                  {isAuthenticated
-                    ? "Open Dashboard"
-                    : "Start Free with Google or Email"}
-                </span>
-                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-              </Link>
+              <div className="flex flex-wrap items-center gap-3">
+                {!isNativeApp && (
+                  <a
+                    href="https://github.com/anishdeyy/KAIZEN-Health/releases/latest/download/KAIZEN-Android.apk"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-6 py-4 text-xs font-bold uppercase tracking-[0.14em] text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    <Download className="h-4 w-4 text-[var(--accent)]" />
+                    <span>Download Android App</span>
+                  </a>
+                )}
+                <Link
+                  href={primaryHref}
+                  className="group dm-btn-primary inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-7 py-4 text-xs font-bold uppercase tracking-[0.14em] transition-transform duration-200 hover:-translate-y-0.5"
+                >
+                  <span>
+                    {isAuthenticated
+                      ? "Open Dashboard"
+                      : "Start Free with Google or Email"}
+                  </span>
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                </Link>
+              </div>
             </div>
 
             <div className="mt-8 flex flex-col justify-between gap-4 text-xs text-[var(--text-muted)] sm:flex-row sm:items-center">

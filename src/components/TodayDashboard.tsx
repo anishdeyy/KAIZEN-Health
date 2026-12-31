@@ -27,6 +27,7 @@ import {
   RefreshCw,
   Scale,
   ShieldCheck,
+  Smartphone,
   Sun,
   Target,
   Trash2,
@@ -81,6 +82,7 @@ import {
   persistPawCoinsToProfile,
 } from "@/lib/pawCoins";
 import { awardWeeklyXpAndPostMilestone } from "@/lib/communityClub";
+import { isCapacitorNative } from "@/lib/nativeGps";
 import { LeagueBadge, normalizeLeagueTier } from "@/components/LeagueBadge";
 import { PawCoinIcon } from "@/components/PawCoinIcon";
 import type { AiMealPick } from "@/app/api/ai-picks/route";
@@ -389,6 +391,17 @@ export function TodayDashboard({
   const [scannerTab, setScannerTab] = useState<ScannerTab>("meal");
   const [deletingMealId, setDeletingMealId] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [isNativeApp, setIsNativeApp] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void isCapacitorNative().then((native) => {
+      if (active && native) setIsNativeApp(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const refreshPendingCount = useCallback(async () => {
     const db = getDb();
@@ -1375,6 +1388,18 @@ export function TodayDashboard({
                       <Edit3 className="h-3.5 w-3.5 text-[var(--accent)]" />
                       <span>Edit Profile &amp; Goal</span>
                     </Link>
+                    {!isNativeApp && (
+                      <a
+                        href="https://github.com/anishdeyy/KAIZEN-Health/releases/latest/download/KAIZEN-Android.apk"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                      >
+                        <Smartphone className="h-3.5 w-3.5 text-[var(--accent)]" />
+                        <span>Download Android App</span>
+                      </a>
+                    )}
                     <button
                       type="button"
                       onClick={handleSignOut}

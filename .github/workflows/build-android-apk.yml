@@ -7,6 +7,9 @@ on:
       - "android/**"
       - "capacitor.config.ts"
 
+permissions:
+  contents: write
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
@@ -31,18 +34,29 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Sync Capacitor Android project
-        run: npx cap sync android
+      - name: Sync Capacitor Android project & strip browser-only WASM assets
+        run: |
+          npx cap sync android
+          rm -rf android/app/src/main/assets/public/ort
 
       - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/KAIZEN-Android.apk
 
-      - name: Upload KAIZEN Android APK
+      - name: Upload KAIZEN Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: KAIZEN-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/KAIZEN-Android.apk
           retention-days: 30
+
+      - name: Publish Public APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: KAIZEN Android App (Latest)
+          make_latest: true
+          files: android/app/build/outputs/apk/debug/KAIZEN-Android.apk

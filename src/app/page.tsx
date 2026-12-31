@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { LandingPage } from "@/components/LandingPage";
+import { HomeBootFallback } from "@/components/HomeBootFallback";
 
 async function HomeContent() {
   await connection();
@@ -25,13 +26,7 @@ async function HomeContent() {
 
 export default function HomePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] text-sm text-[var(--text-muted)]">
-          Loading KAIZEN...
-        </div>
-      }
-    >
+    <Suspense fallback={<HomeBootFallback />}>
       <HomeContent />
     </Suspense>
   );
