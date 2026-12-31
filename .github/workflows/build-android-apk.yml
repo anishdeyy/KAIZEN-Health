@@ -49,8 +49,13 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/kaizen-release.jks
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEYSTORE_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            python3 -c 'import base64, os, re; raw = os.environ["ANDROID_KEYSTORE_BASE64"].lstrip("\ufeff").strip(); cleaned = re.sub(r"[^A-Za-z0-9+/=]", "", raw); pad = (-len(cleaned)) % 4; cleaned += "=" * pad; open("app/kaizen-release.jks", "wb").write(base64.b64decode(cleaned))'
+            if ! keytool -list -keystore app/kaizen-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" > /dev/null; then
+              echo "Error: Failed to verify app/kaizen-release.jks with ANDROID_KEYSTORE_PASSWORD." >&2
+              rm -f app/kaizen-release.jks
+              exit 1
+            fi
             export ANDROID_KEYSTORE_PATH="${{ github.workspace }}/android/app/kaizen-release.jks"
             ./gradlew assembleRelease
             rm -f app/kaizen-release.jks
