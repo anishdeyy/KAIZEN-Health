@@ -18,12 +18,12 @@ android {
     }
     signingConfigs {
         release {
-            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
-            def ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            def ksAlias = System.getenv("ANDROID_KEY_ALIAS")
-            def ksKeyPass = System.getenv("ANDROID_KEY_PASSWORD")
-            if (ksPath && ksPass && ksAlias && ksKeyPass && file(ksPath).exists()) {
-                storeFile file(ksPath)
+            def ksFile = (project.findProperty("KAIZEN_KEYSTORE_FILE") ?: System.getenv("KAIZEN_KEYSTORE_FILE") ?: System.getenv("ANDROID_KEYSTORE_PATH"))?.toString()
+            def ksPass = (project.findProperty("KAIZEN_KEYSTORE_PASSWORD") ?: System.getenv("KAIZEN_KEYSTORE_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD"))?.toString()
+            def ksAlias = (project.findProperty("KAIZEN_KEY_ALIAS") ?: System.getenv("KAIZEN_KEY_ALIAS") ?: System.getenv("ANDROID_KEY_ALIAS"))?.toString()
+            def ksKeyPass = (project.findProperty("KAIZEN_KEY_PASSWORD") ?: System.getenv("KAIZEN_KEY_PASSWORD") ?: System.getenv("ANDROID_KEY_PASSWORD"))?.toString()
+            if (ksFile && ksPass && ksAlias && ksKeyPass) {
+                storeFile file(ksFile)
                 storePassword ksPass
                 keyAlias ksAlias
                 keyPassword ksKeyPass
@@ -32,10 +32,8 @@ android {
     }
     buildTypes {
         release {
-            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (ksPath && file(ksPath).exists() && System.getenv("ANDROID_KEYSTORE_PASSWORD") && System.getenv("ANDROID_KEY_ALIAS") && System.getenv("ANDROID_KEY_PASSWORD")) {
-                signingConfig signingConfigs.release
-            }
+            debuggable false
+            signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

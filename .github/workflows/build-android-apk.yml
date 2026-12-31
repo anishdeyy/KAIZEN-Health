@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - ".github/workflows/build-android-apk.yml"
       - "android/**"
       - "capacitor.config.ts"
 
@@ -39,49 +40,78 @@ jobs:
           npx cap sync android
           rm -rf android/app/src/main/assets/public/ort
 
-      - name: Build Signed Release APK (or Debug Fallback)
-        id: apk
+      - name: Build & Verify Signed Release APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KAIZEN_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KAIZEN_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KAIZEN_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          cd android
-          chmod +x gradlew
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEYSTORE_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
-            python3 -c 'import base64, os, re; raw = os.environ["ANDROID_KEYSTORE_BASE64"].lstrip("\ufeff").strip(); cleaned = re.sub(r"[^A-Za-z0-9+/=]", "", raw); pad = (-len(cleaned)) % 4; cleaned += "=" * pad; open("app/kaizen-release.jks", "wb").write(base64.b64decode(cleaned))'
-            if ! keytool -list -keystore app/kaizen-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" > /dev/null; then
-              echo "Error: Failed to verify app/kaizen-release.jks with ANDROID_KEYSTORE_PASSWORD." >&2
-              rm -f app/kaizen-release.jks
-              exit 1
-            fi
-            export ANDROID_KEYSTORE_PATH="${{ github.workspace }}/android/app/kaizen-release.jks"
-            ./gradlew assembleRelease
-            rm -f app/kaizen-release.jks
-            cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/KAIZEN-Release.apk
-            echo "artifact_name=KAIZEN-Release-APK" >> "$GITHUB_OUTPUT"
-            echo "apk_path=android/app/build/outputs/apk/release/KAIZEN-Release.apk" >> "$GITHUB_OUTPUT"
-          else
-            echo "Keystore secrets not configured; falling back to assembleDebug."
-            ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/KAIZEN-Android.apk
-            echo "artifact_name=KAIZEN-Android-APK" >> "$GITHUB_OUTPUT"
-            echo "apk_path=android/app/build/outputs/apk/debug/KAIZEN-Android.apk" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$KAIZEN_KEYSTORE_PASSWORD" ] || [ -z "$KAIZEN_KEY_ALIAS" ] || [ -z "$KAIZEN_KEY_PASSWORD" ]; then
+            echo "Error: Missing required signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Refusing to build a debug APK." >&2
+            exit 1
           fi
 
-      - name: Upload KAIZEN Android APK Artifact
+          cd android
+          chmod +x gradlew
+          trap 'rm -f "${{ github.workspace }}/android/app/kaizen-release.jks"' EXIT
+
+          if ! python3 -c 'import base64, os, re; raw = os.environ["ANDROID_KEYSTORE_BASE64"].lstrip("\ufeff").strip(); cleaned = re.sub(r"[^A-Za-z0-9+/=]", "", raw); pad = (-len(cleaned)) % 4; cleaned += "=" * pad; open("app/kaizen-release.jks", "wb").write(base64.b64decode(cleaned))'; then
+            echo "Error: Failed to decode ANDROID_KEYSTORE_BASE64 into app/kaizen-release.jks." >&2
+            exit 1
+          fi
+
+          if ! keytool -list -keystore app/kaizen-release.jks -alias "$KAIZEN_KEY_ALIAS" -storepass "$KAIZEN_KEYSTORE_PASSWORD" > /dev/null; then
+            echo "Error: Keystore verification failed for alias '$KAIZEN_KEY_ALIAS'. Check ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS." >&2
+            exit 1
+          fi
+
+          export KAIZEN_KEYSTORE_FILE="${{ github.workspace }}/android/app/kaizen-release.jks"
+          ./gradlew assembleRelease
+          rm -f app/kaizen-release.jks
+
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$RELEASE_APK" ]; then
+            echo "Error: Expected release APK not found at $RELEASE_APK" >&2
+            exit 1
+          fi
+
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS_DIR="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          if [ -z "$BUILD_TOOLS_DIR" ]; then
+            echo "Error: Android build-tools not found under $SDK_ROOT/build-tools" >&2
+            exit 1
+          fi
+
+          echo "Verifying APK signature with $BUILD_TOOLS_DIR/apksigner..."
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$RELEASE_APK"
+
+          echo "Verifying APK is NOT debuggable with $BUILD_TOOLS_DIR/aapt2..."
+          if "$BUILD_TOOLS_DIR/aapt2" dump badging "$RELEASE_APK" | grep -q "application-debuggable"; then
+            echo "Error: Release APK still contains application-debuggable!" >&2
+            exit 1
+          fi
+
+          cp "$RELEASE_APK" app/build/outputs/apk/release/KAIZEN-Release.apk
+          cp "$RELEASE_APK" app/build/outputs/apk/release/KAIZEN-Android.apk
+
+      - name: Upload KAIZEN Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.apk.outputs.artifact_name }}
-          path: ${{ steps.apk.outputs.apk_path }}
+          name: KAIZEN-Release-APK
+          path: |
+            android/app/build/outputs/apk/release/KAIZEN-Release.apk
+            android/app/build/outputs/apk/release/KAIZEN-Android.apk
           retention-days: 30
 
-      - name: Publish Public APK to GitHub Releases
+      - name: Publish Public Release APKs to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: KAIZEN Android App (Latest)
           make_latest: true
           files: |
-            ${{ steps.apk.outputs.apk_path }}
+            android/app/build/outputs/apk/release/KAIZEN-Release.apk
+            android/app/build/outputs/apk/release/KAIZEN-Android.apk
