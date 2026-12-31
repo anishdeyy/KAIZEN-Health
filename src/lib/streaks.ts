@@ -1,5 +1,94 @@
 import { computeWaterTargetMl } from "@/lib/nutrition";
 
+/**
+ * Formats a Date into YYYY-MM-DD in the user's local timezone
+ * (never UTC `toISOString().split('T')[0]`, which drifts around midnight in +05:30).
+ */
+export function getLocalDateStr(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function shiftLocalDateStr(dateStr: string, deltaDays: number): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(
+    2,
+    "0"
+  )}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+export interface LoggedMealStreakResult {
+  currentStreak: number;
+  priorStreak: number;
+  bestStreak: number;
+  todayLogged: boolean;
+}
+
+/**
+ * Counts consecutive calendar days with >= 1 logged meal ending today
+ * (or ending yesterday if today hasn't been logged yet).
+ */
+export function computeLoggedMealStreak(params: {
+  daysAsc: Array<{ date: string; mealCount: number }>;
+  todayDate: string;
+  lastFreezeWeek?: string | null;
+}): LoggedMealStreakResult {
+  const { daysAsc, todayDate, lastFreezeWeek } = params;
+  const currentIsoWeek = getIsoWeekKey(todayDate);
+  const isProtectedByFreeze = lastFreezeWeek === currentIsoWeek;
+
+  const sortedAsc = [...daysAsc]
+    .filter((d) => d.date <= todayDate)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const mealMap = new Map<string, boolean>();
+  for (const row of sortedAsc) {
+    mealMap.set(row.date, row.mealCount > 0);
+  }
+
+  const todayLogged = mealMap.get(todayDate) ?? false;
+
+  const priorDesc = [...sortedAsc]
+    .filter((d) => d.date < todayDate)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  let priorStreak = 0;
+  let freezeUsed = false;
+  for (const row of priorDesc) {
+    if (mealMap.get(row.date)) {
+      priorStreak++;
+    } else if (isProtectedByFreeze && !freezeUsed && priorStreak > 0) {
+      freezeUsed = true;
+      continue;
+    } else {
+      break;
+    }
+  }
+
+  const currentStreak = priorStreak + (todayLogged ? 1 : 0);
+
+  let bestStreak = 0;
+  let running = 0;
+  for (const row of sortedAsc) {
+    if (mealMap.get(row.date)) {
+      running++;
+      if (running > bestStreak) bestStreak = running;
+    } else {
+      running = 0;
+    }
+  }
+
+  return {
+    currentStreak,
+    priorStreak,
+    bestStreak: Math.max(bestStreak, currentStreak),
+    todayLogged,
+  };
+}
+
 export interface StreakDayEntry {
   date: string; // YYYY-MM-DD
   mealCount: number;

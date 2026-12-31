@@ -12,6 +12,7 @@ import {
 } from "@/components/TodayDashboard";
 
 import {
+  computeLoggedMealStreak,
   computeStrictQuestStreak,
   computeThreeTrackStreaks,
   isAllFourQuestsCompleted,
@@ -212,6 +213,11 @@ async function DashboardContent({
     proteinTargetG: profile.protein_target_g,
     lastFreezeWeek: initialLastFreezeWeek,
   });
+  const mealStreak = computeLoggedMealStreak({
+    daysAsc: Array.from(streakDayMap.values()),
+    todayDate: selectedDate,
+    lastFreezeWeek: initialLastFreezeWeek,
+  });
 
   // 7-day Sunday-Saturday strip for the week containing selectedDate
   const [sy, sm, sd] = selectedDate.split("-").map(Number);
@@ -295,6 +301,7 @@ async function DashboardContent({
       initialStreaks={initialStreaks}
       initialLastFreezeWeek={initialLastFreezeWeek}
       initialPriorStrictStreak={strictStreak.priorStreak}
+      initialPriorMealStreak={mealStreak.priorStreak}
       initialPawCoins={initialPawCoins}
       initialLeague={initialLeague}
       weekStripDays={weekStripDays}

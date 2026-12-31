@@ -12,6 +12,14 @@ const config: CapacitorConfig = {
       "ryulpiqvxmapsenqbimk.supabase.co",
     ],
   },
+  plugins: {
+    SplashScreen: {
+      launchShowDuration: 300,
+      launchAutoHide: true,
+      launchFadeOutDuration: 150,
+      backgroundColor: "#0B0B0C",
+    },
+  },
   android: {
     useLegacyBridge: true,
   },

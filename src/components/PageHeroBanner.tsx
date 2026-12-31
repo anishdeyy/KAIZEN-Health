@@ -14,6 +14,7 @@ interface PageHeroBannerProps {
   compact?: boolean;
   topLeftSlot?: ReactNode;
   topRightSlot?: ReactNode;
+  topSecondRowSlot?: ReactNode;
   rightSlot?: ReactNode;
   children?: ReactNode;
 }
@@ -28,6 +29,7 @@ export function PageHeroBanner({
   compact = false,
   topLeftSlot,
   topRightSlot,
+  topSecondRowSlot,
   rightSlot,
   children,
 }: PageHeroBannerProps) {
@@ -71,11 +73,37 @@ export function PageHeroBanner({
       </div>
 
       {(topLeftSlot || topRightSlot) && (
-        <div className="relative z-20 mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">{topLeftSlot}</div>
-          <div className="flex flex-wrap items-center gap-2">
-            {topRightSlot}
-          </div>
+        <div
+          className={`relative z-20 ${
+            topSecondRowSlot
+              ? "mb-3 space-y-2"
+              : "mb-4 flex flex-wrap items-center justify-between gap-2"
+          }`}
+        >
+          {topSecondRowSlot ? (
+            <>
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex min-w-0 shrink-0 items-center gap-1.5">
+                  {topLeftSlot}
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {topRightSlot}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {topSecondRowSlot}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                {topLeftSlot}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {topRightSlot}
+              </div>
+            </>
+          )}
         </div>
       )}
 

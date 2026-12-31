@@ -80,6 +80,36 @@ body::-webkit-scrollbar,
   opacity: 0.92;
 }
 
+@keyframes kaizenShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.kaizen-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--bg-elevated) 20%,
+    rgba(255, 255, 255, 0.08) 50%,
+    var(--bg-elevated) 80%
+  );
+  background-size: 200% 100%;
+  animation: kaizenShimmer 1.35s ease-in-out infinite;
+}
+
+[data-theme="light"] .kaizen-shimmer {
+  background: linear-gradient(
+    90deg,
+    #efe6d5 20%,
+    #f9f4eb 50%,
+    #efe6d5 80%
+  );
+  background-size: 200% 100%;
+}
+
 .dm-btn-primary:active:not(:disabled) {
   transform: scale(0.99);
 }

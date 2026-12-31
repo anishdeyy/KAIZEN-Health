@@ -7,7 +7,7 @@ import { DiaryView } from "@/components/DiaryView";
 import { WorkoutsView } from "@/components/WorkoutsView";
 import { CoachChat } from "@/components/CoachChat";
 import { ProgressView } from "@/components/ProgressView";
-import { KaizenPulseLoader } from "@/components/KaizenPulseLoader";
+import { HomeSkeleton } from "@/components/HomeSkeleton";
 
 export type AppTabKey = "dashboard" | "diary" | "workouts" | "coach" | "progress";
 
@@ -57,5 +57,5 @@ export function InstantTabFallback({ tab }: { tab: AppTabKey }) {
     }
   }
 
-  return <KaizenPulseLoader />;
+  return <HomeSkeleton />;
 }

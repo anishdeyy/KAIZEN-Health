@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
@@ -141,18 +142,21 @@ export function UserSessionProvider({
     });
   }, [supabase]);
 
-  useEffect(() => {
-    // Hydrate immediately from localStorage (<50ms) then refresh silently
+  const useIsoLayoutEffect =
+    typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+  useIsoLayoutEffect(() => {
+    // Hydrate synchronously before paint from localStorage (0ms) so skeletons never flash on cached sessions
     const cached = readStoredSnapshot();
     if (cached?.user) {
-      queueMicrotask(() => {
-        setUser(cached.user);
-        setProfile(cached.profile ?? null);
-        setTabCacheState(cached.tabs ?? {});
-        setReady(true);
-      });
+      setUser(cached.user);
+      setProfile(cached.profile ?? null);
+      setTabCacheState(cached.tabs ?? {});
+      setReady(true);
     }
+  }, []);
 
+  useEffect(() => {
     const refreshTimer = setTimeout(() => {
       void refreshSession();
     }, 0);

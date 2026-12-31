@@ -65,7 +65,7 @@ import { PageHeroBanner } from "@/components/PageHeroBanner";
 import { DynamicQuoteFooter } from "@/components/DynamicQuoteFooter";
 import { WeeklyShareCardModal } from "@/components/WeeklyShareCardModal";
 import {
-  computeStrictQuestStreak,
+  computeLoggedMealStreak,
   computeThreeTrackStreaks,
 } from "@/lib/streaks";
 import { computeBodyweightReps } from "@/lib/workouts";
@@ -552,22 +552,16 @@ export function ProgressView({
     const adherenceRate7d =
       mealLogged7.length > 0 ? adherent7 / mealLogged7.length : 0;
 
-    // Strict 4-Quest Daily Streak (only counts days with all 4 daily quests complete)
-    const strictStreakResult = computeStrictQuestStreak({
+    // Active consecutive meal-logging streak matching Home top-bar 🔥 streak
+    const mealStreakResult = computeLoggedMealStreak({
       daysAsc: dataRows.map((d) => ({
         date: d.date,
         mealCount: d.kcal > 0 ? 1 : 0,
-        proteinG: d.protein,
-        waterMl: d.waterMl,
-        steps: d.steps,
-        strengthSets: d.workoutSets,
       })),
       todayDate,
-      weightKg,
-      proteinTargetG: targets.proteinTargetG,
     });
-    const currentStreak = strictStreakResult.currentStreak;
-    const bestStreak = strictStreakResult.bestStreak;
+    const currentStreak = mealStreakResult.currentStreak;
+    const bestStreak = mealStreakResult.bestStreak;
 
     // Hydration & Protein consistency over active window
     const hasRecentStrength = windowDays.some((d) => d.workoutSets > 0);
@@ -1357,7 +1351,7 @@ export function ProgressView({
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                Complete all 4 daily quests each day to grow your 🔥 streak.
+                Log at least 1 meal each day to grow your 🔥 streak.
               </p>
             </div>
           </div>
