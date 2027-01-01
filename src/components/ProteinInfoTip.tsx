@@ -20,7 +20,7 @@ export function ProteinInfoTip({
   const message = `${rawRounded}g total protein in food → ${usableRounded}g absorbed by your body`;
 
   return (
-    <span className="relative inline-flex items-center">
+    <span className="relative inline-flex shrink-0 items-center">
       <button
         type="button"
         onClick={(e) => {
@@ -30,14 +30,14 @@ export function ProteinInfoTip({
         onBlur={() => setOpen(false)}
         aria-label={message}
         title={message}
-        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:text-[var(--accent)]"
+        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:text-[var(--accent)]"
       >
         <HelpCircle className="h-3.5 w-3.5" />
       </button>
       {open && (
         <span
           role="tooltip"
-          className="absolute bottom-full left-1/2 z-50 mb-1.5 w-56 -translate-x-1/2 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-left text-[11px] leading-snug text-[var(--text-primary)] shadow-xl"
+          className="absolute bottom-full left-0 z-50 mb-1.5 w-52 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-2 text-left text-[11px] leading-snug text-[var(--text-primary)] shadow-xl sm:left-1/2 sm:w-56 sm:-translate-x-1/2"
         >
           {friendlyLabel && (
             <span className="block font-semibold text-[var(--accent)]">

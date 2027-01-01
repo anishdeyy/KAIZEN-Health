@@ -169,6 +169,26 @@ export async function addNativeStepsListener(
   }
 }
 
+export async function addAppResumeListener(
+  onResume: () => void
+): Promise<(() => void) | null> {
+  const native = await isCapacitorNative();
+  if (!native) return null;
+  try {
+    const { App } = await import("@capacitor/app");
+    const handle = await App.addListener("appStateChange", ({ isActive }) => {
+      if (isActive) {
+        onResume();
+      }
+    });
+    return () => {
+      void handle.remove().catch(() => undefined);
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Computes walking distance (km) from step count and height:
  *   strideMeters = (userHeightCm || 170) * 0.00415

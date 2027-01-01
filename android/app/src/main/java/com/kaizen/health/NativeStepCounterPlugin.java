@@ -62,6 +62,28 @@ public class NativeStepCounterPlugin extends Plugin {
         } else {
             getContext().registerReceiver(stepsReceiver, filter);
         }
+
+        // Automatically resume 24/7 hardware step service when already permitted
+        if (
+            StepCounterStore.isTrackingEnabled(getContext())
+                && hasActivityPermission()
+                && hasStepHardwareSensor()
+        ) {
+            startServiceSafely();
+        }
+    }
+
+    private void startServiceSafely() {
+        Intent serviceIntent = new Intent(getContext(), StepCounterService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getContext().startForegroundService(serviceIntent);
+            } else {
+                getContext().startService(serviceIntent);
+            }
+        } catch (Exception ignored) {
+            // Ignored if OS defers foreground start
+        }
     }
 
     @Override
@@ -166,12 +188,7 @@ public class NativeStepCounterPlugin extends Plugin {
         }
 
         StepCounterStore.setTrackingEnabled(getContext(), true);
-        Intent serviceIntent = new Intent(getContext(), StepCounterService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            getContext().startForegroundService(serviceIntent);
-        } else {
-            getContext().startService(serviceIntent);
-        }
+        startServiceSafely();
 
         JSObject res = new JSObject();
         res.put("started", true);

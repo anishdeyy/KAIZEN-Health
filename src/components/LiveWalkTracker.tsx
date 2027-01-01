@@ -7,6 +7,7 @@ import {
   computeStepDistanceKm,
   createAdaptiveStepDetector,
   getNativeTodaySteps,
+  requestNativeStepPermissions,
   startNativeBackgroundSteps,
 } from "@/lib/nativeSteps";
 
@@ -157,90 +158,126 @@ export function LiveWalkTracker({
     setRoutePts([]);
     lastPointRef.current = null;
     nativeStartStepsRef.current = null;
+    cleanupSensors();
 
-    // Prefer Android hardware Sensor.TYPE_STEP_COUNTER delta when running in APK
-    const nativeSnapshot = await getNativeTodaySteps();
-    if (nativeSnapshot) {
-      await startNativeBackgroundSteps();
-      nativeStartStepsRef.current = nativeSnapshot.steps;
-      const removeListener = await addNativeStepsListener((upd) => {
-        if (nativeStartStepsRef.current !== null) {
-          setSensorSteps(Math.max(0, upd.steps - nativeStartStepsRef.current));
-        }
-      });
-      if (removeListener) {
-        nativeCleanupRef.current = removeListener;
-      }
-    }
-
-    // Request iOS 13+ motion permission inside direct user gesture if present
-    if (typeof window !== "undefined" && "DeviceMotionEvent" in window) {
-      const DME = DeviceMotionEvent as unknown as {
-        requestPermission?: () => Promise<"granted" | "denied">;
-      };
-      if (typeof DME.requestPermission === "function") {
-        try {
-          await DME.requestPermission();
-        } catch {
-          // Fallback to GPS distance steps cleanly
-        }
-      }
-    }
-
-    // Request Screen Wake Lock if supported
-    if (typeof navigator !== "undefined" && "wakeLock" in navigator) {
-      try {
-        const wl = await (
-          navigator as unknown as {
-            wakeLock: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> };
-          }
-        ).wakeLock.request("screen");
-        wakeLockRef.current = wl;
-      } catch {
-        // Wake lock optional
-      }
-    }
-
-    // Start high-accuracy GPS watch
-    if (typeof navigator !== "undefined" && "geolocation" in navigator) {
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        (pos) => {
-          const pt: LatLng = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-          };
-          const prev = lastPointRef.current;
-          if (!prev) {
-            lastPointRef.current = pt;
-            setRoutePts([pt]);
-            return;
-          }
-          const deltaKm = haversineKm(prev, pt);
-          // Filter GPS jitter (<3m) and unrealistic jumps (>250m per tick)
-          if (deltaKm >= 0.003 && deltaKm <= 0.25) {
-            lastPointRef.current = pt;
-            setDistanceKm((d) => d + deltaKm);
-            setRoutePts((arr) => [...arr.slice(-300), pt]);
-          }
-        },
-        (err) => {
-          if (err.code === err.PERMISSION_DENIED) {
-            setStatusNote(
-              "GPS permission denied — counting motion steps while screen stays active."
-            );
-          }
-        },
-        {
-          enableHighAccuracy: true,
-          maximumAge: 2000,
-          timeout: 10000,
-        }
-      );
-    } else {
-      setStatusNote("GPS unavailable — tracking elapsed time & motion.");
-    }
-
+    // Activate HUD immediately so the button responds instantaneously on mobile tap
     setActive(true);
+
+    try {
+      // Request iOS 13+ motion permission inside direct user gesture if present
+      if (typeof window !== "undefined" && "DeviceMotionEvent" in window) {
+        const DME = DeviceMotionEvent as unknown as {
+          requestPermission?: () => Promise<"granted" | "denied">;
+        };
+        if (typeof DME.requestPermission === "function") {
+          try {
+            const res = await DME.requestPermission();
+            if (res === "denied") {
+              setStatusNote(
+                "Motion sensor permission denied — tracking via GPS/timer."
+              );
+            }
+          } catch {
+            // Fallback to GPS distance steps cleanly
+          }
+        }
+      }
+
+      // Prefer Android hardware Sensor.TYPE_STEP_COUNTER delta when running in APK
+      try {
+        let nativeSnapshot = await getNativeTodaySteps();
+        if (nativeSnapshot) {
+          const started = await startNativeBackgroundSteps();
+          if (!started.started) {
+            const granted = await requestNativeStepPermissions();
+            if (granted) {
+              await startNativeBackgroundSteps();
+              nativeSnapshot = (await getNativeTodaySteps()) ?? nativeSnapshot;
+            }
+          }
+          nativeStartStepsRef.current = nativeSnapshot.steps;
+          const removeListener = await addNativeStepsListener((upd) => {
+            if (nativeStartStepsRef.current !== null) {
+              setSensorSteps(
+                Math.max(0, upd.steps - nativeStartStepsRef.current)
+              );
+            }
+          });
+          if (removeListener) {
+            nativeCleanupRef.current = removeListener;
+          }
+        }
+      } catch {
+        // Fallback to DeviceMotion adaptive detector
+      }
+
+      // Request Screen Wake Lock if supported
+      if (typeof navigator !== "undefined" && "wakeLock" in navigator) {
+        try {
+          const wl = await (
+            navigator as unknown as {
+              wakeLock: {
+                request: (
+                  t: "screen"
+                ) => Promise<{ release: () => Promise<void> }>;
+              };
+            }
+          ).wakeLock.request("screen");
+          wakeLockRef.current = wl;
+        } catch {
+          // Wake lock optional
+        }
+      }
+
+      // Start high-accuracy GPS watch
+      if (typeof navigator !== "undefined" && "geolocation" in navigator) {
+        watchIdRef.current = navigator.geolocation.watchPosition(
+          (pos) => {
+            const pt: LatLng = {
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+            };
+            const prev = lastPointRef.current;
+            if (!prev) {
+              lastPointRef.current = pt;
+              setRoutePts([pt]);
+              return;
+            }
+            const deltaKm = haversineKm(prev, pt);
+            // Filter GPS jitter (<3m) and unrealistic jumps (>250m per tick)
+            if (deltaKm >= 0.003 && deltaKm <= 0.25) {
+              lastPointRef.current = pt;
+              setDistanceKm((d) => d + deltaKm);
+              setRoutePts((arr) => [...arr.slice(-300), pt]);
+            }
+          },
+          (err) => {
+            if (err.code === err.PERMISSION_DENIED) {
+              setStatusNote(
+                "GPS permission blocked — counting steps using motion sensors while open."
+              );
+            } else {
+              setStatusNote(
+                "Searching for GPS signal — counting steps automatically."
+              );
+            }
+          },
+          {
+            enableHighAccuracy: true,
+            maximumAge: 2000,
+            timeout: 10000,
+          }
+        );
+      } else {
+        setStatusNote("GPS unavailable — tracking elapsed time & motion steps.");
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not access GPS/motion permissions.";
+      setStatusNote(msg);
+    }
   }
 
   function handleStopAndSave() {
@@ -274,35 +311,49 @@ export function LiveWalkTracker({
   }
 
   return (
-    <div className="mt-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)]/85 p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="relative z-10 mt-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)]/85 p-3.5"
+    >
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Navigation className="h-3.5 w-3.5 text-[var(--accent)]" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             Live Walk / Run
           </span>
         </div>
-
-        {!active ? (
-          <button
-            type="button"
-            onClick={() => void handleStart()}
-            className="dm-btn-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs"
-          >
-            <Play className="h-3 w-3" />
-            <span>Start Live Walk / Run</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={handleStopAndSave}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--coral)] px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-          >
-            <Square className="h-3 w-3 fill-current" />
-            <span>Stop &amp; Save</span>
-          </button>
+        {active && (
+          <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-bold text-[var(--accent)]">
+            LIVE
+          </span>
         )}
       </div>
+
+      {!active ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            void handleStart();
+          }}
+          className="dm-btn-primary relative z-10 mt-3 flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold shadow-sm"
+        >
+          <Play className="h-4 w-4 fill-current" />
+          <span>Start Live Walk / Run</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleStopAndSave();
+          }}
+          className="relative z-10 mt-3 flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[var(--coral)] px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
+        >
+          <Square className="h-4 w-4 fill-current" />
+          <span>Stop &amp; Save</span>
+        </button>
+      )}
 
       {active && (
         <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/40 bg-[var(--bg-page)] p-3">
