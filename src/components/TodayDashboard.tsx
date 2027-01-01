@@ -87,6 +87,13 @@ import {
 } from "@/lib/pawCoins";
 import { awardWeeklyXpAndPostMilestone } from "@/lib/communityClub";
 import { isCapacitorNative } from "@/lib/nativeGps";
+import {
+  addNativeStepsListener,
+  computeStepDistanceKm,
+  getNativeStepStatus,
+  requestNativeStepPermissions,
+  startNativeBackgroundSteps,
+} from "@/lib/nativeSteps";
 import { LeagueBadge, normalizeLeagueTier } from "@/components/LeagueBadge";
 import { PawCoinIcon } from "@/components/PawCoinIcon";
 import type { AiMealPick } from "@/app/api/ai-picks/route";
@@ -404,8 +411,31 @@ export function TodayDashboard({
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scannerTab, setScannerTab] = useState<ScannerTab>("meal");
   const [deletingMealId, setDeletingMealId] = useState<string | null>(null);
+  const [selectedMealForEdit, setSelectedMealForEdit] =
+    useState<MealLogRecord | null>(null);
+  const [stepsMoreOpen, setStepsMoreOpen] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [isNativeApp, setIsNativeApp] = useState(false);
+  const [nativeStepsStatus, setNativeStepsStatus] = useState<{
+    checked: boolean;
+    isNative: boolean;
+    granted: boolean;
+    hasSensor: boolean;
+    tracking: boolean;
+  }>({
+    checked: false,
+    isNative: false,
+    granted: false,
+    hasSensor: false,
+    tracking: false,
+  });
+  const [enablingNativeSteps, setEnablingNativeSteps] = useState(false);
+
+  const persistStepsRef = useRef<
+    (nextSteps: number, nextWater: number) => Promise<void>
+  >(async () => {});
+  const stepsValRef = useRef(0);
+  const waterValRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -863,6 +893,105 @@ export function TodayDashboard({
     }
   }
 
+  async function handleEnableNativeSteps() {
+    setEnablingNativeSteps(true);
+    setErrorBanner(null);
+    try {
+      const granted = await requestNativeStepPermissions();
+      if (!granted) {
+        setNativeStepsStatus((prev) => ({
+          ...prev,
+          checked: true,
+          granted: false,
+        }));
+        setErrorBanner(
+          "Please allow Physical Activity permission in Android Settings to track steps 24/7."
+        );
+        return;
+      }
+      const started = await startNativeBackgroundSteps();
+      const status = await getNativeStepStatus();
+      setNativeStepsStatus({
+        checked: true,
+        isNative: status.isNative,
+        granted: status.granted,
+        hasSensor: status.hasSensor,
+        tracking: started.started || status.tracking,
+      });
+      const syncedSteps = Math.max(started.steps || 0, status.steps || 0);
+      if (isViewingToday && syncedSteps > steps) {
+        await persistStepAndWater(syncedSteps, waterMl);
+      }
+    } catch {
+      setErrorBanner("Could not enable background step tracking right now.");
+    } finally {
+      setEnablingNativeSteps(false);
+    }
+  }
+
+  useEffect(() => {
+    persistStepsRef.current = persistStepAndWater;
+    stepsValRef.current = steps;
+    waterValRef.current = waterMl;
+  });
+
+  useEffect(() => {
+    if (!isViewingToday) return;
+    let active = true;
+    let removeListener: (() => void) | null = null;
+
+    async function initNativeSteps() {
+      const status = await getNativeStepStatus();
+      if (!active) return;
+      if (!status.isNative) {
+        setNativeStepsStatus({
+          checked: true,
+          isNative: false,
+          granted: false,
+          hasSensor: false,
+          tracking: false,
+        });
+        return;
+      }
+
+      let tracking = status.tracking;
+      let latestSteps = status.steps;
+      if (status.hasSensor && status.granted && !status.tracking) {
+        const started = await startNativeBackgroundSteps();
+        if (!active) return;
+        tracking = started.started;
+        latestSteps = Math.max(latestSteps, started.steps);
+      }
+
+      setNativeStepsStatus({
+        checked: true,
+        isNative: true,
+        granted: status.granted,
+        hasSensor: status.hasSensor,
+        tracking,
+      });
+
+      if (status.hasSensor && status.granted && latestSteps > stepsValRef.current) {
+        void persistStepsRef.current(latestSteps, waterValRef.current);
+      }
+
+      if (status.hasSensor && status.granted) {
+        removeListener = await addNativeStepsListener((data) => {
+          if (!active) return;
+          if (data.date === todayDate && data.steps > stepsValRef.current) {
+            void persistStepsRef.current(data.steps, waterValRef.current);
+          }
+        });
+      }
+    }
+
+    void initNativeSteps();
+    return () => {
+      active = false;
+      if (removeListener) removeListener();
+    };
+  }, [isViewingToday, todayDate]);
+
   function handleAddWalkSteps() {
     if (previewAddedSteps <= 0) return;
     void persistStepAndWater(steps + previewAddedSteps, waterMl);
@@ -904,6 +1033,7 @@ export function TodayDashboard({
     try {
       await deleteMealOfflineFirst(supabase, userId, id);
       setMeals((prev) => prev.filter((m) => m.id !== id));
+      setSelectedMealForEdit((prev) => (prev?.id === id ? null : prev));
       await refreshPendingCount();
     } catch {
       setErrorBanner("Could not delete meal.");
@@ -920,6 +1050,9 @@ export function TodayDashboard({
     }
     setMeals((prev) =>
       prev.map((m) => (m.id === meal.id ? res.updatedMeal : m))
+    );
+    setSelectedMealForEdit((prev) =>
+      prev?.id === meal.id ? res.updatedMeal : prev
     );
     await updateMealOfflineFirst(supabase, {
       ...res.updatedMeal,
@@ -1801,10 +1934,10 @@ export function TodayDashboard({
                         );
                         const isExpanded = Boolean(expandedSlots[slot]);
                         const visibleSlotMeals =
-                          slotMeals.length > 3 && !isExpanded
-                            ? slotMeals.slice(0, 3)
+                          slotMeals.length > 4 && !isExpanded
+                            ? slotMeals.slice(0, 4)
                             : slotMeals;
-                        const hiddenCount = Math.max(0, slotMeals.length - 3);
+                        const hiddenCount = Math.max(0, slotMeals.length - 4);
 
                         return (
                           <div key={slot} className="px-4 py-3">
@@ -1846,9 +1979,15 @@ export function TodayDashboard({
 
                             <ul className="mt-2.5 divide-y divide-[var(--border-card)]/60 border-t border-[var(--border-card)]/60 pt-1">
                               {visibleSlotMeals.map((item) => {
+                                const resolvedName =
+                                  item.food_name ||
+                                  (item as unknown as { name?: string }).name ||
+                                  (item as unknown as { dish_name?: string })
+                                    .dish_name ||
+                                  "Logged food";
                                 const rawP = Number(item.protein_g || 0);
                                 const itemBv = getProteinBioavailability(
-                                  item.food_name,
+                                  resolvedName,
                                   null,
                                   rawP,
                                   Number(item.carbs_g || 0),
@@ -1858,17 +1997,13 @@ export function TodayDashboard({
                                 return (
                                   <li
                                     key={item.id}
-                                    onClick={() =>
-                                      router.push(
-                                        `/diary?slot=${slot}&date=${todayDate}`
-                                      )
-                                    }
+                                    onClick={() => setSelectedMealForEdit(item)}
                                     className="flex cursor-pointer items-center justify-between gap-2 rounded-lg py-2 text-xs transition-colors hover:bg-[var(--bg-card)]/60"
                                   >
                                     <div className="min-w-0">
                                       <div className="flex items-center gap-1.5">
                                         <p className="truncate font-semibold">
-                                          {formatFoodDisplayName(item.food_name)}
+                                          {formatFoodDisplayName(resolvedName)}
                                         </p>
                                         <span className="shrink-0 rounded-md border border-[var(--border-card)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--text-muted)]">
                                           {itemBv.friendlyLabel}
@@ -1887,8 +2022,10 @@ export function TodayDashboard({
                                       </div>
                                       <p className="truncate text-[11px] text-[var(--text-muted)]">
                                         {`${item.quantity_label || "1 serving"} · ${Math.round(
+                                          Number(item.kcal || 0)
+                                        )} kcal · ${Math.round(
                                           itemBv.usableProteinG
-                                        )}g Protein`}
+                                        )}g protein`}
                                       </p>
                                     </div>
                                     <div
@@ -1936,7 +2073,7 @@ export function TodayDashboard({
                                 );
                               })}
                             </ul>
-                            {slotMeals.length > 3 && (
+                            {slotMeals.length > 4 && (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -2278,8 +2415,222 @@ export function TodayDashboard({
             </section>
           </div>
 
-          {/* RIGHT COLUMN (lg:col-span-5): Clean Daily Habits Grouped Card */}
-          <div id="daily-habits" className="lg:col-span-5">
+          {/* RIGHT COLUMN (lg:col-span-5): Samsung-Health Steps Card + Daily Habits */}
+          <div id="daily-habits" className="flex flex-col gap-5 lg:col-span-5">
+            {/* Prominent Steps Card */}
+            {(() => {
+              const stepGoal = 10000;
+              const stepPct = Math.min(
+                100,
+                Math.round((steps / stepGoal) * 100)
+              );
+              const stepDistanceKm = computeStepDistanceKm(
+                steps,
+                Number(profile.height_cm) || 170
+              );
+
+              return (
+                <section
+                  id="steps-card"
+                  aria-label="Steps"
+                  className="dm-card p-5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                        <Footprints className="h-4 w-4" />
+                      </span>
+                      <h2 className="text-base font-bold tracking-tight">
+                        Steps
+                      </h2>
+                    </div>
+
+                    {isViewingToday &&
+                    nativeStepsStatus.isNative &&
+                    nativeStepsStatus.hasSensor ? (
+                      nativeStepsStatus.granted && nativeStepsStatus.tracking ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>Auto-tracking ON</span>
+                        </span>
+                      ) : !nativeStepsStatus.granted ? (
+                        <button
+                          type="button"
+                          disabled={enablingNativeSteps}
+                          onClick={() => void handleEnableNativeSteps()}
+                          className="dm-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold"
+                        >
+                          <Footprints className="h-3 w-3" />
+                          <span>
+                            {enablingNativeSteps
+                              ? "Enabling..."
+                              : "Enable 24/7 Steps"}
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                          Goal {stepGoal.toLocaleString("en-IN")}
+                        </span>
+                      )
+                    ) : (
+                      <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                        Goal {stepGoal.toLocaleString("en-IN")}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-3 flex items-end justify-between gap-3">
+                    <div>
+                      <p className="text-3xl font-extrabold tracking-tight tabular-nums">
+                        {steps.toLocaleString("en-IN")}{" "}
+                        <span className="text-sm font-semibold text-[var(--text-muted)]">
+                          steps
+                        </span>
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-bold tabular-nums">
+                        {stepDistanceKm.toFixed(2)} km
+                      </p>
+                      <p className="text-xs font-semibold tabular-nums text-[var(--accent)]">
+                        +{extraStepBurn} kcal
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3">
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                        style={{ width: `${stepPct}%` }}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+                      <span>0</span>
+                      <span>
+                        {stepPct}% of {stepGoal.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setStepsMoreOpen((prev) => !prev)}
+                    className="mt-3 flex w-full items-center justify-between rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)]/60 px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)]"
+                  >
+                    <span>Log / More options</span>
+                    <ChevronDown
+                      className={`h-4 w-4 text-[var(--text-muted)] transition-transform ${
+                        stepsMoreOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {stepsMoreOpen && (
+                    <div className="mt-3 space-y-3 border-t border-[var(--border-card)]/70 pt-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                          Time-to-Steps
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openScanner("steps")}
+                          className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
+                        >
+                          <Camera className="h-3 w-3" />
+                          <span>Scan Step Screenshot</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {WALK_PACES.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => setWalkPace(p.id)}
+                            className={`rounded-xl border px-2 py-1.5 text-[11px] font-medium ${
+                              walkPace === p.id
+                                ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--accent)]"
+                                : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)]"
+                            }`}
+                          >
+                            {p.label} ({p.rate}/m)
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {["15", "30", "60"].map((mins) => (
+                          <button
+                            key={mins}
+                            type="button"
+                            onClick={() => setWalkMinutes(mins)}
+                            className={`rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
+                              walkMinutes === mins
+                                ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+                                : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)]"
+                            }`}
+                          >
+                            {mins}m
+                          </button>
+                        ))}
+                        <input
+                          type="number"
+                          min={1}
+                          max={300}
+                          aria-label="Walk minutes"
+                          value={walkMinutes}
+                          onChange={(e) => setWalkMinutes(e.target.value)}
+                          className="w-14 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-1.5 text-xs font-semibold focus:border-[var(--accent)] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingSteps || previewAddedSteps <= 0}
+                          onClick={handleAddWalkSteps}
+                          className="dm-btn-primary ml-auto inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>
+                            {previewAddedSteps.toLocaleString("en-IN")}
+                          </span>
+                        </button>
+                      </div>
+
+                      <LiveWalkTracker
+                        heightCm={Number(profile.height_cm) || 170}
+                        onStopAndSave={(tracked) =>
+                          void persistStepAndWater(steps + tracked, waterMl)
+                        }
+                      />
+
+                      <form
+                        onSubmit={handleSaveManualSteps}
+                        className="flex items-center gap-2"
+                      >
+                        <input
+                          type="number"
+                          min={0}
+                          max={100000}
+                          value={manualStepsInput}
+                          onChange={(e) => setManualStepsInput(e.target.value)}
+                          placeholder="Set exact steps..."
+                          aria-label="Manual step count"
+                          className="flex-1 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-medium focus:border-[var(--accent)] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={savingSteps}
+                          className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
+                        >
+                          Set Steps
+                        </button>
+                      </form>
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
+
             <section aria-label="Daily habits" className="dm-card p-5">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="text-base font-bold tracking-tight">
@@ -2429,135 +2780,7 @@ export function TodayDashboard({
                   )}
                 </div>
 
-                {/* 2. Steps Row */}
-                <div className="px-4 py-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedHabit((p) => (p === "steps" ? null : "steps"))
-                    }
-                    className="flex w-full items-center justify-between gap-2 text-left"
-                  >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                        <Footprints className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-sm font-bold">Steps</span>
-                        <span className="block text-xs text-[var(--text-muted)]">
-                          {steps.toLocaleString("en-IN")} steps · +
-                          {extraStepBurn} kcal
-                        </span>
-                      </span>
-                    </span>
-                    <ChevronRight
-                      className={`h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform ${
-                        expandedHabit === "steps" ? "rotate-90" : ""
-                      }`}
-                    />
-                  </button>
-
-                  {expandedHabit === "steps" && (
-                    <div className="mt-3 space-y-3 border-t border-[var(--border-card)]/70 pt-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          Time-to-Steps
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => openScanner("steps")}
-                          className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
-                        >
-                          <Camera className="h-3 w-3" />
-                          <span>Scan Step Screenshot</span>
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {WALK_PACES.map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => setWalkPace(p.id)}
-                            className={`rounded-xl border px-2 py-1.5 text-[11px] font-medium ${
-                              walkPace === p.id
-                                ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--accent)]"
-                                : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)]"
-                            }`}
-                          >
-                            {p.label} ({p.rate}/m)
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {["15", "30", "60"].map((mins) => (
-                          <button
-                            key={mins}
-                            type="button"
-                            onClick={() => setWalkMinutes(mins)}
-                            className={`rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
-                              walkMinutes === mins
-                                ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-                                : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-muted)]"
-                            }`}
-                          >
-                            {mins}m
-                          </button>
-                        ))}
-                        <input
-                          type="number"
-                          min={1}
-                          max={300}
-                          aria-label="Walk minutes"
-                          value={walkMinutes}
-                          onChange={(e) => setWalkMinutes(e.target.value)}
-                          className="w-14 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-2 py-1.5 text-xs font-semibold focus:border-[var(--accent)] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          disabled={savingSteps || previewAddedSteps <= 0}
-                          onClick={handleAddWalkSteps}
-                          className="dm-btn-primary ml-auto inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs"
-                        >
-                          <Plus className="h-3 w-3" />
-                          <span>{previewAddedSteps.toLocaleString("en-IN")}</span>
-                        </button>
-                      </div>
-
-                      <LiveWalkTracker
-                        onStopAndSave={(tracked) =>
-                          void persistStepAndWater(steps + tracked, waterMl)
-                        }
-                      />
-
-                      <form
-                        onSubmit={handleSaveManualSteps}
-                        className="flex items-center gap-2"
-                      >
-                        <input
-                          type="number"
-                          min={0}
-                          max={100000}
-                          value={manualStepsInput}
-                          onChange={(e) => setManualStepsInput(e.target.value)}
-                          placeholder="Set exact steps..."
-                          aria-label="Manual step count"
-                          className="flex-1 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-medium focus:border-[var(--accent)] focus:outline-none"
-                        />
-                        <button
-                          type="submit"
-                          disabled={savingSteps}
-                          className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
-                        >
-                          Set Steps
-                        </button>
-                      </form>
-                    </div>
-                  )}
-                </div>
-
-                {/* 3. Today's Workout Row */}
+                {/* 2. Today's Workout Row */}
                 <div className="px-4 py-3">
                   <button
                     type="button"
@@ -3137,15 +3360,155 @@ export function TodayDashboard({
         onStepsScanned={(newSteps) => persistStepAndWater(newSteps, waterMl)}
       />
 
+      {/* Meal Detail & Quick Edit Modal */}
+      {selectedMealForEdit && (() => {
+        const editName =
+          selectedMealForEdit.food_name ||
+          (selectedMealForEdit as unknown as { name?: string }).name ||
+          (selectedMealForEdit as unknown as { dish_name?: string }).dish_name ||
+          "Logged food";
+        const editRawP = Number(selectedMealForEdit.protein_g || 0);
+        const editBv = getProteinBioavailability(
+          editName,
+          null,
+          editRawP,
+          Number(selectedMealForEdit.carbs_g || 0),
+          Number(selectedMealForEdit.fat_g || 0),
+          Number(selectedMealForEdit.kcal || 0)
+        );
+        const editSlotLabel =
+          MEAL_SLOTS.find((s) => s.slot === selectedMealForEdit.meal_slot)
+            ?.label || selectedMealForEdit.meal_slot;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+            onClick={() => setSelectedMealForEdit(null)}
+          >
+            <div
+              className="dm-card w-full max-w-sm p-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                    {editSlotLabel}
+                  </p>
+                  <h2 className="mt-0.5 text-lg font-bold leading-snug">
+                    {formatFoodDisplayName(editName)}
+                  </h2>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    {selectedMealForEdit.quantity_label || "1 serving"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedMealForEdit(null)}
+                  aria-label="Close meal details"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-card)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)]/60 p-2.5 text-center">
+                  <p className="text-[10px] font-medium text-[var(--text-muted)]">
+                    Calories
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-[var(--accent)] tabular-nums">
+                    {Math.round(Number(selectedMealForEdit.kcal || 0))}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)]/60 p-2.5 text-center">
+                  <p className="text-[10px] font-medium text-[var(--text-muted)]">
+                    Protein
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold tabular-nums">
+                    {Math.round(editBv.usableProteinG)}g
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)]/60 p-2.5 text-center">
+                  <p className="text-[10px] font-medium text-[var(--text-muted)]">
+                    Carbs
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold tabular-nums">
+                    {Math.round(Number(selectedMealForEdit.carbs_g || 0))}g
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)]/60 p-2.5 text-center">
+                  <p className="text-[10px] font-medium text-[var(--text-muted)]">
+                    Fat
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold tabular-nums">
+                    {Math.round(Number(selectedMealForEdit.fat_g || 0))}g
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between rounded-xl border border-[var(--border-card)] bg-[var(--bg-page)]/60 px-3 py-2 text-xs">
+                <span className="text-[var(--text-muted)]">
+                  Raw Protein: {Math.round(editRawP)}g ({editBv.friendlyLabel})
+                </span>
+                <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)]">
+                  <button
+                    type="button"
+                    onClick={() => void handleScaleMeal(selectedMealForEdit, -1)}
+                    aria-label="Decrease portion"
+                    className="px-2 py-1 text-[var(--text-muted)] hover:text-[var(--coral)]"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="px-1.5 text-[11px] font-semibold">
+                    Portion
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleScaleMeal(selectedMealForEdit, 1)}
+                    aria-label="Increase portion"
+                    className="px-2 py-1 text-[var(--text-muted)] hover:text-[var(--accent)]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={deletingMealId === selectedMealForEdit.id}
+                  onClick={() => void handleDeleteMeal(selectedMealForEdit.id)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--coral)]/40 bg-[var(--coral)]/10 px-3.5 py-2 text-xs font-semibold text-[var(--coral)] hover:border-[var(--coral)] disabled:opacity-40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Remove</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetSlot = selectedMealForEdit.meal_slot;
+                    setSelectedMealForEdit(null);
+                    router.push(`/diary?slot=${targetSlot}&date=${todayDate}`);
+                  }}
+                  className="dm-btn-primary flex-1 rounded-xl px-4 py-2 text-xs font-semibold"
+                >
+                  Edit in Diary
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Floating Bottom Pill Navbar with Universal + Quick-Add */}
       <BottomNav
         onCameraClick={() => openScanner("meal")}
         onSearchFoodClick={() => openQuickAdd("snack")}
         onAddWaterClick={() => handleWaterDelta(250)}
         onAddStepsClick={() => {
-          setExpandedHabit("steps");
+          setStepsMoreOpen(true);
           document
-            .getElementById("daily-habits")
+            .getElementById("steps-card")
             ?.scrollIntoView({ behavior: "smooth" });
         }}
         onWeightLogged={(w) => setWeightInput(String(w))}

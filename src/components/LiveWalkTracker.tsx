@@ -2,6 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, Navigation, Play, Square } from "lucide-react";
+import {
+  addNativeStepsListener,
+  computeStepDistanceKm,
+  createAdaptiveStepDetector,
+  getNativeTodaySteps,
+  startNativeBackgroundSteps,
+} from "@/lib/nativeSteps";
 
 export const LATEST_GPS_ROUTE_KEY = "kaizen-latest-gps-route";
 
@@ -60,9 +67,13 @@ function normalizeRoutePoints(pts: LatLng[]): Array<[number, number]> {
 
 interface LiveWalkTrackerProps {
   onStopAndSave: (trackedSteps: number) => void;
+  heightCm?: number | null;
 }
 
-export function LiveWalkTracker({ onStopAndSave }: LiveWalkTrackerProps) {
+export function LiveWalkTracker({
+  onStopAndSave,
+  heightCm,
+}: LiveWalkTrackerProps) {
   const [active, setActive] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [sensorSteps, setSensorSteps] = useState(0);
@@ -73,9 +84,8 @@ export function LiveWalkTracker({ onStopAndSave }: LiveWalkTrackerProps) {
   const watchIdRef = useRef<number | null>(null);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const lastPointRef = useRef<LatLng | null>(null);
-  const lastStepTsRef = useRef<number>(0);
-  const prevMagRef = useRef<number>(9.8);
-  const motionAttachedRef = useRef(false);
+  const nativeStartStepsRef = useRef<number | null>(null);
+  const nativeCleanupRef = useRef<(() => void) | null>(null);
 
   const cleanupSensors = useCallback(() => {
     if (watchIdRef.current !== null && typeof navigator !== "undefined") {
@@ -85,6 +95,10 @@ export function LiveWalkTracker({ onStopAndSave }: LiveWalkTrackerProps) {
     if (wakeLockRef.current) {
       void wakeLockRef.current.release().catch(() => {});
       wakeLockRef.current = null;
+    }
+    if (nativeCleanupRef.current) {
+      nativeCleanupRef.current();
+      nativeCleanupRef.current = null;
     }
   }, []);
 
@@ -105,43 +119,30 @@ export function LiveWalkTracker({ onStopAndSave }: LiveWalkTrackerProps) {
   useEffect(() => {
     if (!active || typeof window === "undefined") return;
 
-    function handleMotion(e: DeviceMotionEvent) {
-      const acc = e.accelerationIncludingGravity || e.acceleration;
-      if (!acc) return;
-      const x = Number(acc.x || 0);
-      const y = Number(acc.y || 0);
-      const z = Number(acc.z || 0);
-      const mag = Math.sqrt(x * x + y * y + z * z);
-
-      // Detect cadence peak above ~11.4 m/s^2 with 360ms refractory window
-      const now = Date.now();
-      if (
-        mag > 11.4 &&
-        prevMagRef.current <= 11.4 &&
-        now - lastStepTsRef.current > 360
-      ) {
-        lastStepTsRef.current = now;
+    const handleMotion = createAdaptiveStepDetector(() => {
+      if (nativeStartStepsRef.current === null) {
         setSensorSteps((s) => s + 1);
       }
-      prevMagRef.current = mag;
-    }
+    });
 
     window.addEventListener("devicemotion", handleMotion);
-    motionAttachedRef.current = true;
     return () => {
       window.removeEventListener("devicemotion", handleMotion);
-      motionAttachedRef.current = false;
     };
   }, [active]);
 
   const effectiveSteps = Math.max(sensorSteps, Math.round(distanceKm * 1312));
+  const displayDistanceKm =
+    distanceKm >= 0.01
+      ? distanceKm
+      : computeStepDistanceKm(effectiveSteps, heightCm);
   const paceStr = useMemo(() => {
-    if (distanceKm < 0.04 || elapsedSec < 10) return "--:--";
-    const minsPerKm = elapsedSec / 60 / distanceKm;
+    if (displayDistanceKm < 0.04 || elapsedSec < 10) return "--:--";
+    const minsPerKm = elapsedSec / 60 / displayDistanceKm;
     const m = Math.floor(minsPerKm);
     const s = Math.round((minsPerKm - m) * 60);
     return `${m}:${String(s === 60 ? 59 : s).padStart(2, "0")}/km`;
-  }, [distanceKm, elapsedSec]);
+  }, [displayDistanceKm, elapsedSec]);
 
   const normalizedSvg = useMemo(
     () => normalizeRoutePoints(routePts),
@@ -155,6 +156,22 @@ export function LiveWalkTracker({ onStopAndSave }: LiveWalkTrackerProps) {
     setDistanceKm(0);
     setRoutePts([]);
     lastPointRef.current = null;
+    nativeStartStepsRef.current = null;
+
+    // Prefer Android hardware Sensor.TYPE_STEP_COUNTER delta when running in APK
+    const nativeSnapshot = await getNativeTodaySteps();
+    if (nativeSnapshot) {
+      await startNativeBackgroundSteps();
+      nativeStartStepsRef.current = nativeSnapshot.steps;
+      const removeListener = await addNativeStepsListener((upd) => {
+        if (nativeStartStepsRef.current !== null) {
+          setSensorSteps(Math.max(0, upd.steps - nativeStartStepsRef.current));
+        }
+      });
+      if (removeListener) {
+        nativeCleanupRef.current = removeListener;
+      }
+    }
 
     // Request iOS 13+ motion permission inside direct user gesture if present
     if (typeof window !== "undefined" && "DeviceMotionEvent" in window) {
@@ -233,7 +250,7 @@ export function LiveWalkTracker({ onStopAndSave }: LiveWalkTrackerProps) {
     if (normalizedSvg.length >= 2) {
       const payload: SavedGpsRoute = {
         points: normalizedSvg,
-        distanceKm: Number(distanceKm.toFixed(2)),
+        distanceKm: Number(displayDistanceKm.toFixed(2)),
         durationSec: elapsedSec,
         paceStr,
         steps: effectiveSteps,
@@ -249,7 +266,7 @@ export function LiveWalkTracker({ onStopAndSave }: LiveWalkTrackerProps) {
     if (effectiveSteps > 0) {
       onStopAndSave(effectiveSteps);
       setStatusNote(
-        `Saved +${effectiveSteps.toLocaleString("en-IN")} tracked steps (${distanceKm.toFixed(2)} km).`
+        `Saved +${effectiveSteps.toLocaleString("en-IN")} tracked steps (${displayDistanceKm.toFixed(2)} km).`
       );
     } else {
       setStatusNote("Session ended (no movement detected).");
@@ -310,7 +327,9 @@ export function LiveWalkTracker({ onStopAndSave }: LiveWalkTrackerProps) {
               <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
                 Distance
               </p>
-              <p className="text-sm font-bold">{distanceKm.toFixed(2)} km</p>
+              <p className="text-sm font-bold">
+                {displayDistanceKm.toFixed(2)} km
+              </p>
             </div>
             <div>
               <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
