@@ -49,6 +49,11 @@ jobs:
         run: |
           set -euo pipefail
 
+          KAIZEN_KEYSTORE_PASSWORD="$(printf '%s' "$KAIZEN_KEYSTORE_PASSWORD" | tr -d '\r\n')"
+          KAIZEN_KEY_ALIAS="$(printf '%s' "$KAIZEN_KEY_ALIAS" | tr -d '\r\n' | xargs)"
+          KAIZEN_KEY_PASSWORD="$(printf '%s' "$KAIZEN_KEY_PASSWORD" | tr -d '\r\n')"
+          export KAIZEN_KEYSTORE_PASSWORD KAIZEN_KEY_ALIAS KAIZEN_KEY_PASSWORD
+
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$KAIZEN_KEYSTORE_PASSWORD" ] || [ -z "$KAIZEN_KEY_ALIAS" ] || [ -z "$KAIZEN_KEY_PASSWORD" ]; then
             echo "Error: Missing required signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Refusing to build a debug APK." >&2
             exit 1
@@ -63,9 +68,25 @@ jobs:
             exit 1
           fi
 
-          if ! keytool -list -keystore app/kaizen-release.jks -alias "$KAIZEN_KEY_ALIAS" -storepass "$KAIZEN_KEYSTORE_PASSWORD" > /dev/null; then
-            echo "Error: Keystore verification failed for alias '$KAIZEN_KEY_ALIAS'. Check ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS." >&2
+          JKS_SIZE="$(wc -c < app/kaizen-release.jks | tr -d '[:space:]')"
+          echo "Decoded app/kaizen-release.jks size: ${JKS_SIZE} bytes"
+
+          if ! LIST_OUT="$(keytool -list -keystore app/kaizen-release.jks -storepass "$KAIZEN_KEYSTORE_PASSWORD" 2>&1)"; then
+            echo "Error: keytool -list failed on app/kaizen-release.jks:" >&2
+            echo "$LIST_OUT" >&2
             exit 1
+          fi
+
+          if ! printf '%s\n' "$LIST_OUT" | grep -Fq "${KAIZEN_KEY_ALIAS},"; then
+            DETECTED_ALIAS="$(printf '%s\n' "$LIST_OUT" | awk -F',' '/PrivateKeyEntry/ {gsub(/^[ \t]+|[ \t]+$/, "", $1); print $1; exit}')"
+            if [ -n "$DETECTED_ALIAS" ]; then
+              echo "Alias '$KAIZEN_KEY_ALIAS' not matched directly; auto-detected PrivateKeyEntry alias: '$DETECTED_ALIAS'"
+              export KAIZEN_KEY_ALIAS="$DETECTED_ALIAS"
+            else
+              echo "Error: Configured alias not found and no PrivateKeyEntry entry present in keystore:" >&2
+              echo "$LIST_OUT" >&2
+              exit 1
+            fi
           fi
 
           export KAIZEN_KEYSTORE_FILE="${{ github.workspace }}/android/app/kaizen-release.jks"
