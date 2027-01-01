@@ -91,10 +91,11 @@ import {
   addAppResumeListener,
   addNativeStepsListener,
   computeStepDistanceKm,
-  getNativeStepStatus,
-  getNativeTodaySteps,
+  connectHealthConnect,
   requestNativeStepPermissions,
   startNativeBackgroundSteps,
+  syncBestAvailableSteps,
+  type StepTrackingSource,
 } from "@/lib/nativeSteps";
 import { LeagueBadge, normalizeLeagueTier } from "@/components/LeagueBadge";
 import { PawCoinIcon } from "@/components/PawCoinIcon";
@@ -410,17 +411,26 @@ export function TodayDashboard({
   const [nativeStepsStatus, setNativeStepsStatus] = useState<{
     checked: boolean;
     isNative: boolean;
+    source: StepTrackingSource;
+    hcAvailable: boolean;
+    hcAuthorized: boolean;
     granted: boolean;
     hasSensor: boolean;
     tracking: boolean;
+    hcDistanceKm: number | null;
   }>({
     checked: false,
     isNative: false,
+    source: "none",
+    hcAvailable: false,
+    hcAuthorized: false,
     granted: false,
     hasSensor: false,
     tracking: false,
+    hcDistanceKm: null,
   });
   const [enablingNativeSteps, setEnablingNativeSteps] = useState(false);
+  const [connectingHealthConnect, setConnectingHealthConnect] = useState(false);
 
   const persistStepsRef = useRef<
     (nextSteps: number, nextWater: number) => Promise<void>
@@ -880,6 +890,49 @@ export function TodayDashboard({
     }
   }
 
+  async function handleConnectHealthConnect() {
+    setConnectingHealthConnect(true);
+    setErrorBanner(null);
+    try {
+      const res = await connectHealthConnect();
+      const merged = await syncBestAvailableSteps(
+        Math.max(stepsValRef.current, res.steps)
+      );
+      setNativeStepsStatus({
+        checked: true,
+        isNative: merged.isNative,
+        source: merged.source,
+        hcAvailable: merged.healthConnectAvailable,
+        hcAuthorized: merged.healthConnectAuthorized,
+        granted: merged.hardwareGranted,
+        hasSensor: merged.hardwareHasSensor,
+        tracking: merged.hardwareTracking,
+        hcDistanceKm: merged.distanceKm,
+      });
+
+      if (!res.available) {
+        setErrorBanner(
+          "Health Connect is not available on this device — using phone hardware sensor."
+        );
+        return;
+      }
+      if (!res.authorized) {
+        setErrorBanner(
+          "Health Connect permission was not granted — using phone hardware sensor fallback."
+        );
+        return;
+      }
+
+      if (isViewingToday && merged.steps > steps) {
+        await persistStepAndWater(merged.steps, waterMl);
+      }
+    } catch {
+      setErrorBanner("Could not connect to Health Connect right now.");
+    } finally {
+      setConnectingHealthConnect(false);
+    }
+  }
+
   async function handleEnableNativeSteps() {
     setEnablingNativeSteps(true);
     setErrorBanner(null);
@@ -897,17 +950,22 @@ export function TodayDashboard({
         return;
       }
       const started = await startNativeBackgroundSteps();
-      const status = await getNativeStepStatus();
+      const merged = await syncBestAvailableSteps(
+        Math.max(stepsValRef.current, started.steps || 0)
+      );
       setNativeStepsStatus({
         checked: true,
-        isNative: status.isNative,
-        granted: status.granted,
-        hasSensor: status.hasSensor,
-        tracking: started.started || status.tracking,
+        isNative: merged.isNative,
+        source: merged.source,
+        hcAvailable: merged.healthConnectAvailable,
+        hcAuthorized: merged.healthConnectAuthorized,
+        granted: merged.hardwareGranted,
+        hasSensor: merged.hardwareHasSensor,
+        tracking: started.started || merged.hardwareTracking,
+        hcDistanceKm: merged.distanceKm,
       });
-      const syncedSteps = Math.max(started.steps || 0, status.steps || 0);
-      if (isViewingToday && syncedSteps > steps) {
-        await persistStepAndWater(syncedSteps, waterMl);
+      if (isViewingToday && merged.steps > steps) {
+        await persistStepAndWater(merged.steps, waterMl);
       }
     } catch {
       setErrorBanner("Could not enable background step tracking right now.");
@@ -929,30 +987,49 @@ export function TodayDashboard({
     let removeResumeListener: (() => void) | null = null;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
 
-    async function pullLatestNativeSteps() {
-      const snap = await getNativeTodaySteps();
-      if (!active || !snap) return;
-      if (snap.date === todayDate && snap.steps > stepsValRef.current) {
-        void persistStepsRef.current(snap.steps, waterValRef.current);
+    async function refreshHybridSteps() {
+      const merged = await syncBestAvailableSteps(stepsValRef.current);
+      if (!active || !merged.isNative) return;
+      setNativeStepsStatus({
+        checked: true,
+        isNative: true,
+        source: merged.source,
+        hcAvailable: merged.healthConnectAvailable,
+        hcAuthorized: merged.healthConnectAuthorized,
+        granted: merged.hardwareGranted,
+        hasSensor: merged.hardwareHasSensor,
+        tracking: merged.hardwareTracking,
+        hcDistanceKm: merged.distanceKm,
+      });
+      if (merged.date === todayDate && merged.steps > stepsValRef.current) {
+        void persistStepsRef.current(merged.steps, waterValRef.current);
       }
     }
 
     async function initNativeSteps() {
-      let status = await getNativeStepStatus();
+      let merged = await syncBestAvailableSteps(stepsValRef.current);
       if (!active) return;
-      if (!status.isNative) {
+      if (!merged.isNative) {
         setNativeStepsStatus({
           checked: true,
           isNative: false,
+          source: "none",
+          hcAvailable: false,
+          hcAuthorized: false,
           granted: false,
           hasSensor: false,
           tracking: false,
+          hcDistanceKm: null,
         });
         return;
       }
 
-      // Auto-request physical activity permission on launch once per session
-      if (status.hasSensor && !status.granted) {
+      // Auto-request fallback hardware step permission on launch once per session
+      if (
+        !merged.healthConnectAuthorized &&
+        merged.hardwareHasSensor &&
+        !merged.hardwareGranted
+      ) {
         let alreadyAsked = false;
         try {
           alreadyAsked =
@@ -969,57 +1046,46 @@ export function TodayDashboard({
           const grantedNow = await requestNativeStepPermissions();
           if (!active) return;
           if (grantedNow) {
-            status = await getNativeStepStatus();
+            await startNativeBackgroundSteps();
+            merged = await syncBestAvailableSteps(stepsValRef.current);
             if (!active) return;
           }
         }
       }
 
-      let tracking = status.tracking;
-      let latestSteps = status.steps;
-      if (status.hasSensor && status.granted) {
-        const started = await startNativeBackgroundSteps();
-        if (!active) return;
-        tracking = started.started || status.tracking;
-        latestSteps = Math.max(latestSteps, started.steps);
-      }
-
       setNativeStepsStatus({
         checked: true,
         isNative: true,
-        granted: status.granted,
-        hasSensor: status.hasSensor,
-        tracking,
+        source: merged.source,
+        hcAvailable: merged.healthConnectAvailable,
+        hcAuthorized: merged.healthConnectAuthorized,
+        granted: merged.hardwareGranted,
+        hasSensor: merged.hardwareHasSensor,
+        tracking: merged.hardwareTracking,
+        hcDistanceKm: merged.distanceKm,
       });
 
-      if (status.hasSensor && status.granted && latestSteps > stepsValRef.current) {
-        void persistStepsRef.current(latestSteps, waterValRef.current);
+      if (merged.date === todayDate && merged.steps > stepsValRef.current) {
+        void persistStepsRef.current(merged.steps, waterValRef.current);
       }
 
-      if (status.hasSensor && status.granted) {
+      if (merged.hardwareHasSensor && merged.hardwareGranted) {
         removeStepsListener = await addNativeStepsListener((data) => {
           if (!active) return;
           if (data.date === todayDate && data.steps > stepsValRef.current) {
             void persistStepsRef.current(data.steps, waterValRef.current);
           }
         });
-
-        removeResumeListener = await addAppResumeListener(() => {
-          if (!active) return;
-          void startNativeBackgroundSteps().then((res) => {
-            if (!active) return;
-            if (res.date === todayDate && res.steps > stepsValRef.current) {
-              void persistStepsRef.current(res.steps, waterValRef.current);
-            } else {
-              void pullLatestNativeSteps();
-            }
-          });
-        });
-
-        pollTimer = setInterval(() => {
-          if (active) void pullLatestNativeSteps();
-        }, 4000);
       }
+
+      removeResumeListener = await addAppResumeListener(() => {
+        if (!active) return;
+        void refreshHybridSteps();
+      });
+
+      pollTimer = setInterval(() => {
+        if (active) void refreshHybridSteps();
+      }, 12000);
     }
 
     void initNativeSteps();
@@ -2468,10 +2534,16 @@ export function TodayDashboard({
                 100,
                 Math.round((steps / stepGoal) * 100)
               );
-              const stepDistanceKm = computeStepDistanceKm(
+              const fallbackDistKm = computeStepDistanceKm(
                 steps,
                 Number(profile.height_cm) || 170
               );
+              const stepDistanceKm =
+                nativeStepsStatus.hcAuthorized &&
+                nativeStepsStatus.hcDistanceKm &&
+                nativeStepsStatus.hcDistanceKm > 0
+                  ? Math.max(nativeStepsStatus.hcDistanceKm, fallbackDistKm)
+                  : fallbackDistKm;
 
               return (
                 <section
@@ -2479,7 +2551,7 @@ export function TodayDashboard({
                   aria-label="Steps"
                   className="dm-card p-5"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
                         <Footprints className="h-4 w-4" />
@@ -2489,15 +2561,35 @@ export function TodayDashboard({
                       </h2>
                     </div>
 
-                    {isViewingToday &&
-                    nativeStepsStatus.isNative &&
-                    nativeStepsStatus.hasSensor ? (
-                      nativeStepsStatus.granted && nativeStepsStatus.tracking ? (
+                    {isViewingToday && nativeStepsStatus.isNative ? (
+                      nativeStepsStatus.hcAuthorized ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
                           <CheckCircle2 className="h-3 w-3" />
-                          <span>24/7 Auto-tracking ON</span>
+                          <span>Auto-synced · Health Connect</span>
                         </span>
-                      ) : !nativeStepsStatus.granted ? (
+                      ) : nativeStepsStatus.hcAvailable ? (
+                        <button
+                          type="button"
+                          disabled={connectingHealthConnect}
+                          onClick={() => void handleConnectHealthConnect()}
+                          className="dm-btn-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold"
+                        >
+                          <Footprints className="h-3 w-3" />
+                          <span>
+                            {connectingHealthConnect
+                              ? "Connecting..."
+                              : "Sync Phone / Samsung Steps"}
+                          </span>
+                        </button>
+                      ) : nativeStepsStatus.hasSensor &&
+                        nativeStepsStatus.granted &&
+                        nativeStepsStatus.tracking ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>Auto-tracking · Hardware Sensor</span>
+                        </span>
+                      ) : nativeStepsStatus.hasSensor &&
+                        !nativeStepsStatus.granted ? (
                         <button
                           type="button"
                           disabled={enablingNativeSteps}
@@ -2522,6 +2614,19 @@ export function TodayDashboard({
                       </span>
                     )}
                   </div>
+
+                  {isViewingToday &&
+                    nativeStepsStatus.isNative &&
+                    nativeStepsStatus.hcAvailable &&
+                    !nativeStepsStatus.hcAuthorized &&
+                    nativeStepsStatus.hasSensor &&
+                    nativeStepsStatus.granted &&
+                    nativeStepsStatus.tracking && (
+                      <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>Auto-tracking · Hardware Sensor</span>
+                      </p>
+                    )}
 
                   {nativeStepsStatus.checked && !nativeStepsStatus.isNative && (
                     <p className="mt-2 text-[11px] text-[var(--text-muted)]">

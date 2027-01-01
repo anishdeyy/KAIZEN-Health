@@ -4,4 +4,5 @@
     <string name="title_activity_main">KAIZEN</string>
     <string name="package_name">com.kaizen.health</string>
     <string name="custom_url_scheme">com.kaizen.health</string>
+    <string name="health_connect_privacy_policy_url">https://kaizen-health-six.vercel.app/privacy</string>
 </resources>
