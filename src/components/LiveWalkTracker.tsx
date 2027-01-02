@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
-import { MapPin, Navigation, Play, Square } from "lucide-react";
+import { MapPin, Navigation, Pause, Play, Square } from "lucide-react";
 import {
   formatWalkDuration,
   LATEST_GPS_ROUTE_KEY,
   useLiveWalk,
   type SavedGpsRoute,
 } from "@/components/LiveWalkProvider";
+import { formatShortWalkDistance } from "@/lib/nativeSteps";
 
 export { LATEST_GPS_ROUTE_KEY, type SavedGpsRoute };
 
@@ -22,6 +23,7 @@ export function LiveWalkTracker({
 }: LiveWalkTrackerProps) {
   const {
     isRunning,
+    isPaused,
     usingNativeService,
     elapsedSeconds,
     effectiveSteps,
@@ -31,6 +33,8 @@ export function LiveWalkTracker({
     statusNote,
     setPreferredHeightCm,
     startWalk,
+    pauseWalk,
+    resumeWalk,
     stopWalk,
   } = useLiveWalk();
 
@@ -52,7 +56,11 @@ export function LiveWalkTracker({
         </div>
         {isRunning && (
           <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-bold text-[var(--accent)]">
-            {usingNativeService ? "24/7 BACKGROUND ACTIVE" : "LIVE"}
+            {isPaused
+              ? "PAUSED"
+              : usingNativeService
+                ? "LOCK-SCREEN ACTIVE"
+                : "LIVE"}
           </span>
         )}
       </div>
@@ -70,17 +78,39 @@ export function LiveWalkTracker({
           <span>Start Live Walk / Run</span>
         </button>
       ) : (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            void stopWalk((steps, synced) => onStopAndSave(steps, synced));
-          }}
-          className="relative z-10 mt-3 flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[var(--coral)] px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
-        >
-          <Square className="h-4 w-4 fill-current" />
-          <span>Stop &amp; Save</span>
-        </button>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void (isPaused ? resumeWalk() : pauseWalk());
+            }}
+            className="relative z-10 flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-page)] px-4 py-3 text-sm font-bold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)]"
+          >
+            {isPaused ? (
+              <>
+                <Play className="h-4 w-4 fill-current text-[var(--accent)]" />
+                <span>Resume</span>
+              </>
+            ) : (
+              <>
+                <Pause className="h-4 w-4" />
+                <span>Pause</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void stopWalk((steps, synced) => onStopAndSave(steps, synced));
+            }}
+            className="relative z-10 flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[var(--coral)] px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
+          >
+            <Square className="h-4 w-4 fill-current" />
+            <span>Stop &amp; Save</span>
+          </button>
+        </div>
       )}
 
       {isRunning && (
@@ -107,7 +137,7 @@ export function LiveWalkTracker({
                 Distance
               </p>
               <p className="text-sm font-bold">
-                {displayDistanceKm.toFixed(2)} km
+                {formatShortWalkDistance(displayDistanceKm)}
               </p>
             </div>
             <div>

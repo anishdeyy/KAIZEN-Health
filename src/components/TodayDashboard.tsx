@@ -92,6 +92,8 @@ import {
   addNativeStepsListener,
   computeStepDistanceKm,
   connectHealthConnect,
+  consumePendingWalkSave,
+  formatShortWalkDistance,
   getNativeLiveWalkState,
   requestBatteryOptimizationExemption,
   requestNativeStepPermissions,
@@ -421,6 +423,7 @@ export function TodayDashboard({
     hcAvailable: boolean;
     hcAuthorized: boolean;
     granted: boolean;
+    notificationsGranted: boolean;
     batteryOptimizationIgnored: boolean;
     hasSensor: boolean;
     tracking: boolean;
@@ -432,6 +435,7 @@ export function TodayDashboard({
     hcAvailable: false,
     hcAuthorized: false,
     granted: false,
+    notificationsGranted: true,
     batteryOptimizationIgnored: true,
     hasSensor: false,
     tracking: false,
@@ -915,6 +919,7 @@ export function TodayDashboard({
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
         granted: merged.hardwareGranted,
+        notificationsGranted: merged.notificationsGranted,
         batteryOptimizationIgnored: merged.batteryOptimizationIgnored,
         hasSensor: merged.hardwareHasSensor,
         tracking: merged.hardwareTracking,
@@ -974,6 +979,7 @@ export function TodayDashboard({
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
         granted: merged.hardwareGranted,
+        notificationsGranted: merged.notificationsGranted,
         batteryOptimizationIgnored: merged.batteryOptimizationIgnored,
         hasSensor: merged.hardwareHasSensor,
         tracking: started.started || merged.hardwareTracking,
@@ -1022,7 +1028,28 @@ export function TodayDashboard({
       }, 2000);
     };
 
+    async function applyPendingWalkIfAny() {
+      const pending = await consumePendingWalkSave();
+      if (!active || !pending) return;
+      const mergedPending = Math.max(stepsValRef.current, pending.todaySteps);
+      if (pending.date === todayDate && mergedPending > stepsValRef.current) {
+        setSteps(mergedPending);
+        setManualStepsInput(String(mergedPending));
+        stepsValRef.current = mergedPending;
+        try {
+          localStorage.setItem(
+            `kaizen-live-steps-${userId}-${todayDate}`,
+            String(mergedPending)
+          );
+        } catch {
+          // ignore
+        }
+        void persistStepsRef.current(mergedPending, waterValRef.current);
+      }
+    }
+
     async function refreshHybridSteps() {
+      await applyPendingWalkIfAny();
       let cachedLocalSteps = 0;
       try {
         cachedLocalSteps = Number(
@@ -1042,6 +1069,7 @@ export function TodayDashboard({
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
         granted: merged.hardwareGranted,
+        notificationsGranted: merged.notificationsGranted,
         batteryOptimizationIgnored: merged.batteryOptimizationIgnored,
         hasSensor: merged.hardwareHasSensor,
         tracking: merged.hardwareTracking,
@@ -1055,6 +1083,7 @@ export function TodayDashboard({
     }
 
     async function initNativeSteps() {
+      await applyPendingWalkIfAny();
       let cachedLocalSteps = 0;
       try {
         cachedLocalSteps = Number(
@@ -1076,6 +1105,7 @@ export function TodayDashboard({
           hcAvailable: false,
           hcAuthorized: false,
           granted: false,
+          notificationsGranted: true,
           batteryOptimizationIgnored: true,
           hasSensor: false,
           tracking: false,
@@ -1084,8 +1114,11 @@ export function TodayDashboard({
         return;
       }
 
-      // Auto-request Physical Activity permission on launch once per session
-      if (merged.hardwareHasSensor && !merged.hardwareGranted) {
+      // Auto-request Physical Activity + Notifications permissions once per session
+      if (
+        merged.hardwareHasSensor &&
+        (!merged.hardwareGranted || !merged.notificationsGranted)
+      ) {
         let alreadyAsked = false;
         try {
           alreadyAsked =
@@ -1128,6 +1161,7 @@ export function TodayDashboard({
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
         granted: merged.hardwareGranted,
+        notificationsGranted: merged.notificationsGranted,
         batteryOptimizationIgnored: merged.batteryOptimizationIgnored,
         hasSensor: merged.hardwareHasSensor,
         tracking: merged.hardwareTracking,
@@ -1148,6 +1182,9 @@ export function TodayDashboard({
             setManualStepsInput(String(data.steps));
             stepsValRef.current = data.steps;
             scheduleStepPersist(data.steps);
+          }
+          if (data.stoppedFromNotification) {
+            void applyPendingWalkIfAny();
           }
         });
       }
@@ -2715,12 +2752,15 @@ export function TodayDashboard({
                   {isViewingToday &&
                     nativeStepsStatus.isNative &&
                     ((nativeStepsStatus.hasSensor && !nativeStepsStatus.granted) ||
+                      !nativeStepsStatus.notificationsGranted ||
                       !nativeStepsStatus.batteryOptimizationIgnored) && (
                       <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-3 py-2">
                         <span className="text-[11px] font-medium text-[var(--text-primary)]">
                           {!nativeStepsStatus.granted
                             ? "Allow activity access for 24/7 step counting"
-                            : "Allow unrestricted battery so steps never pause"}
+                            : !nativeStepsStatus.notificationsGranted
+                              ? "Allow notifications for lock-screen controls"
+                              : "Allow unrestricted battery so steps never pause"}
                         </span>
                         <button
                           type="button"
@@ -2746,7 +2786,7 @@ export function TodayDashboard({
                     </div>
                     <div className="text-right">
                       <p className="text-sm font-bold tabular-nums">
-                        {stepDistanceKm.toFixed(2)} km
+                        {formatShortWalkDistance(stepDistanceKm)}
                       </p>
                       <p className="text-xs font-semibold tabular-nums text-[var(--accent)]">
                         +{extraStepBurn} kcal
@@ -2776,7 +2816,8 @@ export function TodayDashboard({
                       className="mt-3 flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3 py-2 text-left text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/15"
                     >
                       <span className="truncate tabular-nums">
-                        Live Walk · {formatWalkDuration(liveWalk.elapsedSeconds)} ·{" "}
+                        {liveWalk.isPaused ? "Live Walk (Paused)" : "Live Walk"} ·{" "}
+                        {formatWalkDuration(liveWalk.elapsedSeconds)} ·{" "}
                         {liveWalk.effectiveSteps.toLocaleString("en-IN")} steps
                       </span>
                       <span className="shrink-0 text-[11px] font-bold">

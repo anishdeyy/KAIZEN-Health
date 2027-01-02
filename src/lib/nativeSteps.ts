@@ -4,6 +4,7 @@ import { isCapacitorNative } from "@/lib/nativeGps";
 export interface NativeStepStatus {
   isNative: boolean;
   granted: boolean;
+  notificationsGranted: boolean;
   batteryOptimizationIgnored: boolean;
   hasSensor: boolean;
   tracking: boolean;
@@ -13,6 +14,7 @@ export interface NativeStepStatus {
 
 export interface LiveWalkNativeState {
   active: boolean;
+  paused: boolean;
   startedAtMs: number;
   durationSec: number;
   steps: number;
@@ -23,15 +25,29 @@ export interface LiveWalkNativeState {
   locationGranted: boolean;
 }
 
+export interface PendingWalkSave {
+  hasPending: boolean;
+  date: string;
+  todaySteps: number;
+  steps: number;
+  distanceKm: number;
+  durationSec: number;
+  paceStr: string;
+  routePoints: Array<[number, number]>;
+  savedAtMs: number;
+}
+
 export interface NativeStepsUpdatePayload {
   steps: number;
   date: string;
   walkActive?: boolean;
+  walkPaused?: boolean;
   walkSteps?: number;
   walkDistanceKm?: number;
   walkDurationSec?: number;
   walkPaceStr?: string;
   walkRoutePoints?: Array<[number, number]>;
+  stoppedFromNotification?: boolean;
 }
 
 interface NativeStepCounterPlugin {
@@ -70,6 +86,31 @@ interface NativeStepCounterPlugin {
   }>;
   startLiveWalk(options?: { heightCm?: number }): Promise<{
     active?: boolean;
+    paused?: boolean;
+    startedAtMs?: number;
+    durationSec?: number;
+    steps?: number;
+    gpsDistanceKm?: number;
+    distanceKm?: number;
+    paceStr?: string;
+    routePoints?: string;
+    locationGranted?: boolean;
+  }>;
+  pauseLiveWalk(): Promise<{
+    active?: boolean;
+    paused?: boolean;
+    startedAtMs?: number;
+    durationSec?: number;
+    steps?: number;
+    gpsDistanceKm?: number;
+    distanceKm?: number;
+    paceStr?: string;
+    routePoints?: string;
+    locationGranted?: boolean;
+  }>;
+  resumeLiveWalk(): Promise<{
+    active?: boolean;
+    paused?: boolean;
     startedAtMs?: number;
     durationSec?: number;
     steps?: number;
@@ -81,6 +122,7 @@ interface NativeStepCounterPlugin {
   }>;
   stopLiveWalk(): Promise<{
     active?: boolean;
+    paused?: boolean;
     startedAtMs?: number;
     durationSec?: number;
     steps?: number;
@@ -92,6 +134,7 @@ interface NativeStepCounterPlugin {
   }>;
   getLiveWalkState(): Promise<{
     active?: boolean;
+    paused?: boolean;
     startedAtMs?: number;
     durationSec?: number;
     steps?: number;
@@ -101,17 +144,30 @@ interface NativeStepCounterPlugin {
     routePoints?: string;
     locationGranted?: boolean;
   }>;
+  consumePendingWalkSave(): Promise<{
+    hasPending?: boolean;
+    date?: string;
+    todaySteps?: number;
+    steps?: number;
+    distanceKm?: number;
+    durationSec?: number;
+    paceStr?: string;
+    routePoints?: string;
+    savedAtMs?: number;
+  }>;
   addListener(
     eventName: "stepsUpdated",
     listenerFunc: (data: {
       steps: number;
       date: string;
       walkActive?: boolean;
+      walkPaused?: boolean;
       walkSteps?: number;
       walkDistanceKm?: number;
       walkDurationSec?: number;
       walkPaceStr?: string;
       walkRoutePoints?: string;
+      stoppedFromNotification?: boolean;
     }) => void
   ): Promise<PluginListenerHandle>;
 }
@@ -133,6 +189,7 @@ export async function getNativeStepStatus(): Promise<NativeStepStatus> {
     return {
       isNative: false,
       granted: false,
+      notificationsGranted: true,
       batteryOptimizationIgnored: true,
       hasSensor: false,
       tracking: false,
@@ -145,6 +202,10 @@ export async function getNativeStepStatus(): Promise<NativeStepStatus> {
     return {
       isNative: true,
       granted: Boolean(res.granted),
+      notificationsGranted:
+        res.notificationsGranted === undefined
+          ? true
+          : Boolean(res.notificationsGranted),
       batteryOptimizationIgnored:
         res.batteryOptimizationIgnored === undefined
           ? true
@@ -158,6 +219,7 @@ export async function getNativeStepStatus(): Promise<NativeStepStatus> {
     return {
       isNative: true,
       granted: false,
+      notificationsGranted: true,
       batteryOptimizationIgnored: true,
       hasSensor: false,
       tracking: false,
@@ -255,6 +317,7 @@ export function parseNativeWalkRoute(
 
 function mapNativeWalkPayload(raw: {
   active?: boolean;
+  paused?: boolean;
   startedAtMs?: number;
   durationSec?: number;
   steps?: number;
@@ -266,6 +329,7 @@ function mapNativeWalkPayload(raw: {
 }): LiveWalkNativeState {
   return {
     active: Boolean(raw.active),
+    paused: Boolean(raw.paused),
     startedAtMs: Math.max(0, Number(raw.startedAtMs || 0)),
     durationSec: Math.max(0, Math.round(Number(raw.durationSec || 0))),
     steps: Math.max(0, Math.round(Number(raw.steps || 0))),
@@ -295,6 +359,28 @@ export async function startNativeLiveWalk(
   }
 }
 
+export async function pauseNativeLiveWalk(): Promise<LiveWalkNativeState | null> {
+  const plugin = await getNativeStepPlugin();
+  if (!plugin) return null;
+  try {
+    const res = await plugin.pauseLiveWalk();
+    return mapNativeWalkPayload(res);
+  } catch {
+    return null;
+  }
+}
+
+export async function resumeNativeLiveWalk(): Promise<LiveWalkNativeState | null> {
+  const plugin = await getNativeStepPlugin();
+  if (!plugin) return null;
+  try {
+    const res = await plugin.resumeLiveWalk();
+    return mapNativeWalkPayload(res);
+  } catch {
+    return null;
+  }
+}
+
 export async function stopNativeLiveWalk(): Promise<LiveWalkNativeState | null> {
   const plugin = await getNativeStepPlugin();
   if (!plugin) return null;
@@ -317,6 +403,28 @@ export async function getNativeLiveWalkState(): Promise<LiveWalkNativeState | nu
   }
 }
 
+export async function consumePendingWalkSave(): Promise<PendingWalkSave | null> {
+  const plugin = await getNativeStepPlugin();
+  if (!plugin) return null;
+  try {
+    const res = await plugin.consumePendingWalkSave();
+    if (!res.hasPending) return null;
+    return {
+      hasPending: true,
+      date: String(res.date || getLocalTodayIsoDate()),
+      todaySteps: Math.max(0, Math.round(Number(res.todaySteps || 0))),
+      steps: Math.max(0, Math.round(Number(res.steps || 0))),
+      distanceKm: Math.max(0, Number(res.distanceKm || 0)),
+      durationSec: Math.max(0, Math.round(Number(res.durationSec || 0))),
+      paceStr: String(res.paceStr || "--:--"),
+      routePoints: parseNativeWalkRoute(res.routePoints),
+      savedAtMs: Math.max(0, Number(res.savedAtMs || Date.now())),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function addNativeStepsListener(
   onUpdate: (data: NativeStepsUpdatePayload) => void
 ): Promise<(() => void) | null> {
@@ -329,6 +437,7 @@ export async function addNativeStepsListener(
           steps: Math.max(0, Math.round(data.steps)),
           date: String(data.date || ""),
           walkActive: Boolean(data.walkActive),
+          walkPaused: Boolean(data.walkPaused),
           walkSteps:
             typeof data.walkSteps === "number"
               ? Math.max(0, Math.round(data.walkSteps))
@@ -345,6 +454,7 @@ export async function addNativeStepsListener(
           walkRoutePoints: data.walkRoutePoints
             ? parseNativeWalkRoute(data.walkRoutePoints)
             : undefined,
+          stoppedFromNotification: Boolean(data.stoppedFromNotification),
         });
       }
     });
@@ -397,6 +507,7 @@ export interface HybridStepSyncResult {
   healthConnectAuthorized: boolean;
   hardwareHasSensor: boolean;
   hardwareGranted: boolean;
+  notificationsGranted: boolean;
   hardwareTracking: boolean;
   batteryOptimizationIgnored: boolean;
   steps: number;
@@ -602,6 +713,7 @@ export async function syncBestAvailableSteps(
       healthConnectAuthorized: false,
       hardwareHasSensor: false,
       hardwareGranted: false,
+      notificationsGranted: true,
       hardwareTracking: false,
       batteryOptimizationIgnored: true,
       steps: Math.max(0, Math.round(savedTodaySteps)),
@@ -652,6 +764,7 @@ export async function syncBestAvailableSteps(
     healthConnectAuthorized: hcStatus.authorized,
     hardwareHasSensor: hwStatus.hasSensor,
     hardwareGranted: hwStatus.granted,
+    notificationsGranted: hwStatus.notificationsGranted,
     hardwareTracking: hwTracking,
     batteryOptimizationIgnored: hwStatus.batteryOptimizationIgnored,
     steps: bestSteps,
@@ -668,30 +781,53 @@ export async function syncBestAvailableSteps(
 }
 
 /**
- * Computes walking distance (km) from step count and height:
- *   strideMeters = (userHeightCm || 170) * 0.00415
- * Ensures indoor step counts (e.g. 266 steps -> 0.19 km) never render as 0.00 km.
+ * Adaptive step length from cadence (spm) scaled by user height:
+ * slow (<95 spm) = 0.58m, normal (95-120 spm) = 0.69m, brisk (>120 spm) = 0.80m.
  */
 export function computeStepDistanceKm(
   steps: number,
-  userHeightCm?: number | null
+  userHeightCm?: number | null,
+  cadenceSpm?: number | null
 ): number {
   const safeSteps = Math.max(0, Number(steps) || 0);
   const safeHeight =
     userHeightCm && Number.isFinite(userHeightCm) && userHeightCm >= 100
       ? userHeightCm
       : 170;
-  const strideMeters = safeHeight * 0.00415;
+  let baseMeters = 0.69;
+  if (cadenceSpm !== undefined && cadenceSpm !== null && Number.isFinite(cadenceSpm) && cadenceSpm > 0) {
+    if (cadenceSpm > 120) baseMeters = 0.8;
+    else if (cadenceSpm >= 95) baseMeters = 0.69;
+    else baseMeters = 0.58;
+  } else {
+    baseMeters = (safeHeight * 0.00415);
+    return (safeSteps * baseMeters) / 1000;
+  }
+  const strideMeters = baseMeters * (safeHeight / 170);
   return (safeSteps * strideMeters) / 1000;
 }
 
 /**
- * Fast 3-Step Anti-Fake-Step DeviceMotion fallback detector:
- * a) 3-step Rhythm Gate (0.25s-1.4s cadence) flushes all 3 steps once confirmed,
+ * Formats short indoor distances cleanly in meters (< 100 m -> "18 m") and km thereafter ("0.15 km").
+ */
+export function formatShortWalkDistance(km: number): string {
+  const safeKm = Math.max(0, Number(km) || 0);
+  const meters = Math.round(safeKm * 1000);
+  if (meters < 100) {
+    return `${meters} m`;
+  }
+  return `${safeKm.toFixed(2)} km`;
+}
+
+/**
+ * Fast 3-Step Anti-Fake-Step DeviceMotion detector with 1.5s adaptive slow-walk threshold:
+ * a) 3-step Rhythm Gate (0.25s-1.6s cadence) flushes all 3 steps once confirmed,
  *    then emits 1-by-1 in real time until >2.5s of stillness resets the gate.
- * b) Vertical Gravity-Axis Filter projects linear impulse along normalized 3D gravity vector.
+ * b) Smoothed Vertical Gravity-Axis Filter with 1.5s rolling baseline (floor ~0.45 m/s^2)
+ *    for soft barefoot indoor steps.
  * c) Gyroscope Spin Veto rejects sustained yaw rotation (> 1.8 rad/s).
- * d) High-Frequency Shake Veto rejects > 240 cycles/min (4+ Hz) hand shaking.
+ * d) High-Frequency Shake Veto rejects > 240 cycles/min hand shaking.
+ * e) 220ms refractory deduplication window prevents double-counting.
  */
 export function createAdaptiveStepDetector(
   onVerifiedSteps: (count: number) => void
@@ -700,14 +836,18 @@ export function createAdaptiveStepDetector(
   let gy = 9.81;
   let gz = 0;
   let smoothedVert = 0;
-  let rollingNoise = 0.12;
+  let rollingNoise = 0.08;
+  let rollingWindowStartMs = 0;
+  let rollingQuietSum = 0;
+  let rollingQuietCount = 0;
   let armed = true;
   let initialized = false;
 
-  // Layer (a): fast 3-step rhythm gate
+  // Layer (a): fast 3-step rhythm gate & 220ms refractory deduplication
   let pendingSteps = 0;
   let rhythmConfirmed = false;
   let lastCandidateMs = 0;
+  let lastTriggerMs = 0;
 
   // Layer (c) & (d): sustained yaw spin & high-frequency shake vetoes
   let yawHighSinceMs = 0;
@@ -816,10 +956,20 @@ export function createAdaptiveStepDetector(
     }
 
     if (smoothedVert < 0.72) {
-      rollingNoise = rollingNoise * 0.94 + smoothedVert * 0.06;
+      if (rollingWindowStartMs === 0) rollingWindowStartMs = now;
+      rollingQuietSum += smoothedVert;
+      rollingQuietCount += 1;
+      if (now - rollingWindowStartMs >= 1500) {
+        if (rollingQuietCount > 0) {
+          rollingNoise = rollingQuietSum / rollingQuietCount;
+        }
+        rollingWindowStartMs = now;
+        rollingQuietSum = 0;
+        rollingQuietCount = 0;
+      }
     }
 
-    const threshold = Math.max(0.75, Math.min(1.05, 0.75 + rollingNoise * 0.45));
+    const threshold = Math.max(0.45, Math.min(0.85, rollingNoise * 2.0 + 0.28));
     const resetLevel = threshold * 0.55;
 
     if (!armed) {
@@ -831,8 +981,14 @@ export function createAdaptiveStepDetector(
 
     if (smoothedVert < threshold) return;
 
-    // Layer (a): Fast 3-step rhythm gate (0.25s - 1.4s cadence; >2.5s stillness resets)
+    // 220ms refractory deduplication window
     armed = false;
+    if (lastTriggerMs > 0 && now - lastTriggerMs < 220) {
+      return;
+    }
+    lastTriggerMs = now;
+
+    // Layer (a): Fast 3-step rhythm gate (0.25s - 1.6s cadence; >2.5s stillness resets)
     const dt = lastCandidateMs === 0 ? 0 : now - lastCandidateMs;
     if (lastCandidateMs === 0 || dt > 2500) {
       pendingSteps = 1;
@@ -848,7 +1004,7 @@ export function createAdaptiveStepDetector(
       return;
     }
 
-    if (!rhythmConfirmed && dt > 1400) {
+    if (!rhythmConfirmed && dt > 1600) {
       pendingSteps = 1;
       lastCandidateMs = now;
       return;

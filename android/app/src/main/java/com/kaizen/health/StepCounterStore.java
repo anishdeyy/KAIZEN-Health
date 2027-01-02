@@ -5,11 +5,12 @@ import android.content.SharedPreferences;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
- * Persists daily midnight step baselines and active Live Walk / Run telemetry
- * in SharedPreferences so locking the screen or closing/reopening KAIZEN never
- * loses daily progress or resets an ongoing walk.
+ * Persists daily midnight step baselines, adaptive cadence-based distance, active/paused
+ * Live Walk telemetry, and completed lock-screen sessions ("kaizen_pending_walk_save").
  */
 public final class StepCounterStore {
 
@@ -17,15 +18,21 @@ public final class StepCounterStore {
     private static final String KEY_DATE = "baseline_date";
     private static final String KEY_BASELINE = "baseline_cumulative";
     private static final String KEY_LAST_SENSOR = "last_sensor_cumulative";
-    private static final String KEY_CARRYOVER = "carryover_steps";
     private static final String KEY_TODAY_STEPS = "today_steps";
     private static final String KEY_TRACKING_ENABLED = "tracking_enabled";
 
+    // Adaptive cadence tracking
+    private static final String KEY_CADENCE_SPM = "recent_cadence_spm";
+
     // Persistent Live Walk / Run session keys
     private static final String KEY_WALK_ACTIVE = "walk_active";
+    private static final String KEY_WALK_PAUSED = "walk_paused";
     private static final String KEY_WALK_START_MS = "walk_start_ms";
+    private static final String KEY_WALK_PAUSED_AT_MS = "walk_paused_at_ms";
+    private static final String KEY_WALK_PAUSED_TOTAL_MS = "walk_paused_total_ms";
     private static final String KEY_WALK_STEPS = "walk_steps";
     private static final String KEY_WALK_GPS_KM = "walk_gps_distance_km";
+    private static final String KEY_WALK_GPS_FIX_STREAK = "walk_gps_fix_streak";
     private static final String KEY_WALK_LAST_LAT = "walk_last_lat";
     private static final String KEY_WALK_LAST_LNG = "walk_last_lng";
     private static final String KEY_WALK_HAS_FIX = "walk_has_last_fix";
@@ -33,10 +40,14 @@ public final class StepCounterStore {
     private static final String KEY_WALK_HEIGHT_CM = "walk_height_cm";
     private static final String KEY_WALK_ROUTE = "walk_route_points";
 
+    // Pending save persisted when "Stop & Save" is tapped from lock screen / shade
+    public static final String KEY_PENDING_WALK_SAVE = "kaizen_pending_walk_save";
+
     private static final int MAX_ROUTE_POINTS = 300;
 
     public static final class WalkSnapshot {
         public final boolean active;
+        public final boolean paused;
         public final long startedAtMs;
         public final int durationSec;
         public final int steps;
@@ -47,6 +58,7 @@ public final class StepCounterStore {
 
         public WalkSnapshot(
             boolean active,
+            boolean paused,
             long startedAtMs,
             int durationSec,
             int steps,
@@ -56,6 +68,7 @@ public final class StepCounterStore {
             String routePoints
         ) {
             this.active = active;
+            this.paused = paused;
             this.startedAtMs = startedAtMs;
             this.durationSec = durationSec;
             this.steps = steps;
@@ -84,6 +97,31 @@ public final class StepCounterStore {
         getPrefs(context).edit().putBoolean(KEY_TRACKING_ENABLED, enabled).apply();
     }
 
+    /**
+     * Adaptive step length (meters) from cadence scaled by user height:
+     * slow (<95 spm) = 0.58m, normal (95-120 spm) = 0.69m, brisk (>120 spm) = 0.80m.
+     */
+    public static double computeAdaptiveStepMeters(double cadenceSpm, double heightCm) {
+        double safeHeight = (heightCm >= 100.0 && heightCm <= 250.0) ? heightCm : 170.0;
+        double baseMeters;
+        if (cadenceSpm > 120.0) {
+            baseMeters = 0.80;
+        } else if (cadenceSpm >= 95.0) {
+            baseMeters = 0.69;
+        } else {
+            baseMeters = 0.58;
+        }
+        return baseMeters * (safeHeight / 170.0);
+    }
+
+    public static synchronized void recordRecentCadenceSpm(Context context, double spm) {
+        if (spm <= 0.0 || !Double.isFinite(spm)) return;
+        SharedPreferences prefs = getPrefs(context);
+        float prev = prefs.getFloat(KEY_CADENCE_SPM, 88.0f);
+        float smoothed = (float) (prev * 0.65 + Math.max(30.0, Math.min(200.0, spm)) * 0.35);
+        prefs.edit().putFloat(KEY_CADENCE_SPM, smoothed).apply();
+    }
+
     public static synchronized int getTodaySteps(Context context) {
         SharedPreferences prefs = getPrefs(context);
         String today = getTodayLocalDate();
@@ -95,8 +133,8 @@ public final class StepCounterStore {
     }
 
     /**
-     * Adds verified steps that already passed the 4-layer anti-fake-step filter.
-     * Also advances active Live Walk step count when a walk is in progress.
+     * Adds verified steps that already passed the 3-step anti-fake-step filter.
+     * Advances active unpaused Live Walk step count as well.
      */
     public static synchronized int addVerifiedSteps(Context context, int delta) {
         if (delta <= 0) {
@@ -113,7 +151,7 @@ public final class StepCounterStore {
             .putString(KEY_DATE, today)
             .putInt(KEY_TODAY_STEPS, nextTotal);
 
-        if (prefs.getBoolean(KEY_WALK_ACTIVE, false)) {
+        if (prefs.getBoolean(KEY_WALK_ACTIVE, false) && !prefs.getBoolean(KEY_WALK_PAUSED, false)) {
             int prevWalk = Math.max(0, prefs.getInt(KEY_WALK_STEPS, 0));
             ed.putInt(KEY_WALK_STEPS, prevWalk + delta);
         }
@@ -122,9 +160,8 @@ public final class StepCounterStore {
     }
 
     /**
-     * Updates cumulative Sensor.TYPE_STEP_COUNTER checkpoint and optionally catches up
-     * missed steps recorded in the hardware sensor hub while the app/service was stopped
-     * or the device rebooted. Returns newly discovered background delta (>= 0).
+     * Reconciles cumulative hardware Sensor.TYPE_STEP_COUNTER checkpoint and catches up
+     * background steps stored in the phone's sensor hub while app/screen was off.
      */
     public static synchronized int syncCumulativeSensorCheckpoint(
         Context context,
@@ -145,15 +182,14 @@ public final class StepCounterStore {
         } else if (baseline < 0f || lastSensor < 0f) {
             baseline = sensorTotal;
         } else if (sensorTotal + 5f < lastSensor) {
-            // Reboot reset cumulative sensor since boot
             baseline = sensorTotal;
-            if (applyBackgroundDelta && sensorTotal >= 5f) {
+            if (applyBackgroundDelta && sensorTotal >= 3f) {
                 addedDelta = Math.round(sensorTotal);
                 todaySteps += addedDelta;
             }
         } else if (applyBackgroundDelta && sensorTotal > lastSensor) {
             int delta = Math.round(sensorTotal - lastSensor);
-            if (delta >= 5 && delta <= 25000) {
+            if (delta >= 3 && delta <= 25000) {
                 addedDelta = delta;
                 todaySteps += delta;
             }
@@ -165,7 +201,11 @@ public final class StepCounterStore {
             .putFloat(KEY_LAST_SENSOR, sensorTotal)
             .putInt(KEY_TODAY_STEPS, todaySteps);
 
-        if (addedDelta > 0 && prefs.getBoolean(KEY_WALK_ACTIVE, false)) {
+        if (
+            addedDelta > 0
+                && prefs.getBoolean(KEY_WALK_ACTIVE, false)
+                && !prefs.getBoolean(KEY_WALK_PAUSED, false)
+        ) {
             int prevWalk = Math.max(0, prefs.getInt(KEY_WALK_STEPS, 0));
             ed.putInt(KEY_WALK_STEPS, prevWalk + addedDelta);
         }
@@ -177,14 +217,23 @@ public final class StepCounterStore {
         return getPrefs(context).getBoolean(KEY_WALK_ACTIVE, false);
     }
 
+    public static synchronized boolean isWalkPaused(Context context) {
+        SharedPreferences prefs = getPrefs(context);
+        return prefs.getBoolean(KEY_WALK_ACTIVE, false) && prefs.getBoolean(KEY_WALK_PAUSED, false);
+    }
+
     public static synchronized WalkSnapshot startWalk(Context context, double heightCm) {
         double safeHeight = (heightCm >= 100.0 && heightCm <= 250.0) ? heightCm : 170.0;
         long now = System.currentTimeMillis();
         getPrefs(context).edit()
             .putBoolean(KEY_WALK_ACTIVE, true)
+            .putBoolean(KEY_WALK_PAUSED, false)
             .putLong(KEY_WALK_START_MS, now)
+            .putLong(KEY_WALK_PAUSED_AT_MS, 0L)
+            .putLong(KEY_WALK_PAUSED_TOTAL_MS, 0L)
             .putInt(KEY_WALK_STEPS, 0)
             .putFloat(KEY_WALK_GPS_KM, 0f)
+            .putInt(KEY_WALK_GPS_FIX_STREAK, 0)
             .putFloat(KEY_WALK_HEIGHT_CM, (float) safeHeight)
             .putBoolean(KEY_WALK_HAS_FIX, false)
             .putLong(KEY_WALK_LAST_LOC_MS, 0L)
@@ -193,12 +242,62 @@ public final class StepCounterStore {
         return getWalkSnapshot(context);
     }
 
-    public static synchronized WalkSnapshot stopWalk(Context context) {
-        WalkSnapshot finalSnap = getWalkSnapshot(context);
-        getPrefs(context).edit()
-            .putBoolean(KEY_WALK_ACTIVE, false)
+    public static synchronized WalkSnapshot pauseWalk(Context context) {
+        SharedPreferences prefs = getPrefs(context);
+        if (!prefs.getBoolean(KEY_WALK_ACTIVE, false) || prefs.getBoolean(KEY_WALK_PAUSED, false)) {
+            return getWalkSnapshot(context);
+        }
+        prefs.edit()
+            .putBoolean(KEY_WALK_PAUSED, true)
+            .putLong(KEY_WALK_PAUSED_AT_MS, System.currentTimeMillis())
             .apply();
+        return getWalkSnapshot(context);
+    }
+
+    public static synchronized WalkSnapshot resumeWalk(Context context) {
+        SharedPreferences prefs = getPrefs(context);
+        if (!prefs.getBoolean(KEY_WALK_ACTIVE, false) || !prefs.getBoolean(KEY_WALK_PAUSED, false)) {
+            return getWalkSnapshot(context);
+        }
+        long pausedAt = prefs.getLong(KEY_WALK_PAUSED_AT_MS, 0L);
+        long prevPausedTotal = prefs.getLong(KEY_WALK_PAUSED_TOTAL_MS, 0L);
+        long extraPause = pausedAt > 0L ? Math.max(0L, System.currentTimeMillis() - pausedAt) : 0L;
+        prefs.edit()
+            .putBoolean(KEY_WALK_PAUSED, false)
+            .putLong(KEY_WALK_PAUSED_AT_MS, 0L)
+            .putLong(KEY_WALK_PAUSED_TOTAL_MS, prevPausedTotal + extraPause)
+            .putBoolean(KEY_WALK_HAS_FIX, false)
+            .apply();
+        return getWalkSnapshot(context);
+    }
+
+    public static synchronized WalkSnapshot stopWalk(Context context, boolean savePendingForAppResume) {
+        WalkSnapshot finalSnap = getWalkSnapshot(context);
+        SharedPreferences prefs = getPrefs(context);
+        SharedPreferences.Editor ed = prefs.edit()
+            .putBoolean(KEY_WALK_ACTIVE, false)
+            .putBoolean(KEY_WALK_PAUSED, false);
+
+        if (savePendingForAppResume && (finalSnap.steps > 0 || finalSnap.durationSec >= 3)) {
+            try {
+                JSONObject json = new JSONObject();
+                json.put("date", getTodayLocalDate());
+                json.put("todaySteps", getTodaySteps(context));
+                json.put("steps", finalSnap.steps);
+                json.put("distanceKm", finalSnap.distanceKm);
+                json.put("durationSec", finalSnap.durationSec);
+                json.put("paceStr", finalSnap.paceStr);
+                json.put("routePoints", finalSnap.routePoints);
+                json.put("savedAtMs", System.currentTimeMillis());
+                ed.putString(KEY_PENDING_WALK_SAVE, json.toString());
+            } catch (JSONException ignored) {
+                // Ignore JSON error cleanly
+            }
+        }
+        ed.apply();
+
         return new WalkSnapshot(
+            false,
             false,
             finalSnap.startedAtMs,
             finalSnap.durationSec,
@@ -210,6 +309,20 @@ public final class StepCounterStore {
         );
     }
 
+    public static synchronized String consumePendingWalkSaveJson(Context context) {
+        SharedPreferences prefs = getPrefs(context);
+        String raw = prefs.getString(KEY_PENDING_WALK_SAVE, null);
+        if (raw != null && !raw.isEmpty()) {
+            prefs.edit().remove(KEY_PENDING_WALK_SAVE).apply();
+            return raw;
+        }
+        return null;
+    }
+
+    /**
+     * Switches to GPS distance only outdoors with strong accuracy (<= 12m) and
+     * sustained movement; otherwise indoor step-length calculation stays authoritative.
+     */
     public static synchronized void appendWalkLocation(
         Context context,
         double lat,
@@ -220,11 +333,11 @@ public final class StepCounterStore {
         long locTimeMs
     ) {
         SharedPreferences prefs = getPrefs(context);
-        if (!prefs.getBoolean(KEY_WALK_ACTIVE, false)) {
+        if (!prefs.getBoolean(KEY_WALK_ACTIVE, false) || prefs.getBoolean(KEY_WALK_PAUSED, false)) {
             return;
         }
-        // Reject coarse/inaccurate fixes (> 25m) or stationary readings (< 0.35 m/s)
-        if (accuracyMeters <= 0f || accuracyMeters > 25.0f) {
+        // Require strong outdoor GPS accuracy (<= 12m) and genuine motion (>= 0.35 m/s)
+        if (accuracyMeters <= 0f || accuracyMeters > 12.0f) {
             return;
         }
         if (hasSpeed && speedMetersPerSec < 0.35f) {
@@ -255,15 +368,16 @@ public final class StepCounterStore {
         double dtSec = Math.max(0.5, (nowMs - prevTimeMs) / 1000.0);
         double impliedSpeedMps = deltaMeters / dtSec;
 
-        // Require >= 3m real displacement and realistic human speed (>= 0.35 m/s, <= 12 m/s)
         if (deltaMeters < 3.0 || deltaMeters > 250.0 || impliedSpeedMps < 0.35) {
             return;
         }
 
+        int streak = prefs.getInt(KEY_WALK_GPS_FIX_STREAK, 0) + 1;
         float totalKm = prefs.getFloat(KEY_WALK_GPS_KM, 0f) + (float) deltaKm;
         String nextRoute = appendRoutePoint(route, formatCoord(lat, lng));
 
         prefs.edit()
+            .putInt(KEY_WALK_GPS_FIX_STREAK, streak)
             .putFloat(KEY_WALK_GPS_KM, totalKm)
             .putLong(KEY_WALK_LAST_LAT, Double.doubleToRawLongBits(lat))
             .putLong(KEY_WALK_LAST_LNG, Double.doubleToRawLongBits(lng))
@@ -275,9 +389,13 @@ public final class StepCounterStore {
     public static synchronized WalkSnapshot getWalkSnapshot(Context context) {
         SharedPreferences prefs = getPrefs(context);
         boolean active = prefs.getBoolean(KEY_WALK_ACTIVE, false);
+        boolean paused = active && prefs.getBoolean(KEY_WALK_PAUSED, false);
         long startMs = prefs.getLong(KEY_WALK_START_MS, 0L);
+        long pausedAt = prefs.getLong(KEY_WALK_PAUSED_AT_MS, 0L);
+        long pausedTotal = prefs.getLong(KEY_WALK_PAUSED_TOTAL_MS, 0L);
         int walkSteps = Math.max(0, prefs.getInt(KEY_WALK_STEPS, 0));
         double gpsKm = Math.max(0.0, prefs.getFloat(KEY_WALK_GPS_KM, 0f));
+        int gpsStreak = prefs.getInt(KEY_WALK_GPS_FIX_STREAK, 0);
         float heightCm = prefs.getFloat(KEY_WALK_HEIGHT_CM, 170f);
         if (heightCm < 100f || heightCm > 250f) {
             heightCm = 170f;
@@ -286,23 +404,35 @@ public final class StepCounterStore {
 
         int elapsedSec = 0;
         if (active && startMs > 0L) {
-            elapsedSec = (int) Math.max(0L, (System.currentTimeMillis() - startMs) / 1000L);
+            long endRef = paused && pausedAt > 0L ? pausedAt : System.currentTimeMillis();
+            long activeMs = Math.max(0L, endRef - startMs - pausedTotal);
+            elapsedSec = (int) (activeMs / 1000L);
         }
 
-        double stepDistKm = (walkSteps * (heightCm * 0.00415)) / 1000.0;
-        double effectiveKm = gpsKm >= 0.01 ? gpsKm : stepDistKm;
+        double cadenceSpm = elapsedSec >= 10 && walkSteps > 0
+            ? (walkSteps * 60.0) / elapsedSec
+            : prefs.getFloat(KEY_CADENCE_SPM, 88.0f);
+        double stepMeters = computeAdaptiveStepMeters(cadenceSpm, heightCm);
+        double stepDistKm = (walkSteps * stepMeters) / 1000.0;
+
+        // Only switch to GPS distance when outdoors with strong <=12m streak & >=25m
+        boolean useGpsDistance = gpsStreak >= 3 && gpsKm >= 0.025;
+        double effectiveKm = useGpsDistance ? gpsKm : stepDistKm;
 
         String paceStr = "--:--";
-        if (effectiveKm >= 0.04 && elapsedSec >= 10) {
+        if (effectiveKm >= 0.01 && elapsedSec >= 10) {
             double minsPerKm = (elapsedSec / 60.0) / effectiveKm;
-            int mins = (int) Math.floor(minsPerKm);
-            int secs = (int) Math.round((minsPerKm - mins) * 60.0);
-            if (secs >= 60) secs = 59;
-            paceStr = String.format(Locale.US, "%d:%02d/km", mins, secs);
+            if (minsPerKm < 45.0) {
+                int mins = (int) Math.floor(minsPerKm);
+                int secs = (int) Math.round((minsPerKm - mins) * 60.0);
+                if (secs >= 60) secs = 59;
+                paceStr = String.format(Locale.US, "%d:%02d/km", mins, secs);
+            }
         }
 
         return new WalkSnapshot(
             active,
+            paused,
             startMs,
             elapsedSec,
             walkSteps,
