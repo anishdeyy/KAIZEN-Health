@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, Navigation, Play, Square } from "lucide-react";
+import { isCapacitorNative } from "@/lib/nativeGps";
 import {
+  addAppResumeListener,
   addNativeStepsListener,
   computeStepDistanceKm,
   createAdaptiveStepDetector,
-  getNativeTodaySteps,
-  requestNativeStepPermissions,
-  startNativeBackgroundSteps,
+  getNativeLiveWalkState,
+  startNativeLiveWalk,
+  stopNativeLiveWalk,
+  type LiveWalkNativeState,
 } from "@/lib/nativeSteps";
 
 export const LATEST_GPS_ROUTE_KEY = "kaizen-latest-gps-route";
@@ -67,7 +70,7 @@ function normalizeRoutePoints(pts: LatLng[]): Array<[number, number]> {
 }
 
 interface LiveWalkTrackerProps {
-  onStopAndSave: (trackedSteps: number) => void;
+  onStopAndSave: (trackedSteps: number, syncedToToday?: boolean) => void;
   heightCm?: number | null;
 }
 
@@ -76,6 +79,7 @@ export function LiveWalkTracker({
   heightCm,
 }: LiveWalkTrackerProps) {
   const [active, setActive] = useState(false);
+  const [usingNativeService, setUsingNativeService] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [sensorSteps, setSensorSteps] = useState(0);
   const [distanceKm, setDistanceKm] = useState(0);
@@ -85,7 +89,9 @@ export function LiveWalkTracker({
   const watchIdRef = useRef<number | null>(null);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const lastPointRef = useRef<LatLng | null>(null);
-  const nativeStartStepsRef = useRef<number | null>(null);
+  const lastFixTimeRef = useRef<number>(0);
+  const usingNativeWalkRef = useRef(false);
+  const nativeStartMsRef = useRef<number>(0);
   const nativeCleanupRef = useRef<(() => void) | null>(null);
 
   const cleanupSensors = useCallback(() => {
@@ -103,26 +109,98 @@ export function LiveWalkTracker({
     }
   }, []);
 
+  const bindNativeWalkListener = useCallback(async () => {
+    if (nativeCleanupRef.current) {
+      nativeCleanupRef.current();
+      nativeCleanupRef.current = null;
+    }
+    const removeListener = await addNativeStepsListener((upd) => {
+      if (!usingNativeWalkRef.current) return;
+      if (typeof upd.walkSteps === "number") {
+        setSensorSteps(upd.walkSteps);
+      }
+      if (typeof upd.walkDistanceKm === "number") {
+        setDistanceKm(upd.walkDistanceKm);
+      }
+      if (typeof upd.walkDurationSec === "number") {
+        setElapsedSec(upd.walkDurationSec);
+      }
+      if (Array.isArray(upd.walkRoutePoints) && upd.walkRoutePoints.length > 0) {
+        setRoutePts(
+          upd.walkRoutePoints.map(([lat, lng]) => ({ lat, lng }))
+        );
+      }
+    });
+    if (removeListener) {
+      nativeCleanupRef.current = removeListener;
+    }
+  }, []);
+
+  const hydrateFromNativeState = useCallback(
+    async (snap?: LiveWalkNativeState | null) => {
+      const state = snap ?? (await getNativeLiveWalkState());
+      if (!state || !state.active) return;
+
+      usingNativeWalkRef.current = true;
+      setUsingNativeService(true);
+      nativeStartMsRef.current = state.startedAtMs || Date.now();
+      setActive(true);
+      setSensorSteps(state.steps);
+      setDistanceKm(state.distanceKm);
+      setElapsedSec(state.durationSec);
+      if (state.routePoints.length > 0) {
+        setRoutePts(state.routePoints.map(([lat, lng]) => ({ lat, lng })));
+      }
+      await bindNativeWalkListener();
+    },
+    [bindNativeWalkListener]
+  );
+
   useEffect(() => {
+    let mounted = true;
+    let removeResume: (() => void) | null = null;
+
+    void isCapacitorNative().then(async (native) => {
+      if (!mounted || !native) return;
+      await hydrateFromNativeState();
+      removeResume = await addAppResumeListener(() => {
+        if (mounted) {
+          void hydrateFromNativeState();
+        }
+      });
+    });
+
     return () => {
+      mounted = false;
+      if (removeResume) removeResume();
       cleanupSensors();
     };
-  }, [cleanupSensors]);
+  }, [cleanupSensors, hydrateFromNativeState]);
 
   useEffect(() => {
     if (!active) return;
     const id = setInterval(() => {
-      setElapsedSec((prev) => prev + 1);
+      if (usingNativeWalkRef.current && nativeStartMsRef.current > 0) {
+        setElapsedSec(
+          Math.max(
+            0,
+            Math.floor((Date.now() - nativeStartMsRef.current) / 1000)
+          )
+        );
+      } else {
+        setElapsedSec((prev) => prev + 1);
+      }
     }, 1000);
     return () => clearInterval(id);
   }, [active]);
 
+  // Web fallback: 4-layer anti-fake-step motion detector
   useEffect(() => {
-    if (!active || typeof window === "undefined") return;
+    if (!active || usingNativeService || typeof window === "undefined") return;
 
-    const handleMotion = createAdaptiveStepDetector(() => {
-      if (nativeStartStepsRef.current === null) {
-        setSensorSteps((s) => s + 1);
+    const handleMotion = createAdaptiveStepDetector((verifiedCount) => {
+      if (!usingNativeWalkRef.current) {
+        setSensorSteps((s) => s + verifiedCount);
       }
     });
 
@@ -130,7 +208,7 @@ export function LiveWalkTracker({
     return () => {
       window.removeEventListener("devicemotion", handleMotion);
     };
-  }, [active]);
+  }, [active, usingNativeService]);
 
   const effectiveSteps = Math.max(sensorSteps, Math.round(distanceKm * 1312));
   const displayDistanceKm =
@@ -157,14 +235,33 @@ export function LiveWalkTracker({
     setDistanceKm(0);
     setRoutePts([]);
     lastPointRef.current = null;
-    nativeStartStepsRef.current = null;
+    lastFixTimeRef.current = 0;
+    usingNativeWalkRef.current = false;
+    setUsingNativeService(false);
     cleanupSensors();
 
-    // Activate HUD immediately so the button responds instantaneously on mobile tap
+    // Activate HUD immediately for crisp mobile feedback
     setActive(true);
 
     try {
-      // Request iOS 13+ motion permission inside direct user gesture if present
+      const native = await isCapacitorNative();
+      if (native) {
+        const started = await startNativeLiveWalk(heightCm);
+        if (started && started.active) {
+          usingNativeWalkRef.current = true;
+          setUsingNativeService(true);
+          nativeStartMsRef.current = started.startedAtMs || Date.now();
+          await bindNativeWalkListener();
+          setStatusNote(
+            started.locationGranted
+              ? "Running in background — safe to lock screen or switch apps."
+              : "Counting verified steps in background (location permission optional for indoor walks)."
+          );
+          return;
+        }
+      }
+
+      // Web fallback: request iOS 13+ motion permission inside direct user gesture if present
       if (typeof window !== "undefined" && "DeviceMotionEvent" in window) {
         const DME = DeviceMotionEvent as unknown as {
           requestPermission?: () => Promise<"granted" | "denied">;
@@ -181,34 +278,6 @@ export function LiveWalkTracker({
             // Fallback to GPS distance steps cleanly
           }
         }
-      }
-
-      // Prefer Android hardware Sensor.TYPE_STEP_COUNTER delta when running in APK
-      try {
-        let nativeSnapshot = await getNativeTodaySteps();
-        if (nativeSnapshot) {
-          const started = await startNativeBackgroundSteps();
-          if (!started.started) {
-            const granted = await requestNativeStepPermissions();
-            if (granted) {
-              await startNativeBackgroundSteps();
-              nativeSnapshot = (await getNativeTodaySteps()) ?? nativeSnapshot;
-            }
-          }
-          nativeStartStepsRef.current = nativeSnapshot.steps;
-          const removeListener = await addNativeStepsListener((upd) => {
-            if (nativeStartStepsRef.current !== null) {
-              setSensorSteps(
-                Math.max(0, upd.steps - nativeStartStepsRef.current)
-              );
-            }
-          });
-          if (removeListener) {
-            nativeCleanupRef.current = removeListener;
-          }
-        }
-      } catch {
-        // Fallback to DeviceMotion adaptive detector
       }
 
       // Request Screen Wake Lock if supported
@@ -229,24 +298,39 @@ export function LiveWalkTracker({
         }
       }
 
-      // Start high-accuracy GPS watch
+      // High-accuracy web GPS watch filtering coarse accuracy (>25m) & stationary drift (<0.35 m/s)
       if (typeof navigator !== "undefined" && "geolocation" in navigator) {
         watchIdRef.current = navigator.geolocation.watchPosition(
           (pos) => {
+            const acc = pos.coords.accuracy;
+            const speed = pos.coords.speed;
+            if (!Number.isFinite(acc) || acc > 25) {
+              return;
+            }
+            if (speed !== null && Number.isFinite(speed) && speed < 0.35) {
+              return;
+            }
             const pt: LatLng = {
               lat: pos.coords.latitude,
               lng: pos.coords.longitude,
             };
+            const nowMs = pos.timestamp || Date.now();
             const prev = lastPointRef.current;
             if (!prev) {
               lastPointRef.current = pt;
+              lastFixTimeRef.current = nowMs;
               setRoutePts([pt]);
               return;
             }
             const deltaKm = haversineKm(prev, pt);
-            // Filter GPS jitter (<3m) and unrealistic jumps (>250m per tick)
-            if (deltaKm >= 0.003 && deltaKm <= 0.25) {
+            const dtSec = Math.max(
+              0.5,
+              (nowMs - (lastFixTimeRef.current || nowMs)) / 1000
+            );
+            const impliedMps = (deltaKm * 1000) / dtSec;
+            if (deltaKm >= 0.003 && deltaKm <= 0.25 && impliedMps >= 0.35) {
               lastPointRef.current = pt;
+              lastFixTimeRef.current = nowMs;
               setDistanceKm((d) => d + deltaKm);
               setRoutePts((arr) => [...arr.slice(-300), pt]);
             }
@@ -254,11 +338,11 @@ export function LiveWalkTracker({
           (err) => {
             if (err.code === err.PERMISSION_DENIED) {
               setStatusNote(
-                "GPS permission blocked — counting steps using motion sensors while open."
+                "GPS permission blocked — counting verified steps while browser stays open."
               );
             } else {
               setStatusNote(
-                "Searching for GPS signal — counting steps automatically."
+                "Searching for GPS signal — indoor distance calculated from stride length."
               );
             }
           },
@@ -280,17 +364,47 @@ export function LiveWalkTracker({
     }
   }
 
-  function handleStopAndSave() {
+  async function handleStopAndSave() {
+    const wasNative = usingNativeWalkRef.current;
+    let finalSteps = effectiveSteps;
+    let finalDistKm = displayDistanceKm;
+    let finalDurationSec = elapsedSec;
+    let finalPaceStr = paceStr;
+    let finalNormalizedSvg = normalizedSvg;
+
     cleanupSensors();
+    usingNativeWalkRef.current = false;
+    setUsingNativeService(false);
     setActive(false);
 
-    if (normalizedSvg.length >= 2) {
+    if (wasNative) {
+      const stopped = await stopNativeLiveWalk();
+      if (stopped) {
+        finalSteps = Math.max(
+          stopped.steps,
+          Math.round(stopped.distanceKm * 1312)
+        );
+        finalDistKm =
+          stopped.distanceKm >= 0.01
+            ? stopped.distanceKm
+            : computeStepDistanceKm(finalSteps, heightCm);
+        finalDurationSec = stopped.durationSec;
+        finalPaceStr = stopped.paceStr || finalPaceStr;
+        if (stopped.routePoints.length >= 2) {
+          finalNormalizedSvg = normalizeRoutePoints(
+            stopped.routePoints.map(([lat, lng]) => ({ lat, lng }))
+          );
+        }
+      }
+    }
+
+    if (finalNormalizedSvg.length >= 2) {
       const payload: SavedGpsRoute = {
-        points: normalizedSvg,
-        distanceKm: Number(displayDistanceKm.toFixed(2)),
-        durationSec: elapsedSec,
-        paceStr,
-        steps: effectiveSteps,
+        points: finalNormalizedSvg,
+        distanceKm: Number(finalDistKm.toFixed(2)),
+        durationSec: finalDurationSec,
+        paceStr: finalPaceStr,
+        steps: finalSteps,
         savedAt: new Date().toISOString(),
       };
       try {
@@ -300,13 +414,13 @@ export function LiveWalkTracker({
       }
     }
 
-    if (effectiveSteps > 0) {
-      onStopAndSave(effectiveSteps);
+    if (finalSteps > 0) {
+      onStopAndSave(finalSteps, wasNative);
       setStatusNote(
-        `Saved +${effectiveSteps.toLocaleString("en-IN")} tracked steps (${displayDistanceKm.toFixed(2)} km).`
+        `Saved ${finalSteps.toLocaleString("en-IN")} verified steps (${finalDistKm.toFixed(2)} km).`
       );
     } else {
-      setStatusNote("Session ended (no movement detected).");
+      setStatusNote("Session ended (no rhythmic walking detected).");
     }
   }
 
@@ -324,7 +438,7 @@ export function LiveWalkTracker({
         </div>
         {active && (
           <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-bold text-[var(--accent)]">
-            LIVE
+            {usingNativeService ? "24/7 BACKGROUND ACTIVE" : "LIVE"}
           </span>
         )}
       </div>
@@ -346,7 +460,7 @@ export function LiveWalkTracker({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            handleStopAndSave();
+            void handleStopAndSave();
           }}
           className="relative z-10 mt-3 flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[var(--coral)] px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
         >

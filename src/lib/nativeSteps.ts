@@ -10,6 +10,29 @@ export interface NativeStepStatus {
   date: string;
 }
 
+export interface LiveWalkNativeState {
+  active: boolean;
+  startedAtMs: number;
+  durationSec: number;
+  steps: number;
+  gpsDistanceKm: number;
+  distanceKm: number;
+  paceStr: string;
+  routePoints: Array<[number, number]>;
+  locationGranted: boolean;
+}
+
+export interface NativeStepsUpdatePayload {
+  steps: number;
+  date: string;
+  walkActive?: boolean;
+  walkSteps?: number;
+  walkDistanceKm?: number;
+  walkDurationSec?: number;
+  walkPaceStr?: string;
+  walkRoutePoints?: Array<[number, number]>;
+}
+
 interface NativeStepCounterPlugin {
   requestPermissions(): Promise<{
     granted?: boolean;
@@ -19,6 +42,7 @@ interface NativeStepCounterPlugin {
   getStatus(): Promise<{
     granted?: boolean;
     notificationsGranted?: boolean;
+    locationGranted?: boolean;
     hasSensor?: boolean;
     tracking?: boolean;
     steps?: number;
@@ -39,9 +63,51 @@ interface NativeStepCounterPlugin {
   stopBackgroundTracking(): Promise<{
     stopped?: boolean;
   }>;
+  startLiveWalk(options?: { heightCm?: number }): Promise<{
+    active?: boolean;
+    startedAtMs?: number;
+    durationSec?: number;
+    steps?: number;
+    gpsDistanceKm?: number;
+    distanceKm?: number;
+    paceStr?: string;
+    routePoints?: string;
+    locationGranted?: boolean;
+  }>;
+  stopLiveWalk(): Promise<{
+    active?: boolean;
+    startedAtMs?: number;
+    durationSec?: number;
+    steps?: number;
+    gpsDistanceKm?: number;
+    distanceKm?: number;
+    paceStr?: string;
+    routePoints?: string;
+    locationGranted?: boolean;
+  }>;
+  getLiveWalkState(): Promise<{
+    active?: boolean;
+    startedAtMs?: number;
+    durationSec?: number;
+    steps?: number;
+    gpsDistanceKm?: number;
+    distanceKm?: number;
+    paceStr?: string;
+    routePoints?: string;
+    locationGranted?: boolean;
+  }>;
   addListener(
     eventName: "stepsUpdated",
-    listenerFunc: (data: { steps: number; date: string }) => void
+    listenerFunc: (data: {
+      steps: number;
+      date: string;
+      walkActive?: boolean;
+      walkSteps?: number;
+      walkDistanceKm?: number;
+      walkDurationSec?: number;
+      walkPaceStr?: string;
+      walkRoutePoints?: string;
+    }) => void
   ): Promise<PluginListenerHandle>;
 }
 
@@ -147,8 +213,90 @@ export async function stopNativeBackgroundSteps(): Promise<void> {
   }
 }
 
+export function parseNativeWalkRoute(
+  raw?: string | null
+): Array<[number, number]> {
+  if (!raw || typeof raw !== "string") return [];
+  const out: Array<[number, number]> = [];
+  for (const part of raw.split(";")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const [latStr, lngStr] = trimmed.split(",");
+    const lat = Number(latStr);
+    const lng = Number(lngStr);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      out.push([lat, lng]);
+    }
+  }
+  return out;
+}
+
+function mapNativeWalkPayload(raw: {
+  active?: boolean;
+  startedAtMs?: number;
+  durationSec?: number;
+  steps?: number;
+  gpsDistanceKm?: number;
+  distanceKm?: number;
+  paceStr?: string;
+  routePoints?: string;
+  locationGranted?: boolean;
+}): LiveWalkNativeState {
+  return {
+    active: Boolean(raw.active),
+    startedAtMs: Math.max(0, Number(raw.startedAtMs || 0)),
+    durationSec: Math.max(0, Math.round(Number(raw.durationSec || 0))),
+    steps: Math.max(0, Math.round(Number(raw.steps || 0))),
+    gpsDistanceKm: Math.max(0, Number(raw.gpsDistanceKm || 0)),
+    distanceKm: Math.max(0, Number(raw.distanceKm || 0)),
+    paceStr: String(raw.paceStr || "--:--"),
+    routePoints: parseNativeWalkRoute(raw.routePoints),
+    locationGranted: Boolean(raw.locationGranted),
+  };
+}
+
+export async function startNativeLiveWalk(
+  heightCm?: number | null
+): Promise<LiveWalkNativeState | null> {
+  const plugin = await getNativeStepPlugin();
+  if (!plugin) return null;
+  try {
+    const res = await plugin.startLiveWalk({
+      heightCm:
+        heightCm && Number.isFinite(heightCm) && heightCm >= 100
+          ? heightCm
+          : 170,
+    });
+    return mapNativeWalkPayload(res);
+  } catch {
+    return null;
+  }
+}
+
+export async function stopNativeLiveWalk(): Promise<LiveWalkNativeState | null> {
+  const plugin = await getNativeStepPlugin();
+  if (!plugin) return null;
+  try {
+    const res = await plugin.stopLiveWalk();
+    return mapNativeWalkPayload(res);
+  } catch {
+    return null;
+  }
+}
+
+export async function getNativeLiveWalkState(): Promise<LiveWalkNativeState | null> {
+  const plugin = await getNativeStepPlugin();
+  if (!plugin) return null;
+  try {
+    const res = await plugin.getLiveWalkState();
+    return mapNativeWalkPayload(res);
+  } catch {
+    return null;
+  }
+}
+
 export async function addNativeStepsListener(
-  onUpdate: (data: { steps: number; date: string }) => void
+  onUpdate: (data: NativeStepsUpdatePayload) => void
 ): Promise<(() => void) | null> {
   const plugin = await getNativeStepPlugin();
   if (!plugin) return null;
@@ -158,6 +306,23 @@ export async function addNativeStepsListener(
         onUpdate({
           steps: Math.max(0, Math.round(data.steps)),
           date: String(data.date || ""),
+          walkActive: Boolean(data.walkActive),
+          walkSteps:
+            typeof data.walkSteps === "number"
+              ? Math.max(0, Math.round(data.walkSteps))
+              : undefined,
+          walkDistanceKm:
+            typeof data.walkDistanceKm === "number"
+              ? Math.max(0, Number(data.walkDistanceKm))
+              : undefined,
+          walkDurationSec:
+            typeof data.walkDurationSec === "number"
+              ? Math.max(0, Math.round(data.walkDurationSec))
+              : undefined,
+          walkPaceStr: data.walkPaceStr ? String(data.walkPaceStr) : undefined,
+          walkRoutePoints: data.walkRoutePoints
+            ? parseNativeWalkRoute(data.walkRoutePoints)
+            : undefined,
         });
       }
     });
@@ -496,70 +661,163 @@ export function computeStepDistanceKm(
 }
 
 /**
- * Adaptive low-pass filtered DeviceMotion step detector calibrated for slow 30cm indoor walkers:
- * - Exponential gravity baseline removes pocket/hand tilt
- * - Low-pass linear delta smoothing filters high-frequency noise
- * - Dynamic peak threshold (~0.75-1.0 m/s^2 above rolling baseline) + hysteresis reset
- * - 260ms-1400ms step cadence window
+ * 4-Layer Anti-Fake-Step DeviceMotion fallback detector for mobile web:
+ * a) 5-step Rhythm-Proof Pending Buffer (0.28s-1.4s cadence) rejects 1-4 chair bumps/pickups
+ * b) Vertical Gravity-Axis Filter projects linear impulse along normalized 3D gravity vector
+ * c) Gyroscope Spin Veto rejects rotational hand twisting / spinning (> 2.0 rad/s)
+ * d) High-Frequency Shake Veto rejects > 240 cycles/min (4+ Hz) hand shaking
  */
-export function createAdaptiveStepDetector(onStep: () => void) {
-  let gravityMag = 9.81;
-  let smoothedDelta = 0;
+export function createAdaptiveStepDetector(
+  onVerifiedSteps: (count: number) => void
+) {
+  let gx = 0;
+  let gy = 9.81;
+  let gz = 0;
+  let smoothedVert = 0;
   let rollingNoise = 0.12;
   let armed = true;
-  let lastStepMs = 0;
   let initialized = false;
 
+  // Layer (a): 5-step rhythm confirmation buffer
+  let pendingSteps = 0;
+  let rhythmConfirmed = false;
+  let lastCandidateMs = 0;
+
+  // Layer (c) & (d): spin & high-frequency shake vetoes
+  let spinVetoUntilMs = 0;
+  let shakeVetoUntilMs = 0;
+  let prevSign = 0;
+  const zeroCrossings: number[] = [];
+
+  function resetRhythm() {
+    pendingSteps = 0;
+    rhythmConfirmed = false;
+    lastCandidateMs = 0;
+  }
+
   return function processSample(e: DeviceMotionEvent) {
-    const acc = e.accelerationIncludingGravity || e.acceleration;
-    if (!acc) return;
+    const now = Date.now();
 
-    const x = Number(acc.x || 0);
-    const y = Number(acc.y || 0);
-    const z = Number(acc.z || 0);
-    const rawMag = Math.sqrt(x * x + y * y + z * z);
-    if (!Number.isFinite(rawMag)) return;
+    // Layer (c): Gyroscope spin veto (> 2.0 rad/s from deg/s rotationRate)
+    const rot = e.rotationRate;
+    if (rot) {
+      const degToRad = Math.PI / 180;
+      const rx = Number(rot.alpha || 0) * degToRad;
+      const ry = Number(rot.beta || 0) * degToRad;
+      const rz = Number(rot.gamma || 0) * degToRad;
+      const omega = Math.sqrt(rx * rx + ry * ry + rz * rz);
+      if (Number.isFinite(omega) && omega > 2.0) {
+        spinVetoUntilMs = now + 900;
+        resetRhythm();
+      }
+    }
 
-    if (!initialized) {
-      gravityMag = rawMag > 0.5 ? rawMag : 9.81;
-      initialized = true;
+    const accG = e.accelerationIncludingGravity;
+    const accLin = e.acceleration;
+    if (!accG && !accLin) return;
+
+    let signedVertical = 0;
+    if (accG) {
+      const x = Number(accG.x || 0);
+      const y = Number(accG.y || 0);
+      const z = Number(accG.z || 0);
+      if (!Number.isFinite(x + y + z)) return;
+
+      if (!initialized) {
+        gx = x;
+        gy = y;
+        gz = z;
+        initialized = true;
+        return;
+      }
+
+      // Smooth 3D gravity vector (Layer b)
+      gx = gx * 0.92 + x * 0.08;
+      gy = gy * 0.92 + y * 0.08;
+      gz = gz * 0.92 + z * 0.08;
+      const gMag = Math.sqrt(gx * gx + gy * gy + gz * gz);
+
+      if (gMag > 1.0) {
+        const lx = x - gx;
+        const ly = y - gy;
+        const lz = z - gz;
+        signedVertical = (lx * gx + ly * gy + lz * gz) / gMag;
+      }
+    } else if (accLin) {
+      const x = Number(accLin.x || 0);
+      const y = Number(accLin.y || 0);
+      const z = Number(accLin.z || 0);
+      signedVertical = Math.sqrt(x * x + y * y + z * z);
+    }
+
+    const absVert = Math.abs(signedVertical);
+    smoothedVert = smoothedVert * 0.58 + absVert * 0.42;
+
+    // Layer (d): High-frequency shake veto (> 240 cycles/min = >= 8 zero-crossings / sec)
+    if (absVert >= 0.6) {
+      const sign = signedVertical >= 0 ? 1 : -1;
+      if (prevSign !== 0 && sign !== prevSign) {
+        zeroCrossings.push(now);
+        while (zeroCrossings.length > 0 && zeroCrossings[0] < now - 1000) {
+          zeroCrossings.shift();
+        }
+        if (zeroCrossings.length >= 8) {
+          shakeVetoUntilMs = now + 1200;
+          resetRhythm();
+        }
+      }
+      prevSign = sign;
+    }
+
+    if (now < spinVetoUntilMs || now < shakeVetoUntilMs) {
+      armed = true;
       return;
     }
 
-    // Slow gravity baseline + smoothed linear impulse
-    const usingLinearOnly = !e.accelerationIncludingGravity && Boolean(e.acceleration);
-    if (usingLinearOnly) {
-      smoothedDelta = smoothedDelta * 0.58 + rawMag * 0.42;
-    } else {
-      gravityMag = gravityMag * 0.92 + rawMag * 0.08;
-      const linearDelta = Math.abs(rawMag - gravityMag);
-      smoothedDelta = smoothedDelta * 0.6 + linearDelta * 0.4;
+    if (smoothedVert < 0.72) {
+      rollingNoise = rollingNoise * 0.94 + smoothedVert * 0.06;
     }
 
-    // Update rolling noise baseline while not at peak impulse
-    if (smoothedDelta < 0.75) {
-      rollingNoise = rollingNoise * 0.94 + smoothedDelta * 0.06;
-    }
-
-    const threshold = Math.max(0.75, Math.min(1.0, 0.75 + rollingNoise * 0.45));
+    const threshold = Math.max(0.75, Math.min(1.05, 0.75 + rollingNoise * 0.45));
     const resetLevel = threshold * 0.55;
 
     if (!armed) {
-      if (smoothedDelta <= resetLevel) {
+      if (smoothedVert <= resetLevel) {
         armed = true;
       }
       return;
     }
 
-    const now = Date.now();
-    const dt = now - lastStepMs;
-    if (smoothedDelta >= threshold && dt >= 260) {
-      // Cadence window: 260ms-1400ms continuous stride, or fresh resumed step after >1400ms pause
-      if (dt <= 1400 || lastStepMs === 0 || dt > 1400) {
-        lastStepMs = now;
-        armed = false;
-        onStep();
+    if (smoothedVert < threshold) return;
+
+    // Layer (a): 5-step rhythm-proof pending buffer (280ms - 1400ms cadence)
+    armed = false;
+    if (lastCandidateMs === 0 || now - lastCandidateMs > 1400) {
+      pendingSteps = 1;
+      rhythmConfirmed = false;
+      lastCandidateMs = now;
+      return;
+    }
+
+    const dt = now - lastCandidateMs;
+    if (dt < 280) {
+      if (!rhythmConfirmed) {
+        resetRhythm();
       }
+      return;
+    }
+
+    lastCandidateMs = now;
+    if (!rhythmConfirmed) {
+      pendingSteps += 1;
+      if (pendingSteps >= 5) {
+        rhythmConfirmed = true;
+        const burst = pendingSteps;
+        pendingSteps = 0;
+        onVerifiedSteps(burst);
+      }
+    } else {
+      onVerifiedSteps(1);
     }
   };
 }

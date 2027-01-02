@@ -92,6 +92,7 @@ import {
   addNativeStepsListener,
   computeStepDistanceKm,
   connectHealthConnect,
+  getNativeLiveWalkState,
   requestNativeStepPermissions,
   startNativeBackgroundSteps,
   syncBestAvailableSteps,
@@ -1075,12 +1076,23 @@ export function TodayDashboard({
           if (data.date === todayDate && data.steps > stepsValRef.current) {
             void persistStepsRef.current(data.steps, waterValRef.current);
           }
+          if (data.walkActive) {
+            setStepsMoreOpen(true);
+          }
         });
+      }
+
+      const initialWalk = await getNativeLiveWalkState();
+      if (active && initialWalk?.active) {
+        setStepsMoreOpen(true);
       }
 
       removeResumeListener = await addAppResumeListener(() => {
         if (!active) return;
         void refreshHybridSteps();
+        void getNativeLiveWalkState().then((w) => {
+          if (active && w?.active) setStepsMoreOpen(true);
+        });
       });
 
       pollTimer = setInterval(() => {
@@ -2565,74 +2577,81 @@ export function TodayDashboard({
                       nativeStepsStatus.hcAuthorized ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
                           <CheckCircle2 className="h-3 w-3" />
-                          <span>Auto-synced · Health Connect</span>
+                          <span>Health Connect (24/7)</span>
                         </span>
-                      ) : nativeStepsStatus.hcAvailable ? (
-                        <button
-                          type="button"
-                          disabled={connectingHealthConnect}
-                          onClick={() => void handleConnectHealthConnect()}
-                          className="dm-btn-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold"
-                        >
-                          <Footprints className="h-3 w-3" />
-                          <span>
-                            {connectingHealthConnect
-                              ? "Connecting..."
-                              : "Sync Phone / Samsung Steps"}
-                          </span>
-                        </button>
                       ) : nativeStepsStatus.hasSensor &&
                         nativeStepsStatus.granted &&
                         nativeStepsStatus.tracking ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
-                          <CheckCircle2 className="h-3 w-3" />
-                          <span>Auto-tracking · Hardware Sensor</span>
-                        </span>
-                      ) : nativeStepsStatus.hasSensor &&
-                        !nativeStepsStatus.granted ? (
-                        <button
-                          type="button"
-                          disabled={enablingNativeSteps}
-                          onClick={() => void handleEnableNativeSteps()}
-                          className="dm-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold"
-                        >
-                          <Footprints className="h-3 w-3" />
-                          <span>
-                            {enablingNativeSteps
-                              ? "Enabling..."
-                              : "Allow Step Sensor"}
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-400">
+                            <CheckCircle2 className="h-3 w-3" />
+                            <span>Hardware Chip (24/7)</span>
                           </span>
-                        </button>
+                          {nativeStepsStatus.hcAvailable && (
+                            <button
+                              type="button"
+                              disabled={connectingHealthConnect}
+                              onClick={() => void handleConnectHealthConnect()}
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
+                            >
+                              <span>
+                                {connectingHealthConnect
+                                  ? "Syncing..."
+                                  : "Sync Health Connect"}
+                              </span>
+                            </button>
+                          )}
+                        </div>
                       ) : (
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                            <span>Web Sensor (Install APK for 24/7)</span>
+                          </span>
+                          {nativeStepsStatus.hasSensor &&
+                          !nativeStepsStatus.granted ? (
+                            <button
+                              type="button"
+                              disabled={enablingNativeSteps}
+                              onClick={() => void handleEnableNativeSteps()}
+                              className="dm-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold"
+                            >
+                              <Footprints className="h-3 w-3" />
+                              <span>
+                                {enablingNativeSteps
+                                  ? "Enabling..."
+                                  : "Enable 24/7 Steps"}
+                              </span>
+                            </button>
+                          ) : nativeStepsStatus.hcAvailable ? (
+                            <button
+                              type="button"
+                              disabled={connectingHealthConnect}
+                              onClick={() => void handleConnectHealthConnect()}
+                              className="dm-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold"
+                            >
+                              <Footprints className="h-3 w-3" />
+                              <span>
+                                {connectingHealthConnect
+                                  ? "Syncing..."
+                                  : "Sync Health Connect"}
+                              </span>
+                            </button>
+                          ) : null}
+                        </div>
+                      )
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {nativeStepsStatus.checked && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                            <span>Web Sensor (Install APK for 24/7)</span>
+                          </span>
+                        )}
                         <span className="text-[11px] font-medium text-[var(--text-muted)]">
                           Goal {stepGoal.toLocaleString("en-IN")}
                         </span>
-                      )
-                    ) : (
-                      <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                        Goal {stepGoal.toLocaleString("en-IN")}
-                      </span>
+                      </div>
                     )}
                   </div>
-
-                  {isViewingToday &&
-                    nativeStepsStatus.isNative &&
-                    nativeStepsStatus.hcAvailable &&
-                    !nativeStepsStatus.hcAuthorized &&
-                    nativeStepsStatus.hasSensor &&
-                    nativeStepsStatus.granted &&
-                    nativeStepsStatus.tracking && (
-                      <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
-                        <CheckCircle2 className="h-3 w-3" />
-                        <span>Auto-tracking · Hardware Sensor</span>
-                      </p>
-                    )}
-
-                  {nativeStepsStatus.checked && !nativeStepsStatus.isNative && (
-                    <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-                      Use the Android app for 24/7 background step tracking
-                    </p>
-                  )}
 
                   <div className="mt-3 flex items-end justify-between gap-3">
                     <div>
@@ -2685,9 +2704,20 @@ export function TodayDashboard({
                     <div className="mt-3 space-y-3 border-t border-[var(--border-card)]/70 pt-3">
                       <LiveWalkTracker
                         heightCm={Number(profile.height_cm) || 170}
-                        onStopAndSave={(tracked) =>
-                          void persistStepAndWater(steps + tracked, waterMl)
-                        }
+                        onStopAndSave={(tracked, syncedToToday) => {
+                          if (syncedToToday) {
+                            void syncBestAvailableSteps(steps).then((merged) => {
+                              if (
+                                merged.date === todayDate &&
+                                merged.steps > steps
+                              ) {
+                                void persistStepAndWater(merged.steps, waterMl);
+                              }
+                            });
+                          } else {
+                            void persistStepAndWater(steps + tracked, waterMl);
+                          }
+                        }}
                       />
 
                       <div className="flex items-center justify-between gap-2">

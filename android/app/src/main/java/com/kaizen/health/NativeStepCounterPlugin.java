@@ -27,6 +27,13 @@ import com.getcapacitor.annotation.PermissionCallback;
         @Permission(
             alias = "notifications",
             strings = { "android.permission.POST_NOTIFICATIONS" }
+        ),
+        @Permission(
+            alias = "location",
+            strings = {
+                "android.permission.ACCESS_FINE_LOCATION",
+                "android.permission.ACCESS_COARSE_LOCATION"
+            }
         )
     }
 )
@@ -52,6 +59,12 @@ public class NativeStepCounterPlugin extends Plugin {
                 JSObject payload = new JSObject();
                 payload.put("steps", steps);
                 payload.put("date", date);
+                payload.put("walkActive", intent.getBooleanExtra(StepCounterService.EXTRA_WALK_ACTIVE, false));
+                payload.put("walkSteps", intent.getIntExtra(StepCounterService.EXTRA_WALK_STEPS, 0));
+                payload.put("walkDistanceKm", intent.getDoubleExtra(StepCounterService.EXTRA_WALK_DISTANCE_KM, 0.0));
+                payload.put("walkDurationSec", intent.getIntExtra(StepCounterService.EXTRA_WALK_DURATION_SEC, 0));
+                payload.put("walkPaceStr", intent.getStringExtra(StepCounterService.EXTRA_WALK_PACE));
+                payload.put("walkRoutePoints", intent.getStringExtra(StepCounterService.EXTRA_WALK_ROUTE));
                 notifyListeners("stepsUpdated", payload);
             }
         };
@@ -63,18 +76,17 @@ public class NativeStepCounterPlugin extends Plugin {
             getContext().registerReceiver(stepsReceiver, filter);
         }
 
-        // Automatically resume 24/7 hardware step service when already permitted
+        // Automatically resume 24/7 hardware step / live-walk service when permitted
         if (
-            StepCounterStore.isTrackingEnabled(getContext())
+            (StepCounterStore.isTrackingEnabled(getContext()) || StepCounterStore.isWalkActive(getContext()))
                 && hasActivityPermission()
                 && hasStepHardwareSensor()
         ) {
-            startServiceSafely();
+            startServiceSafely(new Intent(getContext(), StepCounterService.class));
         }
     }
 
-    private void startServiceSafely() {
-        Intent serviceIntent = new Intent(getContext(), StepCounterService.class);
+    private void startServiceSafely(Intent serviceIntent) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 getContext().startForegroundService(serviceIntent);
@@ -119,6 +131,17 @@ public class NativeStepCounterPlugin extends Plugin {
         ) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private boolean hasLocationPermission() {
+        return ContextCompat.checkSelfPermission(
+            getContext(),
+            "android.permission.ACCESS_FINE_LOCATION"
+        ) == PackageManager.PERMISSION_GRANTED
+            || ContextCompat.checkSelfPermission(
+                getContext(),
+                "android.permission.ACCESS_COARSE_LOCATION"
+            ) == PackageManager.PERMISSION_GRANTED;
+    }
+
     private boolean hasStepHardwareSensor() {
         SensorManager sm = (SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
         if (sm == null) return false;
@@ -139,7 +162,11 @@ public class NativeStepCounterPlugin extends Plugin {
             call.resolve(res);
             return;
         }
-        requestAllPermissions(call, "permissionsCallback");
+        requestPermissionForAliases(
+            new String[] { "activity", "notifications" },
+            call,
+            "permissionsCallback"
+        );
     }
 
     @PermissionCallback
@@ -158,6 +185,7 @@ public class NativeStepCounterPlugin extends Plugin {
         JSObject res = new JSObject();
         res.put("granted", hasActivityPermission());
         res.put("notificationsGranted", hasNotificationPermission());
+        res.put("locationGranted", hasLocationPermission());
         res.put("hasSensor", hasStepHardwareSensor());
         res.put("tracking", StepCounterStore.isTrackingEnabled(getContext()));
         res.put("steps", StepCounterStore.getTodaySteps(getContext()));
@@ -188,7 +216,7 @@ public class NativeStepCounterPlugin extends Plugin {
         }
 
         StepCounterStore.setTrackingEnabled(getContext(), true);
-        startServiceSafely();
+        startServiceSafely(new Intent(getContext(), StepCounterService.class));
 
         JSObject res = new JSObject();
         res.put("started", true);
@@ -206,5 +234,65 @@ public class NativeStepCounterPlugin extends Plugin {
         JSObject res = new JSObject();
         res.put("stopped", true);
         call.resolve(res);
+    }
+
+    @PluginMethod
+    public void startLiveWalk(PluginCall call) {
+        if (!hasLocationPermission() || !hasActivityPermission()) {
+            requestPermissionForAliases(
+                new String[] { "activity", "notifications", "location" },
+                call,
+                "startLiveWalkPermsCallback"
+            );
+            return;
+        }
+        launchLiveWalkService(call);
+    }
+
+    @PermissionCallback
+    private void startLiveWalkPermsCallback(PluginCall call) {
+        // Start even if only activity or only location was granted
+        launchLiveWalkService(call);
+    }
+
+    private void launchLiveWalkService(PluginCall call) {
+        double heightCm = call.getDouble("heightCm", 170.0);
+        StepCounterStore.setTrackingEnabled(getContext(), true);
+        Intent serviceIntent = new Intent(getContext(), StepCounterService.class);
+        serviceIntent.setAction(StepCounterService.ACTION_START_WALK);
+        serviceIntent.putExtra(StepCounterService.EXTRA_HEIGHT_CM, heightCm);
+        startServiceSafely(serviceIntent);
+
+        StepCounterStore.WalkSnapshot snap = StepCounterStore.startWalk(getContext(), heightCm);
+        call.resolve(toWalkJson(snap));
+    }
+
+    @PluginMethod
+    public void stopLiveWalk(PluginCall call) {
+        StepCounterStore.WalkSnapshot snap = StepCounterStore.stopWalk(getContext());
+        Intent serviceIntent = new Intent(getContext(), StepCounterService.class);
+        serviceIntent.setAction(StepCounterService.ACTION_STOP_WALK);
+        startServiceSafely(serviceIntent);
+        call.resolve(toWalkJson(snap));
+    }
+
+    @PluginMethod
+    public void getLiveWalkState(PluginCall call) {
+        StepCounterStore.WalkSnapshot snap = StepCounterStore.getWalkSnapshot(getContext());
+        call.resolve(toWalkJson(snap));
+    }
+
+    private JSObject toWalkJson(StepCounterStore.WalkSnapshot snap) {
+        JSObject res = new JSObject();
+        res.put("active", snap.active);
+        res.put("startedAtMs", snap.startedAtMs);
+        res.put("durationSec", snap.durationSec);
+        res.put("steps", snap.steps);
+        res.put("gpsDistanceKm", snap.gpsDistanceKm);
+        res.put("distanceKm", snap.distanceKm);
+        res.put("paceStr", snap.paceStr);
+        res.put("routePoints", snap.routePoints);
+        res.put("locationGranted", hasLocationPermission());
+        return res;
     }
 }
