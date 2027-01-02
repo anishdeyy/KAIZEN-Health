@@ -25,6 +25,8 @@ export function LiveWalkTracker({
     isRunning,
     isPaused,
     usingNativeService,
+    gpsEnabled,
+    gpsLocked,
     elapsedSeconds,
     effectiveSteps,
     displayDistanceKm,
@@ -32,6 +34,7 @@ export function LiveWalkTracker({
     normalizedSvg,
     statusNote,
     setPreferredHeightCm,
+    toggleGpsTracking,
     startWalk,
     pauseWalk,
     resumeWalk,
@@ -42,27 +45,60 @@ export function LiveWalkTracker({
     setPreferredHeightCm(heightCm);
   }, [heightCm, setPreferredHeightCm]);
 
+  const gpsStatusLabel =
+    gpsEnabled && gpsLocked ? "GPS Locked" : "Indoor · Step Distance";
+
   return (
     <div
       onClick={(e) => e.stopPropagation()}
       className="relative z-10 mt-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)]/85 p-3.5"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Navigation className="h-3.5 w-3.5 text-[var(--accent)]" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             Live Walk / Run
           </span>
         </div>
-        {isRunning && (
-          <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-bold text-[var(--accent)]">
-            {isPaused
-              ? "PAUSED"
-              : usingNativeService
-                ? "LOCK-SCREEN ACTIVE"
-                : "LIVE"}
+
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {isRunning && (
+            <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-bold text-[var(--accent)]">
+              {isPaused
+                ? "PAUSED"
+                : usingNativeService
+                  ? "LOCK-SCREEN ACTIVE"
+                  : "LIVE"}
+            </span>
+          )}
+          <span
+            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+              gpsEnabled && gpsLocked
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                : "border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)]"
+            }`}
+          >
+            {gpsStatusLabel}
           </span>
-        )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void toggleGpsTracking();
+            }}
+            aria-label={gpsEnabled ? "Turn GPS tracking off" : "Turn GPS tracking on"}
+            title={gpsEnabled ? "GPS On (tap to pause GPS)" : "GPS Off (tap to enable GPS)"}
+            className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border transition-colors ${
+              gpsEnabled && gpsLocked
+                ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-400"
+                : gpsEnabled
+                  ? "border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)]"
+                  : "border-[var(--border-card)] bg-[var(--bg-page)] text-[var(--text-muted)]"
+            }`}
+          >
+            <MapPin className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       {!isRunning ? (
@@ -148,7 +184,26 @@ export function LiveWalkTracker({
             </div>
           </div>
 
-          <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] p-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void toggleGpsTracking();
+            }}
+            aria-label="Toggle GPS route tracking"
+            title={
+              gpsEnabled
+                ? gpsLocked
+                  ? "GPS Locked (tap to pause GPS)"
+                  : "Searching for GPS (tap to toggle)"
+                : "GPS Off (tap to enable)"
+            }
+            className={`flex h-12 w-16 shrink-0 cursor-pointer items-center justify-center rounded-lg border p-1 transition-colors ${
+              gpsEnabled && gpsLocked
+                ? "border-emerald-500/40 bg-[var(--bg-card)]"
+                : "border-[var(--border-card)] bg-[var(--bg-card)] hover:border-[var(--accent)]"
+            }`}
+          >
             {normalizedSvg.length >= 2 ? (
               <svg viewBox="0 0 100 100" className="h-full w-full overflow-visible">
                 <polyline
@@ -163,9 +218,15 @@ export function LiveWalkTracker({
                 />
               </svg>
             ) : (
-              <MapPin className="h-4 w-4 animate-pulse text-[var(--accent)]" />
+              <MapPin
+                className={`h-4 w-4 ${
+                  gpsEnabled
+                    ? "animate-pulse text-[var(--accent)]"
+                    : "text-[var(--text-muted)]"
+                }`}
+              />
             )}
-          </div>
+          </button>
         </div>
       )}
 

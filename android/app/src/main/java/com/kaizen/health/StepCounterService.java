@@ -27,15 +27,15 @@ import java.text.NumberFormat;
 import java.util.Locale;
 
 /**
- * 24/7 foreground health + location service:
- * - Dual-Sensor + Adaptive Slow-Step Fusion: fuses hardware TYPE_STEP_DETECTOR
- *   (maxReportLatencyUs = 0), TYPE_STEP_COUNTER (background baseline), and smoothed
- *   vertical linear acceleration with a 1.5s adaptive rolling threshold (>= 0.45 m/s^2)
- *   for soft/slow barefoot indoor walks, deduplicated over a 220ms refractory window.
- * - Fast 3-step rhythmic cadence gate (0.25s-1.6s cadence; resets on >2.5s stillness)
- *   plus gyroscope yaw veto (>1.8 rad/s) and >240 cycles/min shake veto.
- * - Lock-screen public notification on channel "kaizen_live_walk_v2" with Pause/Resume
- *   and Stop & Save action buttons backed by SharedPreferences ("kaizen_pending_walk_save").
+ * 24/7 foreground health + location service with ZERO double-counting:
+ * - On modern Android phones with Sensor.TYPE_STEP_COUNTER or Sensor.TYPE_STEP_DETECTOR:
+ *     * Custom accelerometer peak counting is COMPLETELY DISABLED.
+ *     * Sensor.TYPE_STEP_COUNTER delta is the single authoritative step count.
+ *     * Sensor.TYPE_STEP_DETECTOR (maxReportLatencyUs = 0) provides instant UI ticks
+ *       that are strictly reconciled & reset whenever TYPE_STEP_COUNTER delivers its batch.
+ *     * Sensor.TYPE_GYROSCOPE (>1.8 rad/s yaw) suppresses in-place spinning ticks.
+ * - On legacy phones lacking both hardware step sensors, falls back to the adaptive
+ *   vertical linear acceleration detector with 3-step rhythm gate & spin/shake vetoes.
  */
 public class StepCounterService extends Service implements SensorEventListener, LocationListener {
 
@@ -45,13 +45,17 @@ public class StepCounterService extends Service implements SensorEventListener, 
     public static final String ACTION_RESUME_WALK = "com.kaizen.health.RESUME_WALK";
     public static final String ACTION_STOP_WALK = "com.kaizen.health.STOP_WALK";
     public static final String ACTION_STOP_AND_SAVE = "com.kaizen.health.STOP_AND_SAVE";
+    public static final String ACTION_SET_GPS_ENABLED = "com.kaizen.health.SET_GPS_ENABLED";
 
     public static final String EXTRA_STEPS = "steps";
     public static final String EXTRA_DATE = "date";
     public static final String EXTRA_HEIGHT_CM = "height_cm";
+    public static final String EXTRA_GPS_ENABLED = "gps_enabled";
     public static final String EXTRA_WALK_ACTIVE = "walk_active";
     public static final String EXTRA_WALK_PAUSED = "walk_paused";
     public static final String EXTRA_WALK_STEPS = "walk_steps";
+    public static final String EXTRA_WALK_GPS_ENABLED = "walk_gps_enabled";
+    public static final String EXTRA_WALK_GPS_LOCKED = "walk_gps_locked";
     public static final String EXTRA_WALK_DISTANCE_KM = "walk_distance_km";
     public static final String EXTRA_WALK_DURATION_SEC = "walk_duration_sec";
     public static final String EXTRA_WALK_PACE = "walk_pace";
@@ -62,12 +66,11 @@ public class StepCounterService extends Service implements SensorEventListener, 
     private static final int NOTIFICATION_ID = 46001;
     private static final int DAILY_GOAL = 10000;
 
-    // Anti-fake-step + slow-walk fusion constants
+    // Legacy fallback & gyroscope spin veto constants
     private static final int RHYTHM_CONFIRM_STEPS = 3;
     private static final long MIN_CADENCE_MS = 250L;
     private static final long MAX_CADENCE_MS = 1600L;
     private static final long STILLNESS_RESET_MS = 2500L;
-    private static final long STEP_REFRACTORY_MS = 220L;
     private static final double ADAPTIVE_FLOOR_MS2 = 0.45;
     private static final double GYRO_YAW_VETO_RAD_S = 1.8;
     private static final int SHAKE_ZERO_CROSSING_LIMIT = 8; // 4 Hz = 240 cycles/min
@@ -78,6 +81,7 @@ public class StepCounterService extends Service implements SensorEventListener, 
     private Sensor linearAccelSensor;
     private Sensor gravitySensor;
     private Sensor gyroscopeSensor;
+    private boolean hasHardwareStepSensor = false;
 
     private LocationManager locationManager;
     private boolean gpsActive = false;
@@ -85,32 +89,28 @@ public class StepCounterService extends Service implements SensorEventListener, 
     private final Handler walkTickHandler = new Handler(Looper.getMainLooper());
     private boolean walkTickScheduled = false;
 
-    // Rhythm gate & fusion deduplication state
-    private int pendingSteps = 0;
-    private boolean rhythmConfirmed = false;
+    // Legacy fallback state (used ONLY when hardware step sensors are missing)
+    private int legacyPendingSteps = 0;
+    private boolean legacyRhythmConfirmed = false;
     private long lastCandidateStepMs = 0L;
-    private long lastFusedTriggerMs = 0L;
-    private boolean catchupDoneSinceBind = false;
-
-    // Vertical gravity projection + 1.5s rolling baseline for soft barefoot indoor steps
-    private double gxNorm = 0.0;
-    private double gyNorm = 1.0;
-    private double gzNorm = 0.0;
     private double smoothedVertAccel = 0.0;
     private double rollingNoiseBaseline = 0.08;
     private long rollingWindowStartMs = 0L;
     private double rollingWindowQuietSum = 0.0;
     private int rollingWindowQuietCount = 0;
     private boolean vertArmed = true;
-    private long lastVerticalBounceMs = 0L;
     private int prevVerticalSign = 0;
     private final long[] zeroCrossingTimes = new long[32];
     private int zeroCrossingIdx = 0;
+    private long shakeVetoUntilMs = 0L;
 
-    // Gyroscope & Shake vetoes
+    // Gravity & Gyroscope yaw veto (active on both hardware & fallback paths)
+    private double gxNorm = 0.0;
+    private double gyNorm = 1.0;
+    private double gzNorm = 0.0;
     private long yawHighSinceMs = 0L;
     private long spinVetoUntilMs = 0L;
-    private long shakeVetoUntilMs = 0L;
+    private long lastDetectorTickMs = 0L;
 
     private String lastNotificationSignature = "";
 
@@ -141,24 +141,38 @@ public class StepCounterService extends Service implements SensorEventListener, 
 
         stepCounterSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
         stepDetectorSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
-        linearAccelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
+        hasHardwareStepSensor = (stepCounterSensor != null || stepDetectorSensor != null);
+
         gravitySensor = sensorManager.getDefaultSensor(Sensor.TYPE_GRAVITY);
         gyroscopeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
 
-        if (stepCounterSensor != null) {
-            sensorManager.registerListener(this, stepCounterSensor, SensorManager.SENSOR_DELAY_NORMAL, 0);
-        }
-        if (stepDetectorSensor != null) {
-            sensorManager.registerListener(this, stepDetectorSensor, SensorManager.SENSOR_DELAY_FASTEST, 0);
-        }
-        if (linearAccelSensor != null) {
-            sensorManager.registerListener(this, linearAccelSensor, SensorManager.SENSOR_DELAY_GAME);
-        }
-        if (gravitySensor != null) {
-            sensorManager.registerListener(this, gravitySensor, SensorManager.SENSOR_DELAY_NORMAL);
-        }
-        if (gyroscopeSensor != null) {
-            sensorManager.registerListener(this, gyroscopeSensor, SensorManager.SENSOR_DELAY_GAME);
+        if (hasHardwareStepSensor) {
+            // Modern Android: use ONLY hardware step sensors + gyroscope yaw spin veto.
+            // Custom accelerometer step adder is COMPLETELY DISABLED to prevent double-counting.
+            if (stepCounterSensor != null) {
+                sensorManager.registerListener(this, stepCounterSensor, SensorManager.SENSOR_DELAY_NORMAL, 0);
+            }
+            if (stepDetectorSensor != null) {
+                sensorManager.registerListener(this, stepDetectorSensor, SensorManager.SENSOR_DELAY_FASTEST, 0);
+            }
+            if (gravitySensor != null) {
+                sensorManager.registerListener(this, gravitySensor, SensorManager.SENSOR_DELAY_NORMAL);
+            }
+            if (gyroscopeSensor != null) {
+                sensorManager.registerListener(this, gyroscopeSensor, SensorManager.SENSOR_DELAY_GAME);
+            }
+        } else {
+            // Legacy devices without hardware step chip: enable adaptive accelerometer fallback
+            linearAccelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
+            if (linearAccelSensor != null) {
+                sensorManager.registerListener(this, linearAccelSensor, SensorManager.SENSOR_DELAY_GAME);
+            }
+            if (gravitySensor != null) {
+                sensorManager.registerListener(this, gravitySensor, SensorManager.SENSOR_DELAY_NORMAL);
+            }
+            if (gyroscopeSensor != null) {
+                sensorManager.registerListener(this, gyroscopeSensor, SensorManager.SENSOR_DELAY_GAME);
+            }
         }
     }
 
@@ -168,13 +182,30 @@ public class StepCounterService extends Service implements SensorEventListener, 
 
         if (ACTION_START_WALK.equals(action)) {
             double heightCm = intent.getDoubleExtra(EXTRA_HEIGHT_CM, 170.0);
+            boolean gpsEnabled = intent.getBooleanExtra(EXTRA_GPS_ENABLED, hasLocationPermission());
             if (!StepCounterStore.isWalkActive(this)) {
-                StepCounterStore.startWalk(this, heightCm);
+                StepCounterStore.startWalk(this, heightCm, gpsEnabled);
             }
             StepCounterStore.setTrackingEnabled(this, true);
             startForegroundSafely();
-            startGpsTrackingIfPermitted();
+            if (gpsEnabled) {
+                startGpsTrackingIfPermitted();
+            }
             ensureWalkTicker();
+            updateNotificationIfNeeded();
+            broadcastState(StepCounterStore.getTodaySteps(this), false);
+            return START_STICKY;
+        }
+
+        if (ACTION_SET_GPS_ENABLED.equals(action)) {
+            boolean enabled = intent.getBooleanExtra(EXTRA_GPS_ENABLED, true);
+            StepCounterStore.setWalkGpsEnabled(this, enabled);
+            if (enabled && StepCounterStore.isWalkActive(this) && !StepCounterStore.isWalkPaused(this)) {
+                startForegroundSafely();
+                startGpsTrackingIfPermitted();
+            } else {
+                stopGpsTracking();
+            }
             updateNotificationIfNeeded();
             broadcastState(StepCounterStore.getTodaySteps(this), false);
             return START_STICKY;
@@ -192,7 +223,9 @@ public class StepCounterService extends Service implements SensorEventListener, 
         if (ACTION_RESUME_WALK.equals(action)) {
             StepCounterStore.resumeWalk(this);
             startForegroundSafely();
-            startGpsTrackingIfPermitted();
+            if (StepCounterStore.isWalkGpsEnabled(this)) {
+                startGpsTrackingIfPermitted();
+            }
             ensureWalkTicker();
             updateNotificationIfNeeded();
             broadcastState(StepCounterStore.getTodaySteps(this), false);
@@ -225,7 +258,7 @@ public class StepCounterService extends Service implements SensorEventListener, 
 
         startForegroundSafely();
         if (StepCounterStore.isWalkActive(this)) {
-            if (!StepCounterStore.isWalkPaused(this)) {
+            if (!StepCounterStore.isWalkPaused(this) && StepCounterStore.isWalkGpsEnabled(this)) {
                 startGpsTrackingIfPermitted();
             }
             ensureWalkTicker();
@@ -239,7 +272,11 @@ public class StepCounterService extends Service implements SensorEventListener, 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 int fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH;
-                if (hasLocationPermission() && StepCounterStore.isWalkActive(this)) {
+                if (
+                    hasLocationPermission()
+                        && StepCounterStore.isWalkActive(this)
+                        && StepCounterStore.isWalkGpsEnabled(this)
+                ) {
                     fgsType |= ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
                 }
                 startForeground(NOTIFICATION_ID, notification, fgsType);
@@ -268,6 +305,7 @@ public class StepCounterService extends Service implements SensorEventListener, 
                 || locationManager == null
                 || !hasLocationPermission()
                 || StepCounterStore.isWalkPaused(this)
+                || !StepCounterStore.isWalkGpsEnabled(this)
         ) {
             return;
         }
@@ -358,7 +396,7 @@ public class StepCounterService extends Service implements SensorEventListener, 
                     yawHighSinceMs = now;
                 } else if ((now - yawHighSinceMs) >= 180L) {
                     spinVetoUntilMs = now + 900L;
-                    resetRhythmBuffer();
+                    resetLegacyRhythm();
                 }
             } else {
                 yawHighSinceMs = 0L;
@@ -366,95 +404,138 @@ public class StepCounterService extends Service implements SensorEventListener, 
             return;
         }
 
-        if (type == Sensor.TYPE_LINEAR_ACCELERATION && event.values.length >= 3) {
-            double ax = event.values[0];
-            double ay = event.values[1];
-            double az = event.values[2];
-            double verticalAccel = ax * gxNorm + ay * gyNorm + az * gzNorm;
-            double absVert = Math.abs(verticalAccel);
-            smoothedVertAccel = smoothedVertAccel * 0.55 + absVert * 0.45;
-
-            if (absVert >= ADAPTIVE_FLOOR_MS2) {
-                lastVerticalBounceMs = now;
-            }
-
-            // 1.5-second rolling baseline for adaptive soft/barefoot indoor step threshold
-            if (rollingWindowStartMs == 0L) {
-                rollingWindowStartMs = now;
-            }
-            if (smoothedVertAccel < 0.72) {
-                rollingWindowQuietSum += smoothedVertAccel;
-                rollingWindowQuietCount++;
-            }
-            if ((now - rollingWindowStartMs) >= 1500L) {
-                if (rollingWindowQuietCount > 0) {
-                    rollingNoiseBaseline = rollingWindowQuietSum / rollingWindowQuietCount;
-                }
-                rollingWindowStartMs = now;
-                rollingWindowQuietSum = 0.0;
-                rollingWindowQuietCount = 0;
-            }
-
-            // High-frequency shake veto (>240 cycles/min = >=8 zero-crossings / sec)
-            if (absVert >= 0.58) {
-                int sign = verticalAccel >= 0.0 ? 1 : -1;
-                if (prevVerticalSign != 0 && sign != prevVerticalSign) {
-                    zeroCrossingTimes[zeroCrossingIdx % zeroCrossingTimes.length] = now;
-                    zeroCrossingIdx++;
-                    if (countRecentZeroCrossings(now - 1000L) >= SHAKE_ZERO_CROSSING_LIMIT) {
-                        shakeVetoUntilMs = now + 1200L;
-                        resetRhythmBuffer();
-                    }
-                }
-                prevVerticalSign = sign;
-            }
-
-            // Adaptive vertical peak detector for gentle indoor steps
-            double adaptiveThreshold = Math.max(
-                ADAPTIVE_FLOOR_MS2,
-                Math.min(0.85, rollingNoiseBaseline * 2.0 + 0.28)
+        if (type == Sensor.TYPE_STEP_COUNTER) {
+            // Single authoritative source of truth for daily + Live Walk step counts
+            int reconciled = StepCounterStore.recordAuthoritativeHardwareCounter(
+                this,
+                event.values[0]
             );
-            double resetLevel = adaptiveThreshold * 0.55;
-
-            if (!vertArmed) {
-                if (smoothedVertAccel <= resetLevel) {
-                    vertArmed = true;
-                }
-            } else if (smoothedVertAccel >= adaptiveThreshold) {
-                vertArmed = false;
-                tryAcceptFusedStep(now);
-            }
+            updateNotificationIfNeeded();
+            broadcastState(reconciled, false);
             return;
         }
 
         if (type == Sensor.TYPE_STEP_DETECTOR) {
-            tryAcceptFusedStep(now);
+            if (now < spinVetoUntilMs) {
+                return;
+            }
+            if (lastDetectorTickMs > 0L && (now - lastDetectorTickMs) > MIN_CADENCE_MS) {
+                StepCounterStore.recordRecentCadenceSpm(this, 60000.0 / (now - lastDetectorTickMs));
+            }
+            lastDetectorTickMs = now;
+
+            // If device ONLY has STEP_DETECTOR without STEP_COUNTER, increment directly;
+            // otherwise hold as bounded optimistic live tick clamped/reset by TYPE_STEP_COUNTER.
+            int total = stepCounterSensor != null
+                ? StepCounterStore.recordOptimisticDetectorTick(this)
+                : StepCounterStore.addLegacyFallbackSteps(this, 1);
+            updateNotificationIfNeeded();
+            broadcastState(total, false);
             return;
         }
 
-        if (type == Sensor.TYPE_STEP_COUNTER) {
-            boolean applyCatchup = !catchupDoneSinceBind || (stepDetectorSensor == null && linearAccelSensor == null);
-            catchupDoneSinceBind = true;
-            int updatedSteps = StepCounterStore.syncCumulativeSensorCheckpoint(
-                this,
-                event.values[0],
-                applyCatchup
-            );
-            updateNotificationIfNeeded();
-            broadcastState(updatedSteps, false);
+        // Legacy fallback ONLY (skipped completely whenever hasHardwareStepSensor == true)
+        if (!hasHardwareStepSensor && type == Sensor.TYPE_LINEAR_ACCELERATION && event.values.length >= 3) {
+            processLegacyLinearAccel(event.values[0], event.values[1], event.values[2], now);
         }
     }
 
-    /**
-     * Deduplicates TYPE_STEP_DETECTOR and adaptive vertical accelerometer triggers
-     * within a 220ms refractory window before feeding the fast 3-step rhythm gate.
-     */
-    private void tryAcceptFusedStep(long now) {
-        if (lastFusedTriggerMs > 0L && (now - lastFusedTriggerMs) < STEP_REFRACTORY_MS) {
+    private void processLegacyLinearAccel(double ax, double ay, double az, long now) {
+        double verticalAccel = ax * gxNorm + ay * gyNorm + az * gzNorm;
+        double absVert = Math.abs(verticalAccel);
+        smoothedVertAccel = smoothedVertAccel * 0.55 + absVert * 0.45;
+
+        if (rollingWindowStartMs == 0L) {
+            rollingWindowStartMs = now;
+        }
+        if (smoothedVertAccel < 0.72) {
+            rollingWindowQuietSum += smoothedVertAccel;
+            rollingWindowQuietCount++;
+        }
+        if ((now - rollingWindowStartMs) >= 1500L) {
+            if (rollingWindowQuietCount > 0) {
+                rollingNoiseBaseline = rollingWindowQuietSum / rollingWindowQuietCount;
+            }
+            rollingWindowStartMs = now;
+            rollingWindowQuietSum = 0.0;
+            rollingWindowQuietCount = 0;
+        }
+
+        if (absVert >= 0.58) {
+            int sign = verticalAccel >= 0.0 ? 1 : -1;
+            if (prevVerticalSign != 0 && sign != prevVerticalSign) {
+                zeroCrossingTimes[zeroCrossingIdx % zeroCrossingTimes.length] = now;
+                zeroCrossingIdx++;
+                if (countRecentZeroCrossings(now - 1000L) >= SHAKE_ZERO_CROSSING_LIMIT) {
+                    shakeVetoUntilMs = now + 1200L;
+                    resetLegacyRhythm();
+                }
+            }
+            prevVerticalSign = sign;
+        }
+
+        if (now < spinVetoUntilMs || now < shakeVetoUntilMs) {
+            vertArmed = true;
             return;
         }
-        lastFusedTriggerMs = now;
-        handleStepCandidate(now);
+
+        double adaptiveThreshold = Math.max(
+            ADAPTIVE_FLOOR_MS2,
+            Math.min(0.85, rollingNoiseBaseline * 2.0 + 0.28)
+        );
+        double resetLevel = adaptiveThreshold * 0.55;
+
+        if (!vertArmed) {
+            if (smoothedVertAccel <= resetLevel) {
+                vertArmed = true;
+            }
+            return;
+        }
+
+        if (smoothedVertAccel < adaptiveThreshold) {
+            return;
+        }
+        vertArmed = false;
+
+        long dt = lastCandidateStepMs == 0L ? 0L : (now - lastCandidateStepMs);
+        if (lastCandidateStepMs == 0L || dt > STILLNESS_RESET_MS) {
+            legacyPendingSteps = 1;
+            legacyRhythmConfirmed = false;
+            lastCandidateStepMs = now;
+            return;
+        }
+        if (dt < MIN_CADENCE_MS) {
+            if (!legacyRhythmConfirmed) resetLegacyRhythm();
+            return;
+        }
+        if (!legacyRhythmConfirmed && dt > MAX_CADENCE_MS) {
+            legacyPendingSteps = 1;
+            lastCandidateStepMs = now;
+            return;
+        }
+
+        lastCandidateStepMs = now;
+        if (dt > 0L) {
+            StepCounterStore.recordRecentCadenceSpm(this, 60000.0 / dt);
+        }
+
+        int commitDelta = 0;
+        if (!legacyRhythmConfirmed) {
+            legacyPendingSteps++;
+            if (legacyPendingSteps >= RHYTHM_CONFIRM_STEPS) {
+                legacyRhythmConfirmed = true;
+                commitDelta = legacyPendingSteps;
+                legacyPendingSteps = 0;
+            }
+        } else {
+            commitDelta = 1;
+        }
+
+        if (commitDelta > 0) {
+            int newTotal = StepCounterStore.addLegacyFallbackSteps(this, commitDelta);
+            updateNotificationIfNeeded();
+            broadcastState(newTotal, false);
+        }
     }
 
     private int countRecentZeroCrossings(long windowStartMs) {
@@ -467,63 +548,10 @@ public class StepCounterService extends Service implements SensorEventListener, 
         return count;
     }
 
-    private void resetRhythmBuffer() {
-        pendingSteps = 0;
-        rhythmConfirmed = false;
+    private void resetLegacyRhythm() {
+        legacyPendingSteps = 0;
+        legacyRhythmConfirmed = false;
         lastCandidateStepMs = 0L;
-    }
-
-    private void handleStepCandidate(long now) {
-        boolean hasVerticalSignal =
-            linearAccelSensor == null || (now - lastVerticalBounceMs) <= 1800L;
-        if (now < spinVetoUntilMs || now < shakeVetoUntilMs || !hasVerticalSignal) {
-            resetRhythmBuffer();
-            return;
-        }
-
-        long dt = lastCandidateStepMs == 0L ? 0L : (now - lastCandidateStepMs);
-        if (lastCandidateStepMs == 0L || dt > STILLNESS_RESET_MS) {
-            pendingSteps = 1;
-            rhythmConfirmed = false;
-            lastCandidateStepMs = now;
-            return;
-        }
-
-        if (dt < MIN_CADENCE_MS) {
-            if (!rhythmConfirmed) {
-                resetRhythmBuffer();
-            }
-            return;
-        }
-
-        if (!rhythmConfirmed && dt > MAX_CADENCE_MS) {
-            pendingSteps = 1;
-            lastCandidateStepMs = now;
-            return;
-        }
-
-        lastCandidateStepMs = now;
-        if (dt > 0L) {
-            StepCounterStore.recordRecentCadenceSpm(this, 60000.0 / dt);
-        }
-
-        int commitDelta = 0;
-        if (!rhythmConfirmed) {
-            pendingSteps++;
-            if (pendingSteps >= RHYTHM_CONFIRM_STEPS) {
-                rhythmConfirmed = true;
-                commitDelta = pendingSteps;
-                pendingSteps = 0;
-            }
-        } else {
-            commitDelta = 1;
-        }
-
-        if (commitDelta > 0) {
-            int newTotal = StepCounterStore.addVerifiedSteps(this, commitDelta);
-            updateNotificationIfNeeded();
-            broadcastState(newTotal, false);
-        }
     }
 
     @Override
@@ -563,6 +591,8 @@ public class StepCounterService extends Service implements SensorEventListener, 
         broadcast.putExtra(EXTRA_WALK_ACTIVE, walk.active);
         broadcast.putExtra(EXTRA_WALK_PAUSED, walk.paused);
         broadcast.putExtra(EXTRA_WALK_STEPS, walk.steps);
+        broadcast.putExtra(EXTRA_WALK_GPS_ENABLED, walk.gpsEnabled);
+        broadcast.putExtra(EXTRA_WALK_GPS_LOCKED, walk.gpsLocked);
         broadcast.putExtra(EXTRA_WALK_DISTANCE_KM, walk.distanceKm);
         broadcast.putExtra(EXTRA_WALK_DURATION_SEC, walk.durationSec);
         broadcast.putExtra(EXTRA_WALK_PACE, walk.paceStr);
@@ -604,9 +634,7 @@ public class StepCounterService extends Service implements SensorEventListener, 
     private String buildNotificationSignature(StepCounterStore.WalkSnapshot walk, int dailySteps) {
         if (walk.active) {
             String walkStepsFmt = NumberFormat.getIntegerInstance(Locale.US).format(Math.max(0, walk.steps));
-            String distFmt = walk.distanceKm < 0.1
-                ? String.format(Locale.US, "%.2f km", walk.distanceKm)
-                : String.format(Locale.US, "%.2f km", walk.distanceKm);
+            String distFmt = String.format(Locale.US, "%.2f km", walk.distanceKm);
             return (walk.paused ? "PAUSED|" : "WALK|")
                 + formatDuration(walk.durationSec)
                 + " \u00B7 "

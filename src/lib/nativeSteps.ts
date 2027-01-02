@@ -18,6 +18,8 @@ export interface LiveWalkNativeState {
   startedAtMs: number;
   durationSec: number;
   steps: number;
+  gpsEnabled: boolean;
+  gpsLocked: boolean;
   gpsDistanceKm: number;
   distanceKm: number;
   paceStr: string;
@@ -43,6 +45,8 @@ export interface NativeStepsUpdatePayload {
   walkActive?: boolean;
   walkPaused?: boolean;
   walkSteps?: number;
+  walkGpsEnabled?: boolean;
+  walkGpsLocked?: boolean;
   walkDistanceKm?: number;
   walkDurationSec?: number;
   walkPaceStr?: string;
@@ -69,6 +73,23 @@ interface NativeStepCounterPlugin {
   requestIgnoreBatteryOptimizations(): Promise<{
     ignored?: boolean;
   }>;
+  requestLocationPermission(): Promise<{
+    locationGranted?: boolean;
+  }>;
+  setWalkGpsEnabled(options: { enabled: boolean }): Promise<{
+    active?: boolean;
+    paused?: boolean;
+    startedAtMs?: number;
+    durationSec?: number;
+    steps?: number;
+    gpsEnabled?: boolean;
+    gpsLocked?: boolean;
+    gpsDistanceKm?: number;
+    distanceKm?: number;
+    paceStr?: string;
+    routePoints?: string;
+    locationGranted?: boolean;
+  }>;
   getTodaySteps(): Promise<{
     steps?: number;
     date?: string;
@@ -90,6 +111,8 @@ interface NativeStepCounterPlugin {
     startedAtMs?: number;
     durationSec?: number;
     steps?: number;
+    gpsEnabled?: boolean;
+    gpsLocked?: boolean;
     gpsDistanceKm?: number;
     distanceKm?: number;
     paceStr?: string;
@@ -102,6 +125,8 @@ interface NativeStepCounterPlugin {
     startedAtMs?: number;
     durationSec?: number;
     steps?: number;
+    gpsEnabled?: boolean;
+    gpsLocked?: boolean;
     gpsDistanceKm?: number;
     distanceKm?: number;
     paceStr?: string;
@@ -114,6 +139,8 @@ interface NativeStepCounterPlugin {
     startedAtMs?: number;
     durationSec?: number;
     steps?: number;
+    gpsEnabled?: boolean;
+    gpsLocked?: boolean;
     gpsDistanceKm?: number;
     distanceKm?: number;
     paceStr?: string;
@@ -126,6 +153,8 @@ interface NativeStepCounterPlugin {
     startedAtMs?: number;
     durationSec?: number;
     steps?: number;
+    gpsEnabled?: boolean;
+    gpsLocked?: boolean;
     gpsDistanceKm?: number;
     distanceKm?: number;
     paceStr?: string;
@@ -138,6 +167,8 @@ interface NativeStepCounterPlugin {
     startedAtMs?: number;
     durationSec?: number;
     steps?: number;
+    gpsEnabled?: boolean;
+    gpsLocked?: boolean;
     gpsDistanceKm?: number;
     distanceKm?: number;
     paceStr?: string;
@@ -163,6 +194,8 @@ interface NativeStepCounterPlugin {
       walkActive?: boolean;
       walkPaused?: boolean;
       walkSteps?: number;
+      walkGpsEnabled?: boolean;
+      walkGpsLocked?: boolean;
       walkDistanceKm?: number;
       walkDurationSec?: number;
       walkPaceStr?: string;
@@ -321,6 +354,8 @@ function mapNativeWalkPayload(raw: {
   startedAtMs?: number;
   durationSec?: number;
   steps?: number;
+  gpsEnabled?: boolean;
+  gpsLocked?: boolean;
   gpsDistanceKm?: number;
   distanceKm?: number;
   paceStr?: string;
@@ -333,12 +368,38 @@ function mapNativeWalkPayload(raw: {
     startedAtMs: Math.max(0, Number(raw.startedAtMs || 0)),
     durationSec: Math.max(0, Math.round(Number(raw.durationSec || 0))),
     steps: Math.max(0, Math.round(Number(raw.steps || 0))),
+    gpsEnabled: raw.gpsEnabled === undefined ? true : Boolean(raw.gpsEnabled),
+    gpsLocked: Boolean(raw.gpsLocked),
     gpsDistanceKm: Math.max(0, Number(raw.gpsDistanceKm || 0)),
     distanceKm: Math.max(0, Number(raw.distanceKm || 0)),
     paceStr: String(raw.paceStr || "--:--"),
     routePoints: parseNativeWalkRoute(raw.routePoints),
     locationGranted: Boolean(raw.locationGranted),
   };
+}
+
+export async function requestNativeLocationPermission(): Promise<boolean> {
+  const plugin = await getNativeStepPlugin();
+  if (!plugin) return false;
+  try {
+    const res = await plugin.requestLocationPermission();
+    return Boolean(res.locationGranted);
+  } catch {
+    return false;
+  }
+}
+
+export async function setNativeWalkGpsEnabled(
+  enabled: boolean
+): Promise<LiveWalkNativeState | null> {
+  const plugin = await getNativeStepPlugin();
+  if (!plugin) return null;
+  try {
+    const res = await plugin.setWalkGpsEnabled({ enabled });
+    return mapNativeWalkPayload(res);
+  } catch {
+    return null;
+  }
 }
 
 export async function startNativeLiveWalk(
@@ -441,6 +502,14 @@ export async function addNativeStepsListener(
           walkSteps:
             typeof data.walkSteps === "number"
               ? Math.max(0, Math.round(data.walkSteps))
+              : undefined,
+          walkGpsEnabled:
+            typeof data.walkGpsEnabled === "boolean"
+              ? data.walkGpsEnabled
+              : undefined,
+          walkGpsLocked:
+            typeof data.walkGpsLocked === "boolean"
+              ? data.walkGpsLocked
               : undefined,
           walkDistanceKm:
             typeof data.walkDistanceKm === "number"

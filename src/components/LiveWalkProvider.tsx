@@ -18,7 +18,9 @@ import {
   createAdaptiveStepDetector,
   getNativeLiveWalkState,
   pauseNativeLiveWalk,
+  requestNativeLocationPermission,
   resumeNativeLiveWalk,
+  setNativeWalkGpsEnabled,
   startNativeLiveWalk,
   stopNativeLiveWalk,
   type LiveWalkNativeState,
@@ -44,6 +46,7 @@ export interface WalkLatLng {
 interface PersistedWebWalk {
   isRunning: boolean;
   isPaused: boolean;
+  gpsEnabled: boolean;
   startTimeMs: number;
   pausedAtMs: number;
   pausedTotalMs: number;
@@ -106,6 +109,8 @@ interface LiveWalkContextValue {
   isRunning: boolean;
   isPaused: boolean;
   usingNativeService: boolean;
+  gpsEnabled: boolean;
+  gpsLocked: boolean;
   startTimeMs: number;
   elapsedSeconds: number;
   sessionSteps: number;
@@ -117,6 +122,7 @@ interface LiveWalkContextValue {
   normalizedSvg: Array<[number, number]>;
   statusNote: string | null;
   setPreferredHeightCm: (heightCm?: number | null) => void;
+  toggleGpsTracking: () => Promise<void>;
   startWalk: (heightCm?: number | null) => Promise<void>;
   pauseWalk: () => Promise<void>;
   resumeWalk: () => Promise<void>;
@@ -129,6 +135,8 @@ const LiveWalkContext = createContext<LiveWalkContextValue>({
   isRunning: false,
   isPaused: false,
   usingNativeService: false,
+  gpsEnabled: true,
+  gpsLocked: false,
   startTimeMs: 0,
   elapsedSeconds: 0,
   sessionSteps: 0,
@@ -140,6 +148,7 @@ const LiveWalkContext = createContext<LiveWalkContextValue>({
   normalizedSvg: [],
   statusNote: null,
   setPreferredHeightCm: () => {},
+  toggleGpsTracking: async () => {},
   startWalk: async () => {},
   pauseWalk: async () => {},
   resumeWalk: async () => {},
@@ -154,6 +163,8 @@ export function LiveWalkProvider({
   const [isRunning, setIsRunning] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [usingNativeService, setUsingNativeService] = useState(false);
+  const [gpsEnabled, setGpsEnabled] = useState(true);
+  const [gpsLocked, setGpsLocked] = useState(false);
   const [startTimeMs, setStartTimeMs] = useState(0);
   const [pausedAtMs, setPausedAtMs] = useState(0);
   const [pausedTotalMs, setPausedTotalMs] = useState(0);
@@ -173,6 +184,7 @@ export function LiveWalkProvider({
   const startTimeRef = useRef(0);
   const pausedTotalRef = useRef(0);
   const isPausedRef = useRef(false);
+  const gpsEnabledRef = useRef(true);
   const nativeCleanupRef = useRef<(() => void) | null>(null);
   const heightRef = useRef(170);
 
@@ -183,11 +195,16 @@ export function LiveWalkProvider({
     setHeightCm((prev) => (prev === safe ? prev : safe));
   }, []);
 
-  const cleanupSensors = useCallback(() => {
+  const stopWebGpsWatch = useCallback(() => {
     if (watchIdRef.current !== null && typeof navigator !== "undefined") {
       navigator.geolocation?.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
     }
+    setGpsLocked(false);
+  }, []);
+
+  const cleanupSensors = useCallback(() => {
+    stopWebGpsWatch();
     if (wakeLockRef.current) {
       void wakeLockRef.current.release().catch(() => {});
       wakeLockRef.current = null;
@@ -196,7 +213,7 @@ export function LiveWalkProvider({
       nativeCleanupRef.current();
       nativeCleanupRef.current = null;
     }
-  }, []);
+  }, [stopWebGpsWatch]);
 
   const applyPendingRouteSaveIfPresent = useCallback(async () => {
     const pending = await consumePendingWalkSave();
@@ -238,12 +255,20 @@ export function LiveWalkProvider({
         setUsingNativeService(false);
         setIsRunning(false);
         setIsPaused(false);
+        setGpsLocked(false);
         void applyPendingRouteSaveIfPresent();
         return;
       }
       if (typeof upd.walkPaused === "boolean") {
         isPausedRef.current = upd.walkPaused;
         setIsPaused(upd.walkPaused);
+      }
+      if (typeof upd.walkGpsEnabled === "boolean") {
+        gpsEnabledRef.current = upd.walkGpsEnabled;
+        setGpsEnabled(upd.walkGpsEnabled);
+      }
+      if (typeof upd.walkGpsLocked === "boolean") {
+        setGpsLocked(upd.walkGpsLocked);
       }
       if (typeof upd.walkSteps === "number") {
         setSessionSteps(upd.walkSteps);
@@ -286,17 +311,19 @@ export function LiveWalkProvider({
     }
 
     if (
+      gpsEnabledRef.current &&
       watchIdRef.current === null &&
       typeof navigator !== "undefined" &&
       "geolocation" in navigator
     ) {
       watchIdRef.current = navigator.geolocation.watchPosition(
         (pos) => {
-          if (isPausedRef.current) return;
+          if (isPausedRef.current || !gpsEnabledRef.current) return;
           const acc = pos.coords.accuracy;
           const speed = pos.coords.speed;
-          // Require strong <=12m outdoor accuracy & real motion >=0.35 m/s
-          if (!Number.isFinite(acc) || acc > 12) return;
+          const hasLock = Number.isFinite(acc) && acc > 0 && acc <= 15;
+          setGpsLocked(hasLock);
+          if (!hasLock) return;
           if (speed !== null && Number.isFinite(speed) && speed < 0.35) return;
 
           const pt: WalkLatLng = {
@@ -326,13 +353,14 @@ export function LiveWalkProvider({
           }
         },
         (err) => {
+          setGpsLocked(false);
           if (err.code === err.PERMISSION_DENIED) {
             setStatusNote(
-              "GPS blocked — counting indoor steps & adaptive distance."
+              "GPS blocked — tracking indoor distance from verified steps."
             );
           } else {
             setStatusNote(
-              "Indoor mode — distance computed smoothly from verified steps."
+              "Indoor · Step Distance active while searching for outdoor GPS."
             );
           }
         },
@@ -358,6 +386,9 @@ export function LiveWalkProvider({
           setStartTimeMs(startedAt);
           isPausedRef.current = state.paused;
           setIsPaused(state.paused);
+          gpsEnabledRef.current = state.gpsEnabled;
+          setGpsEnabled(state.gpsEnabled);
+          setGpsLocked(state.gpsLocked);
           setIsRunning(true);
           setSessionSteps(state.steps);
           setGpsDistanceKm(state.distanceKm);
@@ -389,6 +420,9 @@ export function LiveWalkProvider({
               startTimeRef.current = saved.startTimeMs;
               pausedTotalRef.current = saved.pausedTotalMs || 0;
               isPausedRef.current = Boolean(saved.isPaused);
+              gpsEnabledRef.current =
+                saved.gpsEnabled === undefined ? true : Boolean(saved.gpsEnabled);
+              setGpsEnabled(gpsEnabledRef.current);
               setStartTimeMs(saved.startTimeMs);
               setPausedAtMs(saved.pausedAtMs || 0);
               setPausedTotalMs(saved.pausedTotalMs || 0);
@@ -419,7 +453,7 @@ export function LiveWalkProvider({
                 setHeightCm(saved.heightCm);
               }
               setIsRunning(true);
-              if (!saved.isPaused) {
+              if (!saved.isPaused && gpsEnabledRef.current) {
                 startWebGpsAndWakeLock();
               }
             }
@@ -465,6 +499,7 @@ export function LiveWalkProvider({
       const payload: PersistedWebWalk = {
         isRunning: true,
         isPaused,
+        gpsEnabled,
         startTimeMs: startTimeMs || Date.now(),
         pausedAtMs,
         pausedTotalMs,
@@ -485,6 +520,7 @@ export function LiveWalkProvider({
   }, [
     isRunning,
     isPaused,
+    gpsEnabled,
     usingNativeService,
     startTimeMs,
     pausedAtMs,
@@ -516,7 +552,7 @@ export function LiveWalkProvider({
     return () => clearInterval(id);
   }, [isRunning, isPaused]);
 
-  // Web 3-step anti-fake-step motion detector
+  // Web fallback step detector
   useEffect(() => {
     if (
       !isRunning ||
@@ -537,6 +573,63 @@ export function LiveWalkProvider({
     };
   }, [isRunning, isPaused, usingNativeService]);
 
+  const toggleGpsTracking = useCallback(async () => {
+    const nextEnabled = !gpsEnabledRef.current;
+    if (nextEnabled) {
+      const native = await isCapacitorNative();
+      if (native) {
+        const granted = await requestNativeLocationPermission();
+        if (!granted) {
+          gpsEnabledRef.current = false;
+          setGpsEnabled(false);
+          setGpsLocked(false);
+          setStatusNote(
+            "Location permission needed for outdoor GPS route — using Indoor · Step Distance."
+          );
+          return;
+        }
+        gpsEnabledRef.current = true;
+        setGpsEnabled(true);
+        const updated = await setNativeWalkGpsEnabled(true);
+        if (updated) {
+          setGpsLocked(updated.gpsLocked);
+        }
+        setStatusNote(
+          "GPS route tracking turned ON (locks outdoors at <=15m accuracy)."
+        );
+        return;
+      }
+
+      gpsEnabledRef.current = true;
+      setGpsEnabled(true);
+      if (isRunning && !isPausedRef.current) {
+        startWebGpsAndWakeLock();
+      } else if (typeof navigator !== "undefined" && "geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            setGpsLocked(Number.isFinite(pos.coords.accuracy) && pos.coords.accuracy <= 15);
+          },
+          () => {
+            setGpsLocked(false);
+          },
+          { enableHighAccuracy: true, timeout: 6000 }
+        );
+      }
+      setStatusNote("GPS route tracking turned ON.");
+    } else {
+      gpsEnabledRef.current = false;
+      setGpsEnabled(false);
+      setGpsLocked(false);
+      const native = await isCapacitorNative();
+      if (native) {
+        await setNativeWalkGpsEnabled(false);
+      } else {
+        stopWebGpsWatch();
+      }
+      setStatusNote("GPS paused — Indoor · Step Distance active.");
+    }
+  }, [isRunning, startWebGpsAndWakeLock, stopWebGpsWatch]);
+
   const effectiveSteps = Math.max(
     sessionSteps,
     gpsFixStreak >= 3 && gpsDistanceKm >= 0.025
@@ -555,7 +648,7 @@ export function LiveWalkProvider({
   );
   const displayDistanceKm = usingNativeService
     ? Math.max(gpsDistanceKm, stepCalculatedKm)
-    : gpsFixStreak >= 3 && gpsDistanceKm >= 0.025
+    : gpsEnabled && gpsFixStreak >= 3 && gpsDistanceKm >= 0.025
       ? gpsDistanceKm
       : stepCalculatedKm;
 
@@ -595,6 +688,7 @@ export function LiveWalkProvider({
       setSessionSteps(0);
       setGpsDistanceKm(0);
       setGpsFixStreak(0);
+      setGpsLocked(false);
       setRoutePts([]);
       lastPointRef.current = null;
       lastFixTimeRef.current = 0;
@@ -610,6 +704,9 @@ export function LiveWalkProvider({
           if (started && started.active) {
             usingNativeRef.current = true;
             setUsingNativeService(true);
+            gpsEnabledRef.current = started.gpsEnabled;
+            setGpsEnabled(started.gpsEnabled);
+            setGpsLocked(started.gpsLocked);
             const nativeStart = started.startedAtMs || now;
             startTimeRef.current = nativeStart;
             setStartTimeMs(nativeStart);
@@ -617,7 +714,7 @@ export function LiveWalkProvider({
             setStatusNote(
               started.locationGranted
                 ? "Running with lock-screen controls & background GPS."
-                : "Running in background with lock-screen controls."
+                : "Running in background with Indoor · Step Distance."
             );
             return;
           }
@@ -659,6 +756,7 @@ export function LiveWalkProvider({
     isPausedRef.current = true;
     setIsPaused(true);
     setPausedAtMs(now);
+    setGpsLocked(false);
 
     if (usingNativeRef.current) {
       const snap = await pauseNativeLiveWalk();
@@ -667,12 +765,11 @@ export function LiveWalkProvider({
         setElapsedSeconds(snap.durationSec);
         setGpsDistanceKm(snap.distanceKm);
       }
-    } else if (watchIdRef.current !== null && typeof navigator !== "undefined") {
-      navigator.geolocation?.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
+    } else {
+      stopWebGpsWatch();
       lastPointRef.current = null;
     }
-  }, [isRunning]);
+  }, [isRunning, stopWebGpsWatch]);
 
   const resumeWalk = useCallback(async () => {
     if (!isRunning || !isPausedRef.current) return;
@@ -709,6 +806,7 @@ export function LiveWalkProvider({
       setUsingNativeService(false);
       setIsRunning(false);
       setIsPaused(false);
+      setGpsLocked(false);
       setPausedAtMs(0);
       setPausedTotalMs(0);
       startTimeRef.current = 0;
@@ -766,7 +864,7 @@ export function LiveWalkProvider({
           `Saved ${finalSteps.toLocaleString("en-IN")} verified steps (${distLabel}).`
         );
       } else {
-        setStatusNote("Session ended (no rhythmic walking detected).");
+        setStatusNote("Session ended (no walking steps recorded).");
       }
     },
     [
@@ -785,6 +883,8 @@ export function LiveWalkProvider({
       isRunning,
       isPaused,
       usingNativeService,
+      gpsEnabled,
+      gpsLocked,
       startTimeMs,
       elapsedSeconds,
       sessionSteps,
@@ -796,6 +896,7 @@ export function LiveWalkProvider({
       normalizedSvg,
       statusNote,
       setPreferredHeightCm,
+      toggleGpsTracking,
       startWalk,
       pauseWalk,
       resumeWalk,
@@ -805,6 +906,8 @@ export function LiveWalkProvider({
       isRunning,
       isPaused,
       usingNativeService,
+      gpsEnabled,
+      gpsLocked,
       startTimeMs,
       elapsedSeconds,
       sessionSteps,
@@ -816,6 +919,7 @@ export function LiveWalkProvider({
       normalizedSvg,
       statusNote,
       setPreferredHeightCm,
+      toggleGpsTracking,
       startWalk,
       pauseWalk,
       resumeWalk,

@@ -1684,7 +1684,10 @@ export function TodayDashboard({
   ).length;
 
   return (
-    <div className="relative min-h-screen pb-32 text-[var(--text-primary)]">
+    <div
+      className="relative min-h-screen pb-32 text-[var(--text-primary)]"
+      style={{ paddingBottom: "calc(7.5rem + env(safe-area-inset-bottom))" }}
+    >
       <AmbientBackdrop
         darkImage="/images/hero-thali.jpg"
         lightImage="/images/hero-thali-light.png"
@@ -2675,78 +2678,66 @@ export function TodayDashboard({
                   aria-label="Steps"
                   className="dm-card p-5"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
                         <Footprints className="h-4 w-4" />
                       </span>
-                      <h2 className="text-base font-bold tracking-tight">
-                        Steps
-                      </h2>
+                      <div>
+                        <h2 className="text-base font-bold tracking-tight">
+                          Steps
+                        </h2>
+                        <div className="mt-1">
+                          {isViewingToday && nativeStepsStatus.isNative ? (
+                            nativeStepsStatus.hcAuthorized ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                                <CheckCircle2 className="h-2.5 w-2.5" />
+                                <span>Health Connect · Live</span>
+                              </span>
+                            ) : nativeStepsStatus.hasSensor &&
+                              nativeStepsStatus.granted &&
+                              nativeStepsStatus.tracking ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                                <CheckCircle2 className="h-2.5 w-2.5" />
+                                <span>Hardware Sensor · Live</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                                <span>Web Sensor</span>
+                              </span>
+                            )
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                              <span>Web Sensor</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </div>
 
-                    {isViewingToday && nativeStepsStatus.isNative ? (
-                      nativeStepsStatus.hcAuthorized ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
-                          <CheckCircle2 className="h-3 w-3" />
-                          <span>Health Connect · Live</span>
-                        </span>
-                      ) : nativeStepsStatus.hasSensor &&
-                        nativeStepsStatus.granted &&
-                        nativeStepsStatus.tracking ? (
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-400">
-                            <CheckCircle2 className="h-3 w-3" />
-                            <span>Hardware Sensor · Live</span>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      {isViewingToday &&
+                      nativeStepsStatus.isNative &&
+                      !nativeStepsStatus.hcAuthorized &&
+                      nativeStepsStatus.hcAvailable ? (
+                        <button
+                          type="button"
+                          disabled={connectingHealthConnect}
+                          onClick={() => void handleConnectHealthConnect()}
+                          className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
+                        >
+                          <span>
+                            {connectingHealthConnect
+                              ? "Syncing..."
+                              : "Sync Health Connect"}
                           </span>
-                          {nativeStepsStatus.hcAvailable && (
-                            <button
-                              type="button"
-                              disabled={connectingHealthConnect}
-                              onClick={() => void handleConnectHealthConnect()}
-                              className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
-                            >
-                              <span>
-                                {connectingHealthConnect
-                                  ? "Syncing..."
-                                  : "Sync Health Connect"}
-                              </span>
-                            </button>
-                          )}
-                        </div>
+                        </button>
                       ) : (
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-muted)]">
-                            <span>Web Sensor</span>
-                          </span>
-                          {nativeStepsStatus.hcAvailable && (
-                            <button
-                              type="button"
-                              disabled={connectingHealthConnect}
-                              onClick={() => void handleConnectHealthConnect()}
-                              className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
-                            >
-                              <span>
-                                {connectingHealthConnect
-                                  ? "Syncing..."
-                                  : "Sync Health Connect"}
-                              </span>
-                            </button>
-                          )}
-                        </div>
-                      )
-                    ) : (
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        {nativeStepsStatus.checked && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-muted)]">
-                            <span>Web Sensor</span>
-                          </span>
-                        )}
                         <span className="text-[11px] font-medium text-[var(--text-muted)]">
                           Goal {stepGoal.toLocaleString("en-IN")}
                         </span>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
 
                   {isViewingToday &&

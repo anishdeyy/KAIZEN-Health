@@ -1211,7 +1211,10 @@ export function ProgressView({
         : "border-[var(--accent)] text-[var(--accent)]";
 
   return (
-    <div className="relative min-h-screen pb-28 text-[var(--text-primary)]">
+    <div
+      className="relative min-h-screen pb-32 text-[var(--text-primary)]"
+      style={{ paddingBottom: "calc(7.5rem + env(safe-area-inset-bottom))" }}
+    >
       <AmbientBackdrop
         darkImage="/images/bg-progress.jpg"
         lightImage="/images/bg-progress.jpg"

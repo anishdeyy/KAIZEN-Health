@@ -67,6 +67,8 @@ public class NativeStepCounterPlugin extends Plugin {
                 payload.put("walkActive", intent.getBooleanExtra(StepCounterService.EXTRA_WALK_ACTIVE, false));
                 payload.put("walkPaused", intent.getBooleanExtra(StepCounterService.EXTRA_WALK_PAUSED, false));
                 payload.put("walkSteps", intent.getIntExtra(StepCounterService.EXTRA_WALK_STEPS, 0));
+                payload.put("walkGpsEnabled", intent.getBooleanExtra(StepCounterService.EXTRA_WALK_GPS_ENABLED, true));
+                payload.put("walkGpsLocked", intent.getBooleanExtra(StepCounterService.EXTRA_WALK_GPS_LOCKED, false));
                 payload.put("walkDistanceKm", intent.getDoubleExtra(StepCounterService.EXTRA_WALK_DISTANCE_KM, 0.0));
                 payload.put("walkDurationSec", intent.getIntExtra(StepCounterService.EXTRA_WALK_DURATION_SEC, 0));
                 payload.put("walkPaceStr", intent.getStringExtra(StepCounterService.EXTRA_WALK_PACE));
@@ -153,8 +155,42 @@ public class NativeStepCounterPlugin extends Plugin {
         SensorManager sm = (SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
         if (sm == null) return false;
         return sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null
-            || sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null
-            || sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION) != null;
+            || sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null;
+    }
+
+    @PluginMethod
+    public void requestLocationPermission(PluginCall call) {
+        if (hasLocationPermission()) {
+            JSObject res = new JSObject();
+            res.put("locationGranted", true);
+            call.resolve(res);
+            return;
+        }
+        requestPermissionForAliases(
+            new String[] { "location" },
+            call,
+            "locationPermCallback"
+        );
+    }
+
+    @PermissionCallback
+    private void locationPermCallback(PluginCall call) {
+        JSObject res = new JSObject();
+        res.put("locationGranted", hasLocationPermission());
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void setWalkGpsEnabled(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", true);
+        StepCounterStore.WalkSnapshot snap = StepCounterStore.setWalkGpsEnabled(getContext(), enabled);
+        if (StepCounterStore.isWalkActive(getContext())) {
+            Intent serviceIntent = new Intent(getContext(), StepCounterService.class);
+            serviceIntent.setAction(StepCounterService.ACTION_SET_GPS_ENABLED);
+            serviceIntent.putExtra(StepCounterService.EXTRA_GPS_ENABLED, enabled);
+            startServiceSafely(serviceIntent);
+        }
+        call.resolve(toWalkJson(snap));
     }
 
     private boolean isIgnoringBatteryOptimizations() {
@@ -319,12 +355,14 @@ public class NativeStepCounterPlugin extends Plugin {
 
     private void launchLiveWalkService(PluginCall call) {
         double heightCm = call.getDouble("heightCm", 170.0);
+        boolean gpsEnabled = call.getBoolean("gpsEnabled", hasLocationPermission());
         StepCounterStore.setTrackingEnabled(getContext(), true);
-        StepCounterStore.WalkSnapshot snap = StepCounterStore.startWalk(getContext(), heightCm);
+        StepCounterStore.WalkSnapshot snap = StepCounterStore.startWalk(getContext(), heightCm, gpsEnabled);
 
         Intent serviceIntent = new Intent(getContext(), StepCounterService.class);
         serviceIntent.setAction(StepCounterService.ACTION_START_WALK);
         serviceIntent.putExtra(StepCounterService.EXTRA_HEIGHT_CM, heightCm);
+        serviceIntent.putExtra(StepCounterService.EXTRA_GPS_ENABLED, gpsEnabled);
         startServiceSafely(serviceIntent);
 
         call.resolve(toWalkJson(snap));
@@ -399,6 +437,8 @@ public class NativeStepCounterPlugin extends Plugin {
         res.put("startedAtMs", snap.startedAtMs);
         res.put("durationSec", snap.durationSec);
         res.put("steps", snap.steps);
+        res.put("gpsEnabled", snap.gpsEnabled);
+        res.put("gpsLocked", snap.gpsLocked);
         res.put("gpsDistanceKm", snap.gpsDistanceKm);
         res.put("distanceKm", snap.distanceKm);
         res.put("paceStr", snap.paceStr);
