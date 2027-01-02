@@ -489,14 +489,14 @@ public final class StepCounterStore {
         boolean useGpsDistance = gpsEnabled && gpsStreak >= 3 && gpsKm >= 0.025;
         double effectiveKm = useGpsDistance ? gpsKm : stepDistKm;
 
-        String paceStr = "--:--";
+        String paceStr = "--:-- /km";
         if (effectiveKm >= 0.01 && elapsedSec >= 10) {
             double minsPerKm = (elapsedSec / 60.0) / effectiveKm;
             if (minsPerKm < 45.0) {
                 int mins = (int) Math.floor(minsPerKm);
                 int secs = (int) Math.round((minsPerKm - mins) * 60.0);
                 if (secs >= 60) secs = 59;
-                paceStr = String.format(Locale.US, "%d:%02d/km", mins, secs);
+                paceStr = String.format(Locale.US, "%02d:%02d /km", mins, secs);
             }
         }
 

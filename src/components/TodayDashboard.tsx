@@ -419,6 +419,7 @@ export function TodayDashboard({
   const [nativeStepsStatus, setNativeStepsStatus] = useState<{
     checked: boolean;
     isNative: boolean;
+    pluginAvailable: boolean;
     source: StepTrackingSource;
     hcAvailable: boolean;
     hcAuthorized: boolean;
@@ -431,6 +432,7 @@ export function TodayDashboard({
   }>({
     checked: false,
     isNative: false,
+    pluginAvailable: false,
     source: "none",
     hcAvailable: false,
     hcAuthorized: false,
@@ -915,6 +917,7 @@ export function TodayDashboard({
       setNativeStepsStatus({
         checked: true,
         isNative: merged.isNative,
+        pluginAvailable: merged.pluginAvailable,
         source: merged.source,
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
@@ -975,6 +978,7 @@ export function TodayDashboard({
       setNativeStepsStatus({
         checked: true,
         isNative: merged.isNative,
+        pluginAvailable: merged.pluginAvailable,
         source: merged.source,
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
@@ -1065,6 +1069,7 @@ export function TodayDashboard({
       setNativeStepsStatus({
         checked: true,
         isNative: true,
+        pluginAvailable: merged.pluginAvailable,
         source: merged.source,
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
@@ -1101,6 +1106,7 @@ export function TodayDashboard({
         setNativeStepsStatus({
           checked: true,
           isNative: false,
+          pluginAvailable: false,
           source: "none",
           hcAvailable: false,
           hcAuthorized: false,
@@ -1116,6 +1122,7 @@ export function TodayDashboard({
 
       // Auto-request Physical Activity + Notifications permissions once per session
       if (
+        merged.pluginAvailable &&
         merged.hardwareHasSensor &&
         (!merged.hardwareGranted || !merged.notificationsGranted)
       ) {
@@ -1143,6 +1150,7 @@ export function TodayDashboard({
           }
         }
       } else if (
+        merged.pluginAvailable &&
         merged.hardwareHasSensor &&
         merged.hardwareGranted &&
         !merged.hardwareTracking
@@ -1157,6 +1165,7 @@ export function TodayDashboard({
       setNativeStepsStatus({
         checked: true,
         isNative: true,
+        pluginAvailable: merged.pluginAvailable,
         source: merged.source,
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
@@ -2688,27 +2697,44 @@ export function TodayDashboard({
                           Steps
                         </h2>
                         <div className="mt-1">
-                          {isViewingToday && nativeStepsStatus.isNative ? (
-                            nativeStepsStatus.hcAuthorized ? (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
-                                <CheckCircle2 className="h-2.5 w-2.5" />
-                                <span>Health Connect · Live</span>
+                          {!nativeStepsStatus.checked ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                              <span>Checking sensor...</span>
+                            </span>
+                          ) : nativeStepsStatus.hcAuthorized ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                              <CheckCircle2 className="h-2.5 w-2.5" />
+                              <span>Health Connect · Live</span>
+                            </span>
+                          ) : !nativeStepsStatus.isNative ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                              <span>Web Sensor · Open APK</span>
+                            </span>
+                          ) : !nativeStepsStatus.pluginAvailable ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-400">
+                              <span>Web Sensor · Update APK</span>
+                            </span>
+                          ) : !nativeStepsStatus.granted ? (
+                            <button
+                              type="button"
+                              disabled={enablingNativeSteps}
+                              onClick={() => void handleEnableNativeSteps()}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--accent)]/50 bg-[var(--accent)]/15 px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/25"
+                            >
+                              <span>
+                                {enablingNativeSteps
+                                  ? "Requesting..."
+                                  : "Web Sensor · Allow Activity"}
                               </span>
-                            ) : nativeStepsStatus.hasSensor &&
-                              nativeStepsStatus.granted &&
-                              nativeStepsStatus.tracking ? (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
-                                <CheckCircle2 className="h-2.5 w-2.5" />
-                                <span>Hardware Sensor · Live</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
-                                <span>Web Sensor</span>
-                              </span>
-                            )
+                            </button>
+                          ) : nativeStepsStatus.hasSensor ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                              <CheckCircle2 className="h-2.5 w-2.5" />
+                              <span>Hardware Sensor · Live</span>
+                            </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
-                              <span>Web Sensor</span>
+                              <span>Web Sensor · Open APK</span>
                             </span>
                           )}
                         </div>

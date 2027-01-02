@@ -16,6 +16,7 @@ import {
   computeStepDistanceKm,
   consumePendingWalkSave,
   createAdaptiveStepDetector,
+  formatShortWalkDistance,
   getNativeLiveWalkState,
   pauseNativeLiveWalk,
   requestNativeLocationPermission,
@@ -653,12 +654,12 @@ export function LiveWalkProvider({
       : stepCalculatedKm;
 
   const paceStr = useMemo(() => {
-    if (displayDistanceKm < 0.01 || elapsedSeconds < 10) return "--:--";
+    if (displayDistanceKm < 0.01 || elapsedSeconds < 10) return "--:-- /km";
     const minsPerKm = elapsedSeconds / 60 / displayDistanceKm;
-    if (minsPerKm >= 45) return "--:--";
-    const m = Math.floor(minsPerKm);
-    const s = Math.round((minsPerKm - m) * 60);
-    return `${m}:${String(s === 60 ? 59 : s).padStart(2, "0")}/km`;
+    if (minsPerKm >= 45) return "--:-- /km";
+    const m = String(Math.floor(minsPerKm)).padStart(2, "0");
+    const s = Math.round((minsPerKm - Number(m)) * 60);
+    return `${m}:${String(s === 60 ? 59 : s).padStart(2, "0")} /km`;
   }, [displayDistanceKm, elapsedSeconds]);
 
   const normalizedSvg = useMemo(
@@ -856,12 +857,8 @@ export function LiveWalkProvider({
 
       if (finalSteps > 0) {
         onComplete?.(finalSteps, wasNative);
-        const distLabel =
-          finalDistKm * 1000 < 100
-            ? `${Math.round(finalDistKm * 1000)} m`
-            : `${finalDistKm.toFixed(2)} km`;
         setStatusNote(
-          `Saved ${finalSteps.toLocaleString("en-IN")} verified steps (${distLabel}).`
+          `Saved ${finalSteps.toLocaleString("en-IN")} verified steps (${formatShortWalkDistance(finalDistKm)}).`
         );
       } else {
         setStatusNote("Session ended (no walking steps recorded).");

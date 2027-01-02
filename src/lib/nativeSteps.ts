@@ -3,6 +3,7 @@ import { isCapacitorNative } from "@/lib/nativeGps";
 
 export interface NativeStepStatus {
   isNative: boolean;
+  pluginAvailable: boolean;
   granted: boolean;
   notificationsGranted: boolean;
   batteryOptimizationIgnored: boolean;
@@ -217,10 +218,35 @@ async function getNativeStepPlugin(): Promise<NativeStepCounterPlugin | null> {
 }
 
 export async function getNativeStepStatus(): Promise<NativeStepStatus> {
-  const plugin = await getNativeStepPlugin();
-  if (!plugin) {
+  const native = await isCapacitorNative();
+  if (!native) {
     return {
       isNative: false,
+      pluginAvailable: false,
+      granted: false,
+      notificationsGranted: true,
+      batteryOptimizationIgnored: true,
+      hasSensor: false,
+      tracking: false,
+      steps: 0,
+      date: "",
+    };
+  }
+  let pluginRegistered = true;
+  try {
+    const { Capacitor } = await import("@capacitor/core");
+    if (typeof Capacitor?.isPluginAvailable === "function") {
+      pluginRegistered = Capacitor.isPluginAvailable("NativeStepCounter");
+    }
+  } catch {
+    pluginRegistered = false;
+  }
+
+  const plugin = await getNativeStepPlugin();
+  if (!plugin || !pluginRegistered) {
+    return {
+      isNative: true,
+      pluginAvailable: false,
       granted: false,
       notificationsGranted: true,
       batteryOptimizationIgnored: true,
@@ -234,6 +260,7 @@ export async function getNativeStepStatus(): Promise<NativeStepStatus> {
     const res = await plugin.getStatus();
     return {
       isNative: true,
+      pluginAvailable: true,
       granted: Boolean(res.granted),
       notificationsGranted:
         res.notificationsGranted === undefined
@@ -251,6 +278,7 @@ export async function getNativeStepStatus(): Promise<NativeStepStatus> {
   } catch {
     return {
       isNative: true,
+      pluginAvailable: false,
       granted: false,
       notificationsGranted: true,
       batteryOptimizationIgnored: true,
@@ -571,6 +599,7 @@ export interface HealthConnectTodayData {
 
 export interface HybridStepSyncResult {
   isNative: boolean;
+  pluginAvailable: boolean;
   source: StepTrackingSource;
   healthConnectAvailable: boolean;
   healthConnectAuthorized: boolean;
@@ -777,6 +806,7 @@ export async function syncBestAvailableSteps(
   if (!native) {
     return {
       isNative: false,
+      pluginAvailable: false,
       source: "none",
       healthConnectAvailable: false,
       healthConnectAuthorized: false,
@@ -828,6 +858,7 @@ export async function syncBestAvailableSteps(
 
   return {
     isNative: true,
+    pluginAvailable: hwStatus.pluginAvailable,
     source,
     healthConnectAvailable: hcStatus.available,
     healthConnectAuthorized: hcStatus.authorized,
@@ -877,26 +908,24 @@ export function computeStepDistanceKm(
 }
 
 /**
- * Formats short indoor distances cleanly in meters (< 100 m -> "18 m") and km thereafter ("0.15 km").
+ * Formats short walks with meters + km ("100 m (0.10 km)") when < 1.00 km,
+ * and kilometers ("1.25 km") when >= 1.00 km.
  */
 export function formatShortWalkDistance(km: number): string {
   const safeKm = Math.max(0, Number(km) || 0);
-  const meters = Math.round(safeKm * 1000);
-  if (meters < 100) {
-    return `${meters} m`;
+  if (safeKm < 1.0) {
+    const meters = Math.round(safeKm * 1000);
+    return `${meters} m (${safeKm.toFixed(2)} km)`;
   }
   return `${safeKm.toFixed(2)} km`;
 }
 
 /**
- * Fast 3-Step Anti-Fake-Step DeviceMotion detector with 1.5s adaptive slow-walk threshold:
- * a) 3-step Rhythm Gate (0.25s-1.6s cadence) flushes all 3 steps once confirmed,
- *    then emits 1-by-1 in real time until >2.5s of stillness resets the gate.
- * b) Smoothed Vertical Gravity-Axis Filter with 1.5s rolling baseline (floor ~0.45 m/s^2)
- *    for soft barefoot indoor steps.
- * c) Gyroscope Spin Veto rejects sustained yaw rotation (> 1.8 rad/s).
- * d) High-Frequency Shake Veto rejects > 240 cycles/min hand shaking.
- * e) 220ms refractory deduplication window prevents double-counting.
+ * Calibrated single-axis gravity-filtered DeviceMotion step detector (web fallback ONLY):
+ * - Smooth 3D gravity vector isolates true vertical heel-strike delta (ignores horizontal shakes)
+ * - Clean ~1.35 m/s^2 vertical delta threshold with 0.70 m/s^2 hysteresis reset
+ * - Strict 350ms minimum step cooldown (max ~170 spm walking; zero noise inflation)
+ * - Gyroscope yaw spin veto (> 1.8 rad/s)
  */
 export function createAdaptiveStepDetector(
   onVerifiedSteps: (count: number) => void
@@ -905,40 +934,23 @@ export function createAdaptiveStepDetector(
   let gy = 9.81;
   let gz = 0;
   let smoothedVert = 0;
-  let rollingNoise = 0.08;
-  let rollingWindowStartMs = 0;
-  let rollingQuietSum = 0;
-  let rollingQuietCount = 0;
   let armed = true;
   let initialized = false;
-
-  // Layer (a): fast 3-step rhythm gate & 220ms refractory deduplication
-  let pendingSteps = 0;
-  let rhythmConfirmed = false;
-  let lastCandidateMs = 0;
-  let lastTriggerMs = 0;
-
-  // Layer (c) & (d): sustained yaw spin & high-frequency shake vetoes
+  let lastStepMs = 0;
   let yawHighSinceMs = 0;
   let spinVetoUntilMs = 0;
-  let shakeVetoUntilMs = 0;
-  let prevSign = 0;
-  const zeroCrossings: number[] = [];
 
-  function resetRhythm() {
-    pendingSteps = 0;
-    rhythmConfirmed = false;
-    lastCandidateMs = 0;
-  }
+  const VERTICAL_THRESHOLD_MS2 = 1.35;
+  const HYSTERESIS_RESET_MS2 = 0.7;
+  const MIN_STEP_COOLDOWN_MS = 350;
 
   return function processSample(e: DeviceMotionEvent) {
     const now = Date.now();
-
     const accG = e.accelerationIncludingGravity;
     const accLin = e.acceleration;
     if (!accG && !accLin) return;
 
-    let signedVertical = 0;
+    let verticalDelta = 0;
     let gMag = 9.81;
     if (accG) {
       const x = Number(accG.x || 0);
@@ -954,7 +966,7 @@ export function createAdaptiveStepDetector(
         return;
       }
 
-      // Smooth 3D gravity vector (Layer b)
+      // Smooth 3D gravity vector and project linear impulse strictly onto vertical axis
       gx = gx * 0.92 + x * 0.08;
       gy = gy * 0.92 + y * 0.08;
       gz = gz * 0.92 + z * 0.08;
@@ -964,16 +976,16 @@ export function createAdaptiveStepDetector(
         const lx = x - gx;
         const ly = y - gy;
         const lz = z - gz;
-        signedVertical = (lx * gx + ly * gy + lz * gz) / gMag;
+        verticalDelta = Math.abs((lx * gx + ly * gy + lz * gz) / gMag);
       }
     } else if (accLin) {
       const x = Number(accLin.x || 0);
       const y = Number(accLin.y || 0);
       const z = Number(accLin.z || 0);
-      signedVertical = Math.sqrt(x * x + y * y + z * z);
+      verticalDelta = Math.sqrt(x * x + y * y + z * z);
     }
 
-    // Layer (c): Sustained yaw gyroscope spin veto (> 1.8 rad/s)
+    // Gyroscope yaw spin veto (> 1.8 rad/s sustained)
     const rot = e.rotationRate;
     if (rot) {
       const degToRad = Math.PI / 180;
@@ -984,111 +996,37 @@ export function createAdaptiveStepDetector(
         gMag > 1.0
           ? Math.abs((rx * gx + ry * gy + rz * gz) / gMag)
           : Math.sqrt(rx * rx + ry * ry + rz * rz);
-      const omega = Math.sqrt(rx * rx + ry * ry + rz * rz);
-      if (
-        (Number.isFinite(yawRate) && yawRate > 1.8) ||
-        (Number.isFinite(omega) && omega > 2.4)
-      ) {
+      if (Number.isFinite(yawRate) && yawRate > 1.8) {
         if (yawHighSinceMs === 0) {
           yawHighSinceMs = now;
         } else if (now - yawHighSinceMs >= 180) {
           spinVetoUntilMs = now + 900;
-          resetRhythm();
         }
       } else {
         yawHighSinceMs = 0;
       }
     }
 
-    const absVert = Math.abs(signedVertical);
-    smoothedVert = smoothedVert * 0.58 + absVert * 0.42;
+    smoothedVert = smoothedVert * 0.55 + verticalDelta * 0.45;
 
-    // Layer (d): High-frequency shake veto (> 240 cycles/min = >= 8 zero-crossings / sec)
-    if (absVert >= 0.6) {
-      const sign = signedVertical >= 0 ? 1 : -1;
-      if (prevSign !== 0 && sign !== prevSign) {
-        zeroCrossings.push(now);
-        while (zeroCrossings.length > 0 && zeroCrossings[0] < now - 1000) {
-          zeroCrossings.shift();
-        }
-        if (zeroCrossings.length >= 8) {
-          shakeVetoUntilMs = now + 1200;
-          resetRhythm();
-        }
-      }
-      prevSign = sign;
-    }
-
-    if (now < spinVetoUntilMs || now < shakeVetoUntilMs) {
-      armed = true;
+    if (now < spinVetoUntilMs) {
+      armed = false;
       return;
     }
 
-    if (smoothedVert < 0.72) {
-      if (rollingWindowStartMs === 0) rollingWindowStartMs = now;
-      rollingQuietSum += smoothedVert;
-      rollingQuietCount += 1;
-      if (now - rollingWindowStartMs >= 1500) {
-        if (rollingQuietCount > 0) {
-          rollingNoise = rollingQuietSum / rollingQuietCount;
-        }
-        rollingWindowStartMs = now;
-        rollingQuietSum = 0;
-        rollingQuietCount = 0;
-      }
-    }
-
-    const threshold = Math.max(0.45, Math.min(0.85, rollingNoise * 2.0 + 0.28));
-    const resetLevel = threshold * 0.55;
-
     if (!armed) {
-      if (smoothedVert <= resetLevel) {
+      if (smoothedVert <= HYSTERESIS_RESET_MS2) {
         armed = true;
       }
       return;
     }
 
-    if (smoothedVert < threshold) return;
-
-    // 220ms refractory deduplication window
-    armed = false;
-    if (lastTriggerMs > 0 && now - lastTriggerMs < 220) {
-      return;
-    }
-    lastTriggerMs = now;
-
-    // Layer (a): Fast 3-step rhythm gate (0.25s - 1.6s cadence; >2.5s stillness resets)
-    const dt = lastCandidateMs === 0 ? 0 : now - lastCandidateMs;
-    if (lastCandidateMs === 0 || dt > 2500) {
-      pendingSteps = 1;
-      rhythmConfirmed = false;
-      lastCandidateMs = now;
-      return;
-    }
-
-    if (dt < 250) {
-      if (!rhythmConfirmed) {
-        resetRhythm();
-      }
-      return;
-    }
-
-    if (!rhythmConfirmed && dt > 1600) {
-      pendingSteps = 1;
-      lastCandidateMs = now;
-      return;
-    }
-
-    lastCandidateMs = now;
-    if (!rhythmConfirmed) {
-      pendingSteps += 1;
-      if (pendingSteps >= 3) {
-        rhythmConfirmed = true;
-        const burst = pendingSteps;
-        pendingSteps = 0;
-        onVerifiedSteps(burst);
-      }
-    } else {
+    if (
+      smoothedVert >= VERTICAL_THRESHOLD_MS2 &&
+      now - lastStepMs >= MIN_STEP_COOLDOWN_MS
+    ) {
+      lastStepMs = now;
+      armed = false;
       onVerifiedSteps(1);
     }
   };
