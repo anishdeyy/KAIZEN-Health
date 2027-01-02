@@ -22,9 +22,6 @@ public class BootReceiver extends BroadcastReceiver {
             && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             return;
         }
-        if (!StepCounterStore.isTrackingEnabled(context)) {
-            return;
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             int granted = ContextCompat.checkSelfPermission(
                 context,
@@ -34,6 +31,7 @@ public class BootReceiver extends BroadcastReceiver {
                 return;
             }
         }
+        StepCounterStore.setTrackingEnabled(context, true);
 
         Intent serviceIntent = new Intent(context, StepCounterService.class);
         try {

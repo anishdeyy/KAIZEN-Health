@@ -54,12 +54,13 @@ public class StepCounterService extends Service implements SensorEventListener, 
     private static final int NOTIFICATION_ID = 46001;
     private static final int DAILY_GOAL = 10000;
 
-    // 4-Layer Anti-Fake-Step constants
-    private static final int RHYTHM_CONFIRM_STEPS = 5;
-    private static final long MIN_CADENCE_MS = 280L;
+    // Fast 3-Step Anti-Fake-Step constants
+    private static final int RHYTHM_CONFIRM_STEPS = 3;
+    private static final long MIN_CADENCE_MS = 250L;
     private static final long MAX_CADENCE_MS = 1400L;
-    private static final double MIN_VERTICAL_BOUNCE_MS2 = 0.45;
-    private static final double GYRO_SPIN_VETO_RAD_S = 2.0;
+    private static final long STILLNESS_RESET_MS = 2500L;
+    private static final double MIN_VERTICAL_BOUNCE_MS2 = 0.42;
+    private static final double GYRO_YAW_VETO_RAD_S = 1.8;
     private static final int SHAKE_ZERO_CROSSING_LIMIT = 8; // 4 Hz = 240 cycles/min
 
     private SensorManager sensorManager;
@@ -91,6 +92,7 @@ public class StepCounterService extends Service implements SensorEventListener, 
     private int zeroCrossingIdx = 0;
 
     // Gyroscope & Shake vetoes
+    private long yawHighSinceMs = 0L;
     private long spinVetoUntilMs = 0L;
     private long shakeVetoUntilMs = 0L;
 
@@ -131,7 +133,7 @@ public class StepCounterService extends Service implements SensorEventListener, 
             sensorManager.registerListener(this, stepCounterSensor, SensorManager.SENSOR_DELAY_NORMAL, 0);
         }
         if (stepDetectorSensor != null) {
-            sensorManager.registerListener(this, stepDetectorSensor, SensorManager.SENSOR_DELAY_NORMAL, 0);
+            sensorManager.registerListener(this, stepDetectorSensor, SensorManager.SENSOR_DELAY_FASTEST, 0);
         }
         if (linearAccelSensor != null) {
             sensorManager.registerListener(this, linearAccelSensor, SensorManager.SENSOR_DELAY_GAME);
@@ -289,10 +291,17 @@ public class StepCounterService extends Service implements SensorEventListener, 
             double rx = event.values[0];
             double ry = event.values[1];
             double rz = event.values[2];
+            double yawRate = Math.abs(rx * gxNorm + ry * gyNorm + rz * gzNorm);
             double omega = Math.sqrt(rx * rx + ry * ry + rz * rz);
-            if (omega > GYRO_SPIN_VETO_RAD_S) {
-                spinVetoUntilMs = now + 900L;
-                resetRhythmBuffer();
+            if (yawRate > GYRO_YAW_VETO_RAD_S || omega > 2.4) {
+                if (yawHighSinceMs == 0L) {
+                    yawHighSinceMs = now;
+                } else if ((now - yawHighSinceMs) >= 180L) {
+                    spinVetoUntilMs = now + 900L;
+                    resetRhythmBuffer();
+                }
+            } else {
+                yawHighSinceMs = 0L;
             }
             return;
         }
@@ -369,19 +378,25 @@ public class StepCounterService extends Service implements SensorEventListener, 
             return;
         }
 
-        // Layer (a): 5-step rhythm-proof pending buffer (0.28s to 1.4s cadence)
-        if (lastCandidateStepMs == 0L || (now - lastCandidateStepMs) > MAX_CADENCE_MS) {
+        // Fast 3-step rhythm-proof gate (0.25s to 1.4s cadence; >2.5s stillness resets gate)
+        long dt = lastCandidateStepMs == 0L ? 0L : (now - lastCandidateStepMs);
+        if (lastCandidateStepMs == 0L || dt > STILLNESS_RESET_MS) {
             pendingSteps = 1;
             rhythmConfirmed = false;
             lastCandidateStepMs = now;
             return;
         }
 
-        long dt = now - lastCandidateStepMs;
         if (dt < MIN_CADENCE_MS) {
             if (!rhythmConfirmed) {
                 resetRhythmBuffer();
             }
+            return;
+        }
+
+        if (!rhythmConfirmed && dt > MAX_CADENCE_MS) {
+            pendingSteps = 1;
+            lastCandidateStepMs = now;
             return;
         }
 
@@ -395,6 +410,7 @@ public class StepCounterService extends Service implements SensorEventListener, 
                 pendingSteps = 0;
             }
         } else {
+            // Within <= 2.5s after confirmed walk: stream 1-by-1 with zero lag
             commitDelta = 1;
         }
 

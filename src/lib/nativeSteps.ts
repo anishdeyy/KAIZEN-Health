@@ -4,6 +4,7 @@ import { isCapacitorNative } from "@/lib/nativeGps";
 export interface NativeStepStatus {
   isNative: boolean;
   granted: boolean;
+  batteryOptimizationIgnored: boolean;
   hasSensor: boolean;
   tracking: boolean;
   steps: number;
@@ -43,10 +44,14 @@ interface NativeStepCounterPlugin {
     granted?: boolean;
     notificationsGranted?: boolean;
     locationGranted?: boolean;
+    batteryOptimizationIgnored?: boolean;
     hasSensor?: boolean;
     tracking?: boolean;
     steps?: number;
     date?: string;
+  }>;
+  requestIgnoreBatteryOptimizations(): Promise<{
+    ignored?: boolean;
   }>;
   getTodaySteps(): Promise<{
     steps?: number;
@@ -128,6 +133,7 @@ export async function getNativeStepStatus(): Promise<NativeStepStatus> {
     return {
       isNative: false,
       granted: false,
+      batteryOptimizationIgnored: true,
       hasSensor: false,
       tracking: false,
       steps: 0,
@@ -139,6 +145,10 @@ export async function getNativeStepStatus(): Promise<NativeStepStatus> {
     return {
       isNative: true,
       granted: Boolean(res.granted),
+      batteryOptimizationIgnored:
+        res.batteryOptimizationIgnored === undefined
+          ? true
+          : Boolean(res.batteryOptimizationIgnored),
       hasSensor: Boolean(res.hasSensor),
       tracking: Boolean(res.tracking),
       steps: Math.max(0, Number(res.steps || 0)),
@@ -148,11 +158,23 @@ export async function getNativeStepStatus(): Promise<NativeStepStatus> {
     return {
       isNative: true,
       granted: false,
+      batteryOptimizationIgnored: true,
       hasSensor: false,
       tracking: false,
       steps: 0,
       date: "",
     };
+  }
+}
+
+export async function requestBatteryOptimizationExemption(): Promise<boolean> {
+  const plugin = await getNativeStepPlugin();
+  if (!plugin) return true;
+  try {
+    const res = await plugin.requestIgnoreBatteryOptimizations();
+    return Boolean(res.ignored);
+  } catch {
+    return false;
   }
 }
 
@@ -376,6 +398,7 @@ export interface HybridStepSyncResult {
   hardwareHasSensor: boolean;
   hardwareGranted: boolean;
   hardwareTracking: boolean;
+  batteryOptimizationIgnored: boolean;
   steps: number;
   distanceKm: number | null;
   activeKcal: number | null;
@@ -580,6 +603,7 @@ export async function syncBestAvailableSteps(
       hardwareHasSensor: false,
       hardwareGranted: false,
       hardwareTracking: false,
+      batteryOptimizationIgnored: true,
       steps: Math.max(0, Math.round(savedTodaySteps)),
       distanceKm: null,
       activeKcal: null,
@@ -629,6 +653,7 @@ export async function syncBestAvailableSteps(
     hardwareHasSensor: hwStatus.hasSensor,
     hardwareGranted: hwStatus.granted,
     hardwareTracking: hwTracking,
+    batteryOptimizationIgnored: hwStatus.batteryOptimizationIgnored,
     steps: bestSteps,
     distanceKm:
       hcStatus.authorized && hcData && hcData.distanceKm > 0
@@ -661,11 +686,12 @@ export function computeStepDistanceKm(
 }
 
 /**
- * 4-Layer Anti-Fake-Step DeviceMotion fallback detector for mobile web:
- * a) 5-step Rhythm-Proof Pending Buffer (0.28s-1.4s cadence) rejects 1-4 chair bumps/pickups
- * b) Vertical Gravity-Axis Filter projects linear impulse along normalized 3D gravity vector
- * c) Gyroscope Spin Veto rejects rotational hand twisting / spinning (> 2.0 rad/s)
- * d) High-Frequency Shake Veto rejects > 240 cycles/min (4+ Hz) hand shaking
+ * Fast 3-Step Anti-Fake-Step DeviceMotion fallback detector:
+ * a) 3-step Rhythm Gate (0.25s-1.4s cadence) flushes all 3 steps once confirmed,
+ *    then emits 1-by-1 in real time until >2.5s of stillness resets the gate.
+ * b) Vertical Gravity-Axis Filter projects linear impulse along normalized 3D gravity vector.
+ * c) Gyroscope Spin Veto rejects sustained yaw rotation (> 1.8 rad/s).
+ * d) High-Frequency Shake Veto rejects > 240 cycles/min (4+ Hz) hand shaking.
  */
 export function createAdaptiveStepDetector(
   onVerifiedSteps: (count: number) => void
@@ -678,12 +704,13 @@ export function createAdaptiveStepDetector(
   let armed = true;
   let initialized = false;
 
-  // Layer (a): 5-step rhythm confirmation buffer
+  // Layer (a): fast 3-step rhythm gate
   let pendingSteps = 0;
   let rhythmConfirmed = false;
   let lastCandidateMs = 0;
 
-  // Layer (c) & (d): spin & high-frequency shake vetoes
+  // Layer (c) & (d): sustained yaw spin & high-frequency shake vetoes
+  let yawHighSinceMs = 0;
   let spinVetoUntilMs = 0;
   let shakeVetoUntilMs = 0;
   let prevSign = 0;
@@ -698,25 +725,12 @@ export function createAdaptiveStepDetector(
   return function processSample(e: DeviceMotionEvent) {
     const now = Date.now();
 
-    // Layer (c): Gyroscope spin veto (> 2.0 rad/s from deg/s rotationRate)
-    const rot = e.rotationRate;
-    if (rot) {
-      const degToRad = Math.PI / 180;
-      const rx = Number(rot.alpha || 0) * degToRad;
-      const ry = Number(rot.beta || 0) * degToRad;
-      const rz = Number(rot.gamma || 0) * degToRad;
-      const omega = Math.sqrt(rx * rx + ry * ry + rz * rz);
-      if (Number.isFinite(omega) && omega > 2.0) {
-        spinVetoUntilMs = now + 900;
-        resetRhythm();
-      }
-    }
-
     const accG = e.accelerationIncludingGravity;
     const accLin = e.acceleration;
     if (!accG && !accLin) return;
 
     let signedVertical = 0;
+    let gMag = 9.81;
     if (accG) {
       const x = Number(accG.x || 0);
       const y = Number(accG.y || 0);
@@ -735,7 +749,7 @@ export function createAdaptiveStepDetector(
       gx = gx * 0.92 + x * 0.08;
       gy = gy * 0.92 + y * 0.08;
       gz = gz * 0.92 + z * 0.08;
-      const gMag = Math.sqrt(gx * gx + gy * gy + gz * gz);
+      gMag = Math.sqrt(gx * gx + gy * gy + gz * gz);
 
       if (gMag > 1.0) {
         const lx = x - gx;
@@ -748,6 +762,33 @@ export function createAdaptiveStepDetector(
       const y = Number(accLin.y || 0);
       const z = Number(accLin.z || 0);
       signedVertical = Math.sqrt(x * x + y * y + z * z);
+    }
+
+    // Layer (c): Sustained yaw gyroscope spin veto (> 1.8 rad/s)
+    const rot = e.rotationRate;
+    if (rot) {
+      const degToRad = Math.PI / 180;
+      const rx = Number(rot.alpha || 0) * degToRad;
+      const ry = Number(rot.beta || 0) * degToRad;
+      const rz = Number(rot.gamma || 0) * degToRad;
+      const yawRate =
+        gMag > 1.0
+          ? Math.abs((rx * gx + ry * gy + rz * gz) / gMag)
+          : Math.sqrt(rx * rx + ry * ry + rz * rz);
+      const omega = Math.sqrt(rx * rx + ry * ry + rz * rz);
+      if (
+        (Number.isFinite(yawRate) && yawRate > 1.8) ||
+        (Number.isFinite(omega) && omega > 2.4)
+      ) {
+        if (yawHighSinceMs === 0) {
+          yawHighSinceMs = now;
+        } else if (now - yawHighSinceMs >= 180) {
+          spinVetoUntilMs = now + 900;
+          resetRhythm();
+        }
+      } else {
+        yawHighSinceMs = 0;
+      }
     }
 
     const absVert = Math.abs(signedVertical);
@@ -790,27 +831,33 @@ export function createAdaptiveStepDetector(
 
     if (smoothedVert < threshold) return;
 
-    // Layer (a): 5-step rhythm-proof pending buffer (280ms - 1400ms cadence)
+    // Layer (a): Fast 3-step rhythm gate (0.25s - 1.4s cadence; >2.5s stillness resets)
     armed = false;
-    if (lastCandidateMs === 0 || now - lastCandidateMs > 1400) {
+    const dt = lastCandidateMs === 0 ? 0 : now - lastCandidateMs;
+    if (lastCandidateMs === 0 || dt > 2500) {
       pendingSteps = 1;
       rhythmConfirmed = false;
       lastCandidateMs = now;
       return;
     }
 
-    const dt = now - lastCandidateMs;
-    if (dt < 280) {
+    if (dt < 250) {
       if (!rhythmConfirmed) {
         resetRhythm();
       }
       return;
     }
 
+    if (!rhythmConfirmed && dt > 1400) {
+      pendingSteps = 1;
+      lastCandidateMs = now;
+      return;
+    }
+
     lastCandidateMs = now;
     if (!rhythmConfirmed) {
       pendingSteps += 1;
-      if (pendingSteps >= 5) {
+      if (pendingSteps >= 3) {
         rhythmConfirmed = true;
         const burst = pendingSteps;
         pendingSteps = 0;

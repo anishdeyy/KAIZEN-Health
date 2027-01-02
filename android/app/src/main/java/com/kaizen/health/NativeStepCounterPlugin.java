@@ -7,7 +7,10 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorManager;
+import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -76,12 +79,9 @@ public class NativeStepCounterPlugin extends Plugin {
             getContext().registerReceiver(stepsReceiver, filter);
         }
 
-        // Automatically resume 24/7 hardware step / live-walk service when permitted
-        if (
-            (StepCounterStore.isTrackingEnabled(getContext()) || StepCounterStore.isWalkActive(getContext()))
-                && hasActivityPermission()
-                && hasStepHardwareSensor()
-        ) {
+        // Automatically start 24/7 hardware step service on launch whenever permitted
+        if (hasActivityPermission() && hasStepHardwareSensor()) {
+            StepCounterStore.setTrackingEnabled(getContext(), true);
             startServiceSafely(new Intent(getContext(), StepCounterService.class));
         }
     }
@@ -149,6 +149,15 @@ public class NativeStepCounterPlugin extends Plugin {
             || sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null;
     }
 
+    private boolean isIgnoringBatteryOptimizations() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return true;
+        }
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        if (pm == null) return true;
+        return pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+    }
+
     @PluginMethod
     @Override
     public void requestPermissions(PluginCall call) {
@@ -186,10 +195,38 @@ public class NativeStepCounterPlugin extends Plugin {
         res.put("granted", hasActivityPermission());
         res.put("notificationsGranted", hasNotificationPermission());
         res.put("locationGranted", hasLocationPermission());
+        res.put("batteryOptimizationIgnored", isIgnoringBatteryOptimizations());
         res.put("hasSensor", hasStepHardwareSensor());
         res.put("tracking", StepCounterStore.isTrackingEnabled(getContext()));
         res.put("steps", StepCounterStore.getTodaySteps(getContext()));
         res.put("date", StepCounterStore.getTodayLocalDate());
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void requestIgnoreBatteryOptimizations(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || isIgnoringBatteryOptimizations()) {
+            JSObject res = new JSObject();
+            res.put("ignored", true);
+            call.resolve(res);
+            return;
+        }
+        try {
+            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+        } catch (Exception e) {
+            try {
+                Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(fallback);
+            } catch (Exception ignored) {
+                // Ignore if device restricts settings intent
+            }
+        }
+        JSObject res = new JSObject();
+        res.put("ignored", isIgnoringBatteryOptimizations());
         call.resolve(res);
     }
 

@@ -93,11 +93,16 @@ import {
   computeStepDistanceKm,
   connectHealthConnect,
   getNativeLiveWalkState,
+  requestBatteryOptimizationExemption,
   requestNativeStepPermissions,
   startNativeBackgroundSteps,
   syncBestAvailableSteps,
   type StepTrackingSource,
 } from "@/lib/nativeSteps";
+import {
+  formatWalkDuration,
+  useLiveWalk,
+} from "@/components/LiveWalkProvider";
 import { LeagueBadge, normalizeLeagueTier } from "@/components/LeagueBadge";
 import { PawCoinIcon } from "@/components/PawCoinIcon";
 import type { AiMealPick } from "@/app/api/ai-picks/route";
@@ -416,6 +421,7 @@ export function TodayDashboard({
     hcAvailable: boolean;
     hcAuthorized: boolean;
     granted: boolean;
+    batteryOptimizationIgnored: boolean;
     hasSensor: boolean;
     tracking: boolean;
     hcDistanceKm: number | null;
@@ -426,18 +432,21 @@ export function TodayDashboard({
     hcAvailable: false,
     hcAuthorized: false,
     granted: false,
+    batteryOptimizationIgnored: true,
     hasSensor: false,
     tracking: false,
     hcDistanceKm: null,
   });
   const [enablingNativeSteps, setEnablingNativeSteps] = useState(false);
   const [connectingHealthConnect, setConnectingHealthConnect] = useState(false);
+  const liveWalk = useLiveWalk();
 
   const persistStepsRef = useRef<
     (nextSteps: number, nextWater: number) => Promise<void>
   >(async () => {});
   const stepsValRef = useRef(0);
   const waterValRef = useRef(0);
+  const stepFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -906,6 +915,7 @@ export function TodayDashboard({
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
         granted: merged.hardwareGranted,
+        batteryOptimizationIgnored: merged.batteryOptimizationIgnored,
         hasSensor: merged.hardwareHasSensor,
         tracking: merged.hardwareTracking,
         hcDistanceKm: merged.distanceKm,
@@ -951,6 +961,9 @@ export function TodayDashboard({
         return;
       }
       const started = await startNativeBackgroundSteps();
+      if (!nativeStepsStatus.batteryOptimizationIgnored) {
+        await requestBatteryOptimizationExemption();
+      }
       const merged = await syncBestAvailableSteps(
         Math.max(stepsValRef.current, started.steps || 0)
       );
@@ -961,6 +974,7 @@ export function TodayDashboard({
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
         granted: merged.hardwareGranted,
+        batteryOptimizationIgnored: merged.batteryOptimizationIgnored,
         hasSensor: merged.hardwareHasSensor,
         tracking: started.started || merged.hardwareTracking,
         hcDistanceKm: merged.distanceKm,
@@ -969,7 +983,7 @@ export function TodayDashboard({
         await persistStepAndWater(merged.steps, waterMl);
       }
     } catch {
-      setErrorBanner("Could not enable background step tracking right now.");
+      setErrorBanner("Could not enable 24/7 step tracking right now.");
     } finally {
       setEnablingNativeSteps(false);
     }
@@ -988,8 +1002,38 @@ export function TodayDashboard({
     let removeResumeListener: (() => void) | null = null;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
 
+    const scheduleStepPersist = (nextSteps: number) => {
+      try {
+        localStorage.setItem(
+          `kaizen-live-steps-${userId}-${todayDate}`,
+          String(nextSteps)
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+      if (stepFlushTimerRef.current) {
+        clearTimeout(stepFlushTimerRef.current);
+      }
+      stepFlushTimerRef.current = setTimeout(() => {
+        stepFlushTimerRef.current = null;
+        if (active) {
+          void persistStepsRef.current(stepsValRef.current, waterValRef.current);
+        }
+      }, 2000);
+    };
+
     async function refreshHybridSteps() {
-      const merged = await syncBestAvailableSteps(stepsValRef.current);
+      let cachedLocalSteps = 0;
+      try {
+        cachedLocalSteps = Number(
+          localStorage.getItem(`kaizen-live-steps-${userId}-${todayDate}`) || 0
+        );
+      } catch {
+        cachedLocalSteps = 0;
+      }
+      const merged = await syncBestAvailableSteps(
+        Math.max(stepsValRef.current, cachedLocalSteps)
+      );
       if (!active || !merged.isNative) return;
       setNativeStepsStatus({
         checked: true,
@@ -998,17 +1042,31 @@ export function TodayDashboard({
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
         granted: merged.hardwareGranted,
+        batteryOptimizationIgnored: merged.batteryOptimizationIgnored,
         hasSensor: merged.hardwareHasSensor,
         tracking: merged.hardwareTracking,
         hcDistanceKm: merged.distanceKm,
       });
       if (merged.date === todayDate && merged.steps > stepsValRef.current) {
+        setSteps(merged.steps);
+        setManualStepsInput(String(merged.steps));
         void persistStepsRef.current(merged.steps, waterValRef.current);
       }
     }
 
     async function initNativeSteps() {
-      let merged = await syncBestAvailableSteps(stepsValRef.current);
+      let cachedLocalSteps = 0;
+      try {
+        cachedLocalSteps = Number(
+          localStorage.getItem(`kaizen-live-steps-${userId}-${todayDate}`) || 0
+        );
+      } catch {
+        cachedLocalSteps = 0;
+      }
+
+      let merged = await syncBestAvailableSteps(
+        Math.max(stepsValRef.current, cachedLocalSteps)
+      );
       if (!active) return;
       if (!merged.isNative) {
         setNativeStepsStatus({
@@ -1018,6 +1076,7 @@ export function TodayDashboard({
           hcAvailable: false,
           hcAuthorized: false,
           granted: false,
+          batteryOptimizationIgnored: true,
           hasSensor: false,
           tracking: false,
           hcDistanceKm: null,
@@ -1025,12 +1084,8 @@ export function TodayDashboard({
         return;
       }
 
-      // Auto-request fallback hardware step permission on launch once per session
-      if (
-        !merged.healthConnectAuthorized &&
-        merged.hardwareHasSensor &&
-        !merged.hardwareGranted
-      ) {
+      // Auto-request Physical Activity permission on launch once per session
+      if (merged.hardwareHasSensor && !merged.hardwareGranted) {
         let alreadyAsked = false;
         try {
           alreadyAsked =
@@ -1048,10 +1103,22 @@ export function TodayDashboard({
           if (!active) return;
           if (grantedNow) {
             await startNativeBackgroundSteps();
-            merged = await syncBestAvailableSteps(stepsValRef.current);
+            merged = await syncBestAvailableSteps(
+              Math.max(stepsValRef.current, cachedLocalSteps)
+            );
             if (!active) return;
           }
         }
+      } else if (
+        merged.hardwareHasSensor &&
+        merged.hardwareGranted &&
+        !merged.hardwareTracking
+      ) {
+        await startNativeBackgroundSteps();
+        merged = await syncBestAvailableSteps(
+          Math.max(stepsValRef.current, cachedLocalSteps)
+        );
+        if (!active) return;
       }
 
       setNativeStepsStatus({
@@ -1061,12 +1128,15 @@ export function TodayDashboard({
         hcAvailable: merged.healthConnectAvailable,
         hcAuthorized: merged.healthConnectAuthorized,
         granted: merged.hardwareGranted,
+        batteryOptimizationIgnored: merged.batteryOptimizationIgnored,
         hasSensor: merged.hardwareHasSensor,
         tracking: merged.hardwareTracking,
         hcDistanceKm: merged.distanceKm,
       });
 
       if (merged.date === todayDate && merged.steps > stepsValRef.current) {
+        setSteps(merged.steps);
+        setManualStepsInput(String(merged.steps));
         void persistStepsRef.current(merged.steps, waterValRef.current);
       }
 
@@ -1074,10 +1144,10 @@ export function TodayDashboard({
         removeStepsListener = await addNativeStepsListener((data) => {
           if (!active) return;
           if (data.date === todayDate && data.steps > stepsValRef.current) {
-            void persistStepsRef.current(data.steps, waterValRef.current);
-          }
-          if (data.walkActive) {
-            setStepsMoreOpen(true);
+            setSteps(data.steps);
+            setManualStepsInput(String(data.steps));
+            stepsValRef.current = data.steps;
+            scheduleStepPersist(data.steps);
           }
         });
       }
@@ -1097,17 +1167,22 @@ export function TodayDashboard({
 
       pollTimer = setInterval(() => {
         if (active) void refreshHybridSteps();
-      }, 12000);
+      }, 6000);
     }
 
     void initNativeSteps();
     return () => {
       active = false;
+      if (stepFlushTimerRef.current) {
+        clearTimeout(stepFlushTimerRef.current);
+        stepFlushTimerRef.current = null;
+        void persistStepsRef.current(stepsValRef.current, waterValRef.current);
+      }
       if (removeStepsListener) removeStepsListener();
       if (removeResumeListener) removeResumeListener();
       if (pollTimer) clearInterval(pollTimer);
     };
-  }, [isViewingToday, todayDate]);
+  }, [isViewingToday, todayDate, userId]);
 
   function handleSaveManualSteps(e: React.FormEvent) {
     e.preventDefault();
@@ -2577,7 +2652,7 @@ export function TodayDashboard({
                       nativeStepsStatus.hcAuthorized ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
                           <CheckCircle2 className="h-3 w-3" />
-                          <span>Health Connect (24/7)</span>
+                          <span>Health Connect · Live</span>
                         </span>
                       ) : nativeStepsStatus.hasSensor &&
                         nativeStepsStatus.granted &&
@@ -2585,7 +2660,7 @@ export function TodayDashboard({
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-400">
                             <CheckCircle2 className="h-3 w-3" />
-                            <span>Hardware Chip (24/7)</span>
+                            <span>Hardware Sensor · Live</span>
                           </span>
                           {nativeStepsStatus.hcAvailable && (
                             <button
@@ -2605,45 +2680,29 @@ export function TodayDashboard({
                       ) : (
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-muted)]">
-                            <span>Web Sensor (Install APK for 24/7)</span>
+                            <span>Web Sensor</span>
                           </span>
-                          {nativeStepsStatus.hasSensor &&
-                          !nativeStepsStatus.granted ? (
-                            <button
-                              type="button"
-                              disabled={enablingNativeSteps}
-                              onClick={() => void handleEnableNativeSteps()}
-                              className="dm-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold"
-                            >
-                              <Footprints className="h-3 w-3" />
-                              <span>
-                                {enablingNativeSteps
-                                  ? "Enabling..."
-                                  : "Enable 24/7 Steps"}
-                              </span>
-                            </button>
-                          ) : nativeStepsStatus.hcAvailable ? (
+                          {nativeStepsStatus.hcAvailable && (
                             <button
                               type="button"
                               disabled={connectingHealthConnect}
                               onClick={() => void handleConnectHealthConnect()}
-                              className="dm-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold"
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
                             >
-                              <Footprints className="h-3 w-3" />
                               <span>
                                 {connectingHealthConnect
                                   ? "Syncing..."
                                   : "Sync Health Connect"}
                               </span>
                             </button>
-                          ) : null}
+                          )}
                         </div>
                       )
                     ) : (
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
                         {nativeStepsStatus.checked && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-muted)]">
-                            <span>Web Sensor (Install APK for 24/7)</span>
+                            <span>Web Sensor</span>
                           </span>
                         )}
                         <span className="text-[11px] font-medium text-[var(--text-muted)]">
@@ -2652,6 +2711,29 @@ export function TodayDashboard({
                       </div>
                     )}
                   </div>
+
+                  {isViewingToday &&
+                    nativeStepsStatus.isNative &&
+                    ((nativeStepsStatus.hasSensor && !nativeStepsStatus.granted) ||
+                      !nativeStepsStatus.batteryOptimizationIgnored) && (
+                      <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-3 py-2">
+                        <span className="text-[11px] font-medium text-[var(--text-primary)]">
+                          {!nativeStepsStatus.granted
+                            ? "Allow activity access for 24/7 step counting"
+                            : "Allow unrestricted battery so steps never pause"}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={enablingNativeSteps}
+                          onClick={() => void handleEnableNativeSteps()}
+                          className="dm-btn-primary shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold"
+                        >
+                          {enablingNativeSteps
+                            ? "Enabling..."
+                            : "Enable 24/7 Tracking"}
+                        </button>
+                      </div>
+                    )}
 
                   <div className="mt-3 flex items-end justify-between gap-3">
                     <div>
@@ -2686,6 +2768,22 @@ export function TodayDashboard({
                       </span>
                     </div>
                   </div>
+
+                  {liveWalk.isRunning && !stepsMoreOpen && (
+                    <button
+                      type="button"
+                      onClick={() => setStepsMoreOpen(true)}
+                      className="mt-3 flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3 py-2 text-left text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/15"
+                    >
+                      <span className="truncate tabular-nums">
+                        Live Walk · {formatWalkDuration(liveWalk.elapsedSeconds)} ·{" "}
+                        {liveWalk.effectiveSteps.toLocaleString("en-IN")} steps
+                      </span>
+                      <span className="shrink-0 text-[11px] font-bold">
+                        Tap to open
+                      </span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
